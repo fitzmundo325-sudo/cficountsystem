@@ -93,7 +93,7 @@ MODEL_BUCKET = [
     
     {"id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "label": "NVIDIA: Nemotron 3 Nano Omni (free)", "tools": True, "attachment": ['images']},   
     
-    {"id": "particle-ai/particle-1:free", "label": "Particle AI: Particle-1 (free)", "tools":True, "attachment": ['images']},   
+    # {"id": "particle-ai/particle-1:free", "label": "Particle AI: Particle-1 (free)", "tools":True, "attachment": ['images']},   
     
     {"id": "inclusionai/ling-3.2-flash:free", "label": "inclusionAI: Ling 3.2 Flash (free)", "tools":True, "attachment": ['images']},   
     
