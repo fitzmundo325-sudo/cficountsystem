@@ -391,7 +391,9 @@ function submitNewUserForm(e) {
     // -- Submit -----------------------------------------------
     let form     = document.getElementById('newUserForm');
     let formData = new FormData(form);
-
+	
+	addLoading(_("saveNewUserButton"));
+	
     fetch(createUserUrl, { method: 'POST', body: formData })
         .then(r => r.json())
         .then(data => {
@@ -401,11 +403,13 @@ function submitNewUserForm(e) {
                 form.reset();
                 syncAssignmentGroups(createRoleEl, createStoreEl, createStoreGroupEl, createClusterEl, createClusterGroupEl);
                 loadAllUsers();
+				removeLoading(_("saveNewUserButton"));
             } else {
                 toast.error(data.message || 'Failed to create user.');
+				removeLoading(_("saveNewUserButton"));
             }
         })
-        .catch(() => toast.error('Network error while creating user.'));
+        .catch(() => { toast.error('Network error while creating user.'); removeLoading(_("saveNewUserButton")) } );
 }
 
 _('newUserForm').addEventListener('submit', submitNewUserForm);
@@ -458,7 +462,9 @@ function submitEditUserForm(e) {
     // -- Submit -----------------------------------------------
     let form     = document.getElementById('editUserForm');
     let formData = new FormData(form);
-
+	
+	addLoading(_("saveChangesButton"));
+	
     fetch(form.action, { method: 'POST', body: formData })
         .then(r => r.json())
         .then(data => {
@@ -466,11 +472,13 @@ function submitEditUserForm(e) {
                 toast.success(data.message || 'User updated successfully.');
                 editUsersModal.close();
                 loadAllUsers();
+				removeLoading(_("saveChangesButton"));
             } else {
                 toast.error(data.message || 'Failed to update user.');
+				removeLoading(_("saveChangesButton"));
             }
         })
-        .catch(() => toast.error('Network error while updating user.'));
+        .catch(() => {toast.error('Network error while updating user.'); removeLoading(_("saveChangesButton"));} );
 }
 
 _('editUserForm').addEventListener('submit', submitEditUserForm);

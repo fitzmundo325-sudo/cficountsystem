@@ -7332,13 +7332,12 @@ def api_update_user(user_id):
                 return {'type': 'error', 'message': 'New password must be at least 6 characters.'}, 400
             user.password = generate_password_hash(new_password, method='pbkdf2:sha256')
         
-        
 
-        if not is_strong_password(new_password):
-            return {'type': 'error', 'message': 'Password must contain a number, an uppercase letter, and a symbol.'}, 400
-        
-        if is_common_password(new_password):
-            return {'type': 'error', 'message': 'That password is too common. Please choose a different one.'}, 400
+            if not is_strong_password(new_password):
+                return {'type': 'error', 'message': 'Password must contain a number, an uppercase letter, and a symbol.'}, 400
+            
+            if is_common_password(new_password):
+                return {'type': 'error', 'message': 'That password is too common. Please choose a different one.'}, 400
         
         
         # -- Audit ---------------------------------------------
