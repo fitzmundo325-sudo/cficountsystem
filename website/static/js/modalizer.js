@@ -202,10 +202,17 @@ function open_modal(link, custom_class=undefined, targetElm=undefined, dialog=fa
 	}
 	let pdata = {'id': modal_iframe_con.getAttribute('id'), time: 10};
 	opened_modal.push(pdata);
-
-	SPY.showLoader();
-	__PROGRESS_SPY_LOAD(true);
 	
+	
+	//if not yet initilized, it would not cause ref error. 
+	try{		  
+	  SPY.showLoader();
+	  __PROGRESS_SPY_LOAD(true);
+	}catch(e){
+		// --
+	}
+	
+
 	//adds onremove Trigger if a function is passed
 	
 	if(typeof(onclose) == "function"){

@@ -86,6 +86,12 @@
 
 
 /* Chat Statistics */
+.chat_monitor_elm{
+	position:relative;
+}
+
+
+
 .free_usage_limit{
 	padding:5px;
 	background:rgba(99, 102, 241, 1);
@@ -538,6 +544,20 @@
 	min-height:35px;
 
 }
+
+
+
+@media (max-width: 650px) {
+	.chat_monitor_elm{
+		/* border:solid red 1px; */
+		position:fixed;
+		top:0px;
+		padding-top:6px;
+		
+	}
+
+}
+
 
 @media (max-width: 849.98px) {
 	#chat-card .chat-menu-toggle {

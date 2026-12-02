@@ -140,7 +140,7 @@ let chatStatsEndpoint = {{ url_for('openrouter_chat.chat_rate_limit')|tojson }};
         <label for="chat-model-select" class="text-xs font-black uppercase tracking-wide text-sky-700">Model</label>
         <select id="chat-model-select" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100 fancy_button"></select>
       </div>
-	   <div class="flex items-center gap-2">
+	   <div class="flex items-center gap-2 chat_monitor_elm">
         <label class="text-xs font-black uppercase tracking-wide text-sky-700">Available:
 		<span class="free_usage_limit" id="chat_limit"> -- </span>
 		</label>
