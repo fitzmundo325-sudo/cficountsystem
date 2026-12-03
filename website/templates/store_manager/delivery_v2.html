@@ -1,0 +1,506 @@
+{% extends "base_headless.html" %}
+{% block title %}Delivery{% endblock %}
+
+{% block content %}
+<style>
+  @keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.7); }
+    50% { transform: scale(1.03); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .animate-bounce-in {
+    animation: bounceIn 0.4s ease-out;
+  }
+
+  .delivery-tour-panel {
+    position: fixed;
+    z-index: 9998;
+    background: rgba(15, 23, 42, 0.72);
+    pointer-events: auto;
+  }
+
+  .delivery-tour-target {
+    position: relative;
+    z-index: 9999;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 0 24px rgba(16, 185, 129, 0.55);
+  }
+
+  .delivery-tour-label {
+    position: fixed;
+    z-index: 10000;
+    max-width: min(360px, calc(100vw - 32px));
+    background: #0f172a;
+    color: #ffffff;
+    padding: 18px 20px;
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(15, 23, 42, 0.95);
+    pointer-events: auto;
+    max-height: calc(100vh - 32px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .delivery-tour-label > div:first-child {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .delivery-tour-label button {
+    margin-top: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 10px 24px;
+    font-size: 14px;
+    font-weight: 800;
+    text-shadow: none;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.28);
+    transition: background-color 0.15s ease, transform 0.15s ease;
+    position: sticky;
+    bottom: 0;
+    align-self: flex-start;
+  }
+
+  .delivery-tour-label button:hover {
+    background: #f8fafc;
+    transform: translateY(-1px);
+  }
+
+  .delivery-tour-label.delivery-tour-label-inline {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: min(560px, calc(100vw - 32px));
+  }
+
+  .delivery-tour-label.delivery-tour-label-inline button {
+    flex-shrink: 0;
+    margin-top: 0;
+  }
+
+</style>
+
+<header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-slate-200 px-6 py-3 min-h-20 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="flex items-center gap-3 sm:gap-4">
+    <button id="toggle-mobile" class="lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors" onclick="childViewToggleSidebar()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" x2="20" y1="12" y2="12" />
+        <line x1="4" x2="20" y1="6" y2="6" />
+        <line x1="4" x2="20" y1="18" y2="18" />
+      </svg>
+    </button>
+
+    <nav class="flex flex-wrap items-center text-sm font-medium text-slate-500">
+      <span>Store Manager</span>
+      <span class="mx-2">/</span>
+      <span class="text-slate-900">Delivery</span>
+    </nav>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-3 sm:justify-end">
+    <a id="delivery-export-link" href="#" class="hidden inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700" title="Download Delivery Excel">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
+      <span>Export Excel</span>
+    </a>
+    <button id="delivery-tour-help-btn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50" title="Restart help guide">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M9.09 9a3 3 0 1 1 5.82 1c0 2-3 2-3 4"></path>
+        <path d="M12 17h.01"></path>
+      </svg>
+      <span>Help</span>
+    </button>
+    <label for="report_date" class="text-xs font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">
+      Report Date
+    </label>
+    <input
+      type="date"
+      id="report_date"
+      name="report_date"
+      required
+      class="w-40 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 outline-none shadow-sm"
+    >
+    <div class="text-sm font-medium text-slate-600">
+      <span id="header-store-name" class="text-slate-900">Loading...</span>
+    </div>
+  </div>
+</header>
+
+<div class="px-6 pt-4 pb-6 md:px-8 md:pt-6 md:pb-8 max-w-7xl w-full mx-auto flex flex-col gap-6">
+  <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div>
+      <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Delivery (RSO)</h1>
+      <p class="mt-1 text-slate-600">Upload the regular RSO or Bulk Order RSO Excel file to review delivery items before saving.</p>
+    </div>
+  </section>
+
+  <section class="rounded-none border border-slate-200 bg-white shadow-sm">
+    <div class="px-4 md:px-5 py-3 bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-slate-200">
+      <h3 class="text-sm md:text-base font-bold text-slate-900">RSO Extract / Review</h3>
+      <p class="text-xs text-slate-500 mt-0.5">Extracted RSO rows are shown for review before saving.</p>
+    </div>
+    <div id="delivery-body" class="p-4 md:p-5 flex flex-col gap-4">
+
+      <div id="finalized-banner" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+        <p class="text-xs font-semibold text-emerald-800">
+          End of Day is already done for <span id="finalized-date"></span> — Delivery (RSO) is locked and can no longer be edited.
+          Contact an Admin to unfinalize the day.
+        </p>
+      </div>
+
+      <div id="finalized-saved-data" class="hidden flex flex-col gap-4">
+        <div class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">Saved RSO Data</p>
+          <p class="mt-1 text-xs text-slate-500">This delivery data is available for viewing only because End of Day is finalized.</p>
+        </div>
+        <div id="finalized-delivery-wrap" class="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <h4 id="finalized-delivery-title" class="border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800"></h4>
+          <div id="finalized-delivery-table"></div>
+        </div>
+        <div id="finalized-bulk-wrap" class="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <h4 id="finalized-bulk-title" class="border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800"></h4>
+          <div id="finalized-bulk-table"></div>
+        </div>
+      </div>
+
+      <div id="delivery-tabs-block" class="hidden flex flex-col gap-3">
+        <div class="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
+          <button type="button" data-delivery-tab="rso" class="delivery-tab-btn rounded-lg bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition-colors">
+            RSO
+          </button>
+          <button type="button" data-delivery-tab="bulk" class="delivery-tab-btn rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-50">
+            Bulk Order
+          </button>
+        </div>
+
+        <div id="delivery-tab-panel-rso" class="delivery-tab-panel flex flex-col gap-3">
+          <form id="rso-upload-form" action="{{ url_for('views.review_rso_excel') }}" method="POST" enctype="multipart/form-data" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
+            <input type="hidden" name="report_date" id="rso-upload-report-date" class="rso-report-date-field" value="">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 md:items-end">
+              <div>
+                <label id="delivery-rso-file-guide-target" for="rso_file" class="block text-sm font-semibold text-slate-800 mb-1">RSO Excel File</label>
+                <p class="text-xs text-slate-500 mb-1">Upload the regular plant ordering file.</p>
+                <input id="rso_file" name="rso_file" type="file" accept=".xls,.xlsx" required class="sr-only rso-file-input" data-file-label="rso-file-label">
+                <label id="delivery-rso-choose-file-guide-target" for="rso_file" class="flex min-h-[44px] w-full cursor-pointer items-center overflow-hidden rounded-none border border-slate-200 bg-white text-sm transition-colors hover:border-emerald-300">
+                  <span class="shrink-0 border-r border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-800">Choose File</span>
+                  <span id="rso-file-label" class="truncate px-3 py-2 text-slate-500">No file chosen</span>
+                </label>
+              </div>
+              <div class="flex flex-nowrap items-center gap-2 md:justify-end">
+                <button id="rso-save-btn" type="submit" form="save-delivery-rso-form" class="hidden shrink-0 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700">Save Data</button>
+                <button id="rso-clear-btn" type="button" class="clear-rso-inline-btn hidden shrink-0 h-[42px] px-3 inline-flex items-center justify-center text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors" data-source="delivery" title="Clear Extracted Data" aria-label="Clear Extracted Data">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <button id="delivery-scan-rso-guide-target" type="submit" class="w-full md:w-auto px-5 py-2.5 text-sm font-medium bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-md shadow-emerald-600/25">
+                  Scan Del RSO
+                </button>
+              </div>
+            </div>
+            <div id="rso-draft-row" class="hidden flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p class="text-xs font-medium text-emerald-700">Showing extracted RSO rows for review.</p>
+              <div class="relative w-full sm:w-72">
+                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input type="search" class="rso-live-search w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" placeholder="Search RSO rows">
+              </div>
+            </div>
+            <div id="rso-table-slot" class="hidden"></div>
+          </form>
+          <div id="rso-manual-slot"></div>
+
+          <div id="delivery-tour-sample-card" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-col gap-3">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p class="text-xs font-medium text-emerald-700">Showing extracted RSO rows for review.</p>
+              <div class="flex items-center gap-2">
+                <button id="delivery-tour-save-target" type="button" class="shrink-0 px-5 py-2.5 text-sm font-medium bg-indigo-600 text-white rounded-xl shadow-md shadow-indigo-600/25">
+                  Save Data
+                </button>
+                <button id="delivery-tour-clear-target" type="button" class="shrink-0 h-[42px] px-3 inline-flex items-center justify-center text-rose-700 bg-rose-50 border border-rose-200 rounded-xl" title="Clear Extracted Data" aria-label="Clear Extracted Data">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-lg bg-white">
+              <table class="min-w-full divide-y divide-slate-200">
+                <thead class="bg-slate-100">
+                  <tr>
+                    <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Product Code</th>
+                    <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Product Name</th>
+                    <th class="px-4 py-2 text-left text-xs font-bold text-black uppercase whitespace-nowrap">RSO No: SAMPLE-001</th>
+                    <th id="delivery-tour-qty-target" class="px-4 py-2 text-right text-xs font-semibold text-slate-500 uppercase">Qty</th>
+                    <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 uppercase">Received</th>
+                    <th id="delivery-tour-check-target" class="px-4 py-2 text-center text-xs font-semibold text-slate-500 uppercase">Check</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr class="bg-white">
+                    <td class="px-4 py-2 text-sm text-slate-700">1001</td>
+                    <td class="px-4 py-2 text-sm text-slate-700">Sample Product</td>
+                    <td class="px-4 py-2 text-sm text-slate-500"></td>
+                    <td id="delivery-tour-qty-cell-target" class="px-4 py-2 text-sm text-slate-900 text-right font-semibold">12</td>
+                    <td class="px-4 py-2 text-right">
+                      <input id="delivery-tour-received-target" type="number" min="0" value="12" readonly class="w-20 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1.5 text-right text-sm font-semibold text-emerald-900 outline-none">
+                    </td>
+                    <td class="px-4 py-2 text-center">
+                      <button id="delivery-tour-check-button-target" type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-600 bg-emerald-600 text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="delivery-tab-panel-bulk" class="delivery-tab-panel hidden flex flex-col gap-3">
+          <form id="bulk-upload-form" action="{{ url_for('views.review_rso_excel') }}" method="POST" enctype="multipart/form-data" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
+            <input type="hidden" name="report_date" id="bulk-rso-upload-report-date" class="rso-report-date-field" value="">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 md:items-end">
+              <div>
+                <label for="bulk_order_rso_file" class="block text-sm font-semibold text-slate-800 mb-1">Bulk Order RSO Excel File</label>
+                <p class="text-xs text-slate-500 mb-1">Upload the separate bulk order RSO file.</p>
+                <input id="bulk_order_rso_file" name="bulk_order_rso_file" type="file" accept=".xls,.xlsx" required class="sr-only rso-file-input" data-file-label="bulk-rso-file-label">
+                <label id="bulk-rso-choose-file-guide-target" for="bulk_order_rso_file" class="flex min-h-[44px] w-full cursor-pointer items-center overflow-hidden rounded-none border border-slate-200 bg-white text-sm transition-colors hover:border-emerald-300">
+                  <span class="shrink-0 border-r border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-800">Choose File</span>
+                  <span id="bulk-rso-file-label" class="truncate px-3 py-2 text-slate-500">No file chosen</span>
+                </label>
+              </div>
+              <div class="flex flex-nowrap items-center gap-2 md:justify-end">
+                <button id="bulk-save-btn" type="submit" form="save-bulk-rso-form" class="hidden shrink-0 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700">Save Data</button>
+                <button id="bulk-clear-btn" type="button" class="clear-rso-inline-btn hidden shrink-0 h-[42px] px-3 inline-flex items-center justify-center text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors" data-source="bulk" title="Clear Extracted Data" aria-label="Clear Extracted Data">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <button id="bulk-rso-scan-guide-target" type="submit" class="w-full md:w-auto px-5 py-2.5 text-sm font-medium bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all shadow-md shadow-emerald-600/25">
+                  Scan BO RSO
+                </button>
+              </div>
+            </div>
+            <div id="bulk-draft-row" class="hidden flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p class="text-xs font-medium text-emerald-700">Showing extracted RSO rows for review.</p>
+              <div class="relative w-full sm:w-72">
+                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input type="search" class="rso-live-search w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" placeholder="Search RSO rows">
+              </div>
+            </div>
+            <div id="bulk-table-slot" class="hidden"></div>
+          </form>
+          <div id="bulk-manual-slot"></div>
+        </div>
+      </div>
+
+      <div id="staff-empty-box" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5">
+        <p class="text-xs text-rose-700">No extracted RSO data yet for this selected report date.</p>
+      </div>
+
+      <div id="saved-actions" class="hidden flex flex-wrap items-center justify-end gap-2 pt-1">
+        <p class="text-xs text-slate-500">Saved RSO rows are editable (received qty) and replaceable until End of Day.</p>
+        <button id="rso-save-changes-btn" type="submit" form="save-delivery-rso-form" class="hidden inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100" title="Save received quantity changes for saved RSO rows">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+          Save RSO Changes
+        </button>
+        <button id="bulk-save-changes-btn" type="submit" form="save-bulk-rso-form" class="hidden inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100" title="Save received quantity changes for saved Bulk Order RSO rows">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+          Save Bulk Changes
+        </button>
+        <form id="rso-delete-all-form" method="POST" action="{{ url_for('views.delete_all_rso_data') }}">
+          <input type="hidden" name="report_date" class="rso-report-date-field" value="">
+          <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100" title="Delete all saved RSO rows for this date">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            Delete All RSO
+          </button>
+        </form>
+      </div>
+
+      <form id="save-delivery-rso-form" action="{{ url_for('views.save_rso_review_data') }}" method="POST" class="hidden">
+        <input type="hidden" name="report_date" id="rso-save-report-date" class="rso-report-date-field" value="">
+        <input type="hidden" name="upload_source" value="delivery">
+      </form>
+      <form id="save-bulk-rso-form" action="{{ url_for('views.save_rso_review_data') }}" method="POST" class="hidden">
+        <input type="hidden" name="report_date" class="rso-report-date-field" value="">
+        <input type="hidden" name="upload_source" value="bulk">
+      </form>
+      <form id="clear-delivery-rso-form" action="{{ url_for('views.clear_rso_review_data') }}" method="POST" class="hidden">
+        <input type="hidden" name="report_date" id="rso-clear-report-date" class="rso-report-date-field" value="">
+        <input type="hidden" name="upload_source" value="delivery">
+      </form>
+      <form id="clear-bulk-rso-form" action="{{ url_for('views.clear_rso_review_data') }}" method="POST" class="hidden">
+        <input type="hidden" name="report_date" class="rso-report-date-field" value="">
+        <input type="hidden" name="upload_source" value="bulk">
+      </form>
+
+      <div id="staff-delivery-block" class="hidden flex flex-col gap-4">
+        <h4 class="font-bold text-sm">Delivery RSO</h4>
+        <div id="staff-delivery-table"></div>
+      </div>
+      <div id="staff-bulk-block" class="hidden flex flex-col gap-4">
+        <h4 class="font-bold text-sm">Bulk Order RSO</h4>
+        <div id="staff-bulk-table"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<template id="tmpl-rso-table">
+  <div class="overflow-x-auto border border-slate-200 rounded-lg">
+    <table class="min-w-full divide-y divide-slate-200">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Product Code</th>
+          <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase">Product Name</th>
+          <th class="px-4 py-2 text-left text-xs font-bold text-black uppercase whitespace-nowrap">RSO No</th>
+          <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 uppercase">Qty</th>
+          <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500 uppercase">Received</th>
+          <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500 uppercase">Check</th>
+        </tr>
+      </thead>
+      <tbody data-cell="rows" class="divide-y divide-slate-100">
+        <tr class="rso-no-search-results hidden bg-white">
+          <td class="px-4 py-3 text-sm text-slate-500 italic" colspan="6">No matching RSO rows found.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<template id="tmpl-rso-row">
+  <tr class="odd:bg-white even:bg-slate-50 rso-row" data-rso-qty="">
+    <td data-cell="code" class="px-4 py-2 text-sm text-slate-700"></td>
+    <td class="px-4 py-2 text-sm text-slate-700">
+      <div class="flex flex-wrap items-center gap-2">
+        <span data-cell="name"></span>
+      </div>
+    </td>
+    <td data-cell="rso-no" class="px-4 py-2 text-sm font-medium text-slate-700"></td>
+    <td data-cell="qty" class="px-4 py-2 text-sm text-slate-900 text-right font-semibold"></td>
+    <td class="px-4 py-2 text-right">
+      <input type="number" min="0" inputmode="numeric" name="received_qty[]" data-cell="received" value="" class="rso-received-input w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right text-sm font-semibold text-slate-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" placeholder="0">
+    </td>
+    <td class="px-4 py-2 text-center">
+      <button type="button" data-cell="check" class="rso-check-btn inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50" title="Mark received quantity as checked" aria-label="Check received quantity">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </button>
+    </td>
+  </tr>
+</template>
+
+<template id="tmpl-rso-empty-row">
+  <tr class="odd:bg-white even:bg-slate-50">
+    <td class="px-4 py-2 text-sm text-slate-500 italic" colspan="6">No product rows found in columns C and D.</td>
+  </tr>
+</template>
+
+<template id="tmpl-manual-badge">
+  <span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">Manual</span>
+</template>
+
+<template id="tmpl-manual-note">
+  <div class="mt-1 rounded-md border border-indigo-100 bg-indigo-50 px-2 py-1 text-xs text-indigo-800"></div>
+</template>
+
+<template id="tmpl-manual-form">
+  <div data-id-suffix="" class="manual-product-form rounded-lg border border-dashed border-slate-300 bg-white p-3" data-save-form="">
+    <div class="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-600">Add product not included in the RSO file</p>
+      <button type="submit" data-save-form-attr disabled class="manual-product-save-btn inline-flex w-full items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-indigo-600/25 transition-all hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-white disabled:shadow-none md:w-auto">
+        Save
+      </button>
+    </div>
+    <div class="manual-product-rows space-y-2">
+      <div data-id-suffix="-row" class="manual-product-row grid grid-cols-1 gap-2 sm:grid-cols-[130px_minmax(0,1fr)_130px_42px] sm:items-end">
+        <div data-id-suffix="-code">
+          <span class="mb-1 block text-xs font-medium text-slate-600">Product Code</span>
+          <div class="manual-product-code min-h-[38px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">—</div>
+        </div>
+        <label data-id-suffix="-select" class="block min-w-0">
+          <span class="mb-1 block text-xs font-medium text-slate-600">Product Name</span>
+          <select name="manual_product_id[]" data-save-form-attr class="manual-product-select w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-400">
+            <option value="">Select from Product Master</option>
+          </select>
+        </label>
+        <label data-id-suffix="-qty" class="block">
+          <span class="mb-1 block text-xs font-medium text-slate-600">Qty / Received</span>
+          <input type="number" name="manual_quantity[]" data-save-form-attr min="1" placeholder="0" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-400">
+        </label>
+        <button data-id-suffix="-add" type="button" class="add-manual-product-row inline-flex h-[38px] w-[42px] items-center justify-center rounded-lg bg-slate-900 text-xl font-bold text-white hover:bg-slate-800" title="Add another product" aria-label="Add another product">+</button>
+        <label class="manual-motif-note hidden sm:col-start-2 sm:col-span-2">
+          <span class="mb-1 block text-xs font-medium text-slate-600">Motif details / combo with</span>
+          <textarea name="manual_note[]" data-save-form-attr rows="2" placeholder="Example: consists of Fluffy Mamon with custom motif / combo with cake order" class="w-full rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-indigo-400"></textarea>
+        </label>
+      </div>
+    </div>
+  </div>
+</template>
+
+<div id="delivery-tour-start-modal" class="fixed inset-0 z-[9999] items-center justify-center bg-black/40 hidden" style="margin-top: 0;">
+  <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden animate-bounce-in">
+    <div class="bg-slate-900 px-6 py-5 flex items-center gap-4">
+      <div class="flex-shrink-0 w-12 h-12 bg-white/10 rounded-full flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+          <line x1="12" y1="22.08" x2="12" y2="12"></line>
+        </svg>
+      </div>
+      <div>
+        <h2 class="text-white font-bold text-lg leading-tight">Delivery RSO Guide</h2>
+        <p id="tour-store-name" class="text-slate-400 text-xs mt-0.5"></p>
+      </div>
+    </div>
+    <div class="px-6 py-5 flex flex-col gap-4">
+      <div class="flex items-start gap-3 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500 flex-shrink-0 mt-0.5">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 16v-4M12 8h.01"></path>
+        </svg>
+        <p class="text-sm text-slate-700">No Delivery RSO has been uploaded yet for this report date.</p>
+      </div>
+      <p class="text-sm text-slate-600">Use this guide to scan regular RSO or Bulk Order RSO files, review quantities, and save the reviewed delivery rows.</p>
+    </div>
+    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <button id="delivery-tour-start-btn" type="button" class="px-6 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors shadow-sm">
+        Got it, start guide!
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let DELIVERY_ROUTES = {
+    data: '/apis/store_manager_delivery',
+    page: {{ url_for('views.store_manager_delivery')|tojson }},
+    home: {{ url_for('views.home')|tojson }}
+  };
+</script>
+<script defer src="{{ url_for('static', filename='js/handles/store_manager_delivery_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
+
+{% endblock %}

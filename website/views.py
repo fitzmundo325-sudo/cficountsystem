@@ -15153,6 +15153,22 @@ def store_data_v2_page():
     )
 
 
+
+@views.route('/store-manager/delivery_v2')
+@login_required
+def store_manager_delivery_v2():
+    role = (current_user.role or '').strip()
+    if role not in ('Store Manager', 'Inventory Staff'):
+        flash('Access denied. Only Store Manager or Inventory Staff can access this page.', category='error')
+        return redirect(url_for('views.home'))
+
+    if not _resolve_store_for_store_scope_user():
+        flash('You are not assigned to any store yet.', category='error')
+        return redirect(url_for('views.home'))
+
+    return render_template('store_manager/delivery_v2.html', user=current_user)
+
+
     
 # ================================================
 # Open Route Chatbot Operations
