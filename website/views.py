@@ -11492,9 +11492,9 @@ def store_manager_delete_oracle_order(order_id):
     if not store or order.store_id != store.id:
         return {'ok': False, 'error': 'Order not found'}, 404
     created_at = order.created_at.replace(tzinfo=None) if order.created_at else datetime.utcnow()
-    if enforce_one_day and datetime.utcnow() - created_at >= timedelta(days=1):
+    if enforce_one_day and datetime.utcnow() - created_at >= timedelta(days=3):
         action_verb = 'edited' if request.method == 'PATCH' else 'deleted'
-        return {'ok': False, 'error': f'Orders can only be {action_verb} within 1 day of submission'}, 403
+        return {'ok': False, 'error': f'Orders can only be {action_verb} within 3 days of submission'}, 403
 
     if request.method == 'PATCH':
         if str(getattr(order, 'status', '') or '').lower() == 'rejected':
@@ -11594,9 +11594,9 @@ def store_manager_delete_oracle_order_date(order_date):
     if not orders:
         return {'ok': False, 'error': 'Order not found'}, 404
     now = datetime.utcnow()
-    if enforce_one_day and any(now - (order.created_at.replace(tzinfo=None) if order.created_at else now) >= timedelta(days=1) for order in orders):
+    if enforce_one_day and any(now - (order.created_at.replace(tzinfo=None) if order.created_at else now) >= timedelta(days=3) for order in orders):
         action_verb = 'edited' if request.method == 'PATCH' else 'deleted'
-        return {'ok': False, 'error': f'Orders can only be {action_verb} within 1 day of submission'}, 403
+        return {'ok': False, 'error': f'Orders can only be {action_verb} within 3 days of submission'}, 403
 
     if request.method == 'PATCH':
         data = request.get_json(silent=True) or {}
@@ -13690,6 +13690,31 @@ def _fetch_oracle_invensync_data(store, products, oracle_date=None):
                 today_delivery[pid] = today_delivery.get(pid, 0) + (item.delivery_qty or 0)
                 today_trans_in[pid] = today_trans_in.get(pid, 0) + (item.trans_in_qty or 0)
                 today_trans_out[pid] = today_trans_out.get(pid, 0) + (item.trans_out_qty or 0)
+
+    # Fallback to RsoDelivery for ref_date when InvenSync delivery_qty is not yet saved (e.g., before End of Day)
+    from .models import RsoDelivery
+    from .api_handles import _build_pos_sold_master_lookups, _resolve_pos_sold_master_id
+    rso_rows = (
+        RsoDelivery.query
+        .filter(RsoDelivery.store_id == store.id)
+        .filter(RsoDelivery.report_date == ref_date)
+        .all()
+    )
+    if rso_rows:
+        alias_lookup, master_lookup = _build_pos_sold_master_lookups()
+        rso_delivery_by_pid = {}
+        for rso in rso_rows:
+            if str(getattr(rso, 'upload_source', '') or 'delivery').strip().lower() == 'bulk':
+                continue
+            resolved_pid = _resolve_pos_sold_master_id(rso.product_name, alias_lookup, master_lookup)
+            if resolved_pid is None:
+                resolved_pid = prod_by_desc.get((rso.product_name or '').strip().lower())
+            if resolved_pid is not None:
+                qty = int(rso.received_quantity) if rso.received_quantity is not None else int(rso.quantity or 0)
+                rso_delivery_by_pid[resolved_pid] = rso_delivery_by_pid.get(resolved_pid, 0) + qty
+        for pid, qty in rso_delivery_by_pid.items():
+            if not today_delivery.get(pid):
+                today_delivery[pid] = qty
 
     # Build invensync_data keyed by string product id (for JSON serialization)
     invensync_data = {}

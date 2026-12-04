@@ -595,6 +595,8 @@
                 <th class="px-3 py-3 text-left font-semibold">Product</th>
                 <th class="px-3 py-3 text-center font-semibold">Total Ending Inventory<br><span
                     class="text-[9px] text-slate-400 font-normal">from InvenSync</span></th>
+                <th class="px-3 py-3 text-center font-semibold text-indigo-600">Delivery<br><span
+                    class="text-[9px] text-slate-400 font-normal">current date</span></th>
                 <th class="px-3 py-3 text-center font-semibold text-sky-600">Incoming Delivery Stock<br><span
                     class="text-[9px] text-slate-400 font-normal">from Oracle order qty</span></th>
                 <th class="px-3 py-3 text-center font-semibold text-rose-500">Expected Sales</th>
@@ -1031,7 +1033,17 @@
   function getAvgDay(pid, dayName) { const di = DAYS.indexOf(dayName); if (di < 0) return 0; const w = salesData[pid]; return w ? w.reduce((s, wk, weekIndex) => s + getOrganicSales(pid, weekIndex, di), 0) / 4 : 0; }
   function getAvgDayIdx(pid, di) { const w = salesData[pid]; return w ? w.reduce((s, wk, weekIndex) => s + getOrganicSales(pid, weekIndex, di), 0) / 4 : 0; }
   function getSalesDataPointCount(pid) { const w = salesData[pid]; if (!w) return 0; let c = 0; w.forEach((wk, weekIndex) => wk.forEach((v, dayIndex) => { if (getOrganicSales(pid, weekIndex, dayIndex) > 0) c++; })); return c; }
-  function getIncoming(pid, od, dd) { return Number(ORACLE_INCOMING_ORDERS[String(pid)]?.[dd] || 0); }
+  function getDelivery(pid) { return Number(INVENSYNC_DATA[String(pid)]?.delivery || 0); }
+  function getIncoming(pid, od, dd) {
+    const byDate = ORACLE_INCOMING_ORDERS[String(pid)];
+    if (!byDate) return 0;
+    if (od && dd && od < dd) {
+      let total = 0;
+      Object.keys(byDate).forEach(d => { if (d > od && d <= dd) total += Number(byDate[d] || 0); });
+      return total;
+    }
+    return Number(byDate[dd] || 0);
+  }
   function getExpSales(pid, od, dd) {
     if (!od || !dd) return 0;
     let t = 0;
@@ -1178,6 +1190,7 @@
       const minS = Math.max(0, Math.floor(sug * 0.8)), maxS = Math.ceil(sug * 1.2);
       const fv = orderFinalQtys[p.id] !== undefined ? orderFinalQtys[p.id] : '', fo = fv !== '' ? (parseInt(fv) || 0) : sug;
       // Draft final quantities are not incoming stock until an Oracle order exists.
+      const deliv = getDelivery(p.id);
       const inc = getIncoming(p.id, od, dd);
       const oor = fv !== '' && (fo < minS || fo > maxS);
       const iStyle = oor ? 'border-red-400 bg-red-50 text-red-700' : '';
@@ -1192,6 +1205,7 @@
       return `<tr class="hover:bg-slate-50">
         <td class="px-3 py-2.5"><div class="font-semibold text-slate-800">${p.name}</div><div class="text-[10px] text-slate-400">${p.code || p.id}</div></td>
         <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${sCls}">${stock} ${p.unit}s</span></td>
+        <td class="px-3 py-2.5 text-center font-semibold text-indigo-600">${deliv}</td>
         <td class="px-3 py-2.5 text-center font-semibold text-sky-600">${inc}</td>
         <td class="px-3 py-2.5 text-center font-semibold text-rose-500">${exp}</td>
         <td class="px-3 py-2.5 text-center font-semibold text-amber-600">${tIn > 0 ? '+' + tIn : '0'}</td>
@@ -1207,7 +1221,7 @@
         <td class="px-3 py-2.5 text-center font-semibold text-slate-800">₱${(fo * p.plantPrice).toLocaleString()}</td>
       </tr>`;
     }).join('');
-    tfoot.innerHTML = `<tr class="bg-slate-100 font-semibold text-xs"><td colspan="9" class="px-3 py-2.5 text-right text-slate-500">TOTALS</td><td class="px-3 py-2.5 text-center text-emerald-600 text-sm">${totSug}</td><td class="px-3 py-2.5 text-center text-sky-600">${totFinal}</td><td></td><td></td><td class="px-3 py-2.5 text-center">₱${Math.round(totSell).toLocaleString()}</td><td class="px-3 py-2.5 text-center">₱${Math.round(totPlant).toLocaleString()}</td></tr>`;
+    tfoot.innerHTML = `<tr class="bg-slate-100 font-semibold text-xs"><td colspan="10" class="px-3 py-2.5 text-right text-slate-500">TOTALS</td><td class="px-3 py-2.5 text-center text-emerald-600 text-sm">${totSug}</td><td class="px-3 py-2.5 text-center text-sky-600">${totFinal}</td><td></td><td></td><td class="px-3 py-2.5 text-center">₱${Math.round(totSell).toLocaleString()}</td><td class="px-3 py-2.5 text-center">₱${Math.round(totPlant).toLocaleString()}</td></tr>`;
     document.getElementById('sum-skus').textContent = filteredProducts.length;
     document.getElementById('sum-suggested').textContent = totSug;
     document.getElementById('sum-final').textContent = totFinal;
@@ -1620,7 +1634,7 @@
 
   function canDeleteOracleOrder(order) {
     const submittedAt = new Date(order.timestamp).getTime();
-    return Number.isFinite(submittedAt) && Date.now() - submittedAt < 24 * 60 * 60 * 1000;
+    return Number.isFinite(submittedAt) && Date.now() - submittedAt < 3 * 24 * 60 * 60 * 1000;
   }
 
   async function deleteOracleOrder(orderId) {
