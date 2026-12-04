@@ -5374,8 +5374,10 @@ def get_oracle_data():
         for b in saved if b.buffer_pct is not None
     }
 
-    incoming_orders = OracleOrder.query.filter_by(store_id=store.id, status='approved').filter(
-        OracleOrder.delivery_date >= oracle_date
+    incoming_orders = OracleOrder.query.filter(
+        OracleOrder.store_id == store.id,
+        OracleOrder.status.in_(('approved', 'pending')),
+        OracleOrder.delivery_date >= oracle_date,
     ).all()
     oracle_incoming_orders = {}
     for order in incoming_orders:

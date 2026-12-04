@@ -14140,8 +14140,10 @@ def oracle():
     store_buffers = {b.product_id: b.buffer_pct for b in saved}
     incoming_orders = OracleOrder.query.options(
             joinedload(OracleOrder.product)
-        ).filter_by(store_id=store.id, status='approved').filter(
-        OracleOrder.delivery_date >= oracle_date
+        ).filter(
+        OracleOrder.store_id == store.id,
+        OracleOrder.status.in_(('approved', 'pending')),
+        OracleOrder.delivery_date >= oracle_date,
     ).all()
     oracle_incoming_orders = {}
     for order in incoming_orders:

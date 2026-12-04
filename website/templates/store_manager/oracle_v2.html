@@ -719,7 +719,7 @@
       </div>
     </td>
     <td class="px-3 py-2.5 text-center">
-      <input type="number" min="0" class="input-final" data-cell="final_input">
+      <input type="text" inputmode="decimal" title="Enter qty or math (e.g. 10+5, =6*2)" class="input-final" data-cell="final_input">
       <span class="hidden inline-flex min-w-[76px] justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-600" data-cell="final_readonly"></span>
     </td>
     <td class="px-3 py-2.5 text-center">
@@ -787,7 +787,7 @@
       <strong class="text-emerald-600" data-cell="suggested"></strong>
       <span class="text-slate-400" data-cell="max"></span>
     </div>
-    <input type="number" min="0" class="input-final weekly-final-input" data-cell="final_input">
+    <input type="text" inputmode="decimal" title="Enter qty or math (e.g. 10+5, =6*2)" class="input-final weekly-final-input" data-cell="final_input">
   </td>
 </template>
 
@@ -1037,6 +1037,6 @@
 {% endblock %}
 
 {% block extra_js %}
-	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js', v='oracle-edit-order-20261127-3') }}"></script>
+	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js', v='oracle-incoming-calc-20261204-1') }}"></script>
 {% endblock %}
 	

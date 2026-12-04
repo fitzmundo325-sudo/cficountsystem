@@ -480,7 +480,35 @@ function getSalesDataPointCount(pid) {
 }
 
 function getIncoming(pid, od, dd) {
-	return Number(ORACLE_INCOMING_ORDERS[String(pid)]?.[dd] || 0);
+	let byDate = ORACLE_INCOMING_ORDERS[String(pid)];
+	if (!byDate) return 0;
+	if (od && dd && od < dd) {
+		let total = 0;
+		Object.keys(byDate).forEach(d => {
+			if (d > od && d <= dd) total += Number(byDate[d] || 0);
+		});
+		return total;
+	}
+	return Number(byDate[dd] || 0);
+}
+
+function evalOracleQtyExpr(raw) {
+	let s = String(raw ?? '').trim();
+	if (!s) return '';
+	if (s.startsWith('=')) s = s.slice(1).trim();
+	if (!s) return '';
+	if (/^\d+$/.test(s)) return s;
+	if (!/^[0-9+\-*/().\s]+$/.test(s)) {
+		let n = parseInt(s, 10);
+		return Number.isFinite(n) ? String(Math.max(0, n)) : '';
+	}
+	try {
+		let val = Function('"use strict"; return (' + s + ')')();
+		if (typeof val === 'number' && Number.isFinite(val)) {
+			return String(Math.max(0, Math.round(val)));
+		}
+	} catch (_) {}
+	return '';
 }
 
 function getExpSales(pid, od, dd) {
@@ -962,24 +990,30 @@ function renderOrderTable() {
 }
 
 function onFinalChange(pid, val) {
-	orderFinalQtys[pid] = val === '' ? undefined : val;
+	let evaluated = evalOracleQtyExpr(val);
+	orderFinalQtys[pid] = evaluated === '' ? undefined : evaluated;
 	saveWeeklyMemory();
 	renderOrderTable();
 }
 
 function onFinalInputChange(event) {
 	let input = event.currentTarget;
-	onFinalChange(input.dataset.finalProductId, input.value);
+	let evaluated = evalOracleQtyExpr(input.value);
+	input.value = evaluated;
+	onFinalChange(input.dataset.finalProductId, evaluated);
 }
 
 function onFinalKeyDown(event) {
 	let input = event.currentTarget;
 	if (!['Enter', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(event.key)) return;
+	if (event.key === 'ArrowRight' && input.selectionStart < input.value.length && input.value !== '') return;
 	event.preventDefault();
 	let fields = Array.from(document.querySelectorAll('#order-table-body .input-final'));
 	let index = fields.indexOf(input);
-	if (event.key === 'ArrowRight') input.value = input.placeholder;
-	onFinalChange(input.dataset.finalProductId, input.value);
+	if (event.key === 'ArrowRight' && input.value === '') input.value = input.placeholder;
+	let evaluated = evalOracleQtyExpr(input.value);
+	input.value = evaluated;
+	onFinalChange(input.dataset.finalProductId, evaluated);
 	let nextFields = Array.from(document.querySelectorAll('#order-table-body .input-final'));
 	let nextIndex = event.key === 'ArrowDown' || event.key === 'Enter' ?
 		Math.min(index + 1, nextFields.length - 1) :
@@ -1153,7 +1187,9 @@ function onWeeklyFinalChange(key, value) {
 
 function onWeeklyFinalInputChange(event) {
 	let input = event.currentTarget;
-	onWeeklyFinalChange(input.dataset.weeklyKey, input.value);
+	let evaluated = evalOracleQtyExpr(input.value);
+	input.value = evaluated;
+	onWeeklyFinalChange(input.dataset.weeklyKey, evaluated);
 }
 
 function onWeeklyProductChange(value, rowIndex) {
@@ -1175,7 +1211,7 @@ function onWeeklyProductInputChange(event) {
 
 function onWeeklyKeyDown(event) {
 	let input = event.currentTarget;
-	if (event.key === '/' && input.classList.contains('weekly-final-input')) {
+	if (event.key === '/' && input.classList.contains('weekly-final-input') && input.value.trim() === '') {
 		event.preventDefault();
 		let key = input.dataset.weeklyKey;
 		weeklyFinalQtys[key] = input.dataset.weeklySuggested;
@@ -1188,12 +1224,27 @@ function onWeeklyKeyDown(event) {
 		}
 		return;
 	}
+	if (event.key === 'Enter' && input.classList.contains('weekly-final-input')) {
+		event.preventDefault();
+		let evaluated = evalOracleQtyExpr(input.value);
+		input.value = evaluated;
+		onWeeklyFinalChange(input.dataset.weeklyKey, evaluated);
+		let row = Number(input.dataset.weeklyRow || 0);
+		let next = document.querySelector(`.weekly-final-input[data-weekly-row="${row + 1}"][data-weekly-col="${input.dataset.weeklyCol}"]`);
+		if (next) {
+			next.focus();
+			next.select();
+		}
+		return;
+	}
 	if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
 	let isProductPicker = input.classList.contains('weekly-product-select');
 	if (isProductPicker && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && ((event.key === 'ArrowLeft' && input.selectionStart > 0) || (event.key === 'ArrowRight' && input.selectionStart < input.value.length))) return;
 	event.preventDefault();
 	if (!isProductPicker && input.dataset.weeklyKey) {
-		weeklyFinalQtys[input.dataset.weeklyKey] = input.value === '' ? undefined : input.value;
+		let evaluated = evalOracleQtyExpr(input.value);
+		input.value = evaluated;
+		weeklyFinalQtys[input.dataset.weeklyKey] = evaluated === '' ? undefined : evaluated;
 		saveWeeklyMemory();
 	}
 	let next;
@@ -1468,7 +1519,7 @@ async function submitOrder() {
 	}
 	submittedOrders.forEach(order => {
 		let saved = savedOrders.find(item => item.productId === order.productId);
-		if (saved?.status === 'approved') {
+		if (saved && saved.status !== 'rejected') {
 			let byDate = ORACLE_INCOMING_ORDERS[String(order.productId)] || (ORACLE_INCOMING_ORDERS[String(order.productId)] = {});
 			byDate[order.deliveryDate] = (byDate[order.deliveryDate] || 0) + order.quantity;
 		}
