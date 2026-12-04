@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 
 from . import db, cache
 from datetime import datetime, date, timedelta, timezone
-from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer
+from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer, RsoDeliveryDraft
 from .views import (
     _resolve_pos_sold_master_id_batch,
     _resolve_bitbit_6s_pos_sold_rule,
@@ -49,7 +49,17 @@ from .views import (
     _apply_pos_qty_from_pos_categories,
     _build_missing_report_dates,
     _is_grand_total_product_name,
-    _build_drive_image_preview_url
+    _build_drive_image_preview_url,
+    
+    
+    _get_rso_draft,
+    _get_rso_draft_meta,
+    _rso_source_filter,
+    _split_rso_meta_and_items,
+    _enrich_rso_items_with_product_code,
+    _is_operational_day_finalized,
+    
+    
 )
 
 from .admin import (
@@ -8992,6 +9002,120 @@ def store_manager_store_data_v2():
         'pos_modal_payload': pos_modal_payload,
     }
 
+
+
+# ==============================================================
+# Store Manager - Delivery =====================================
+# ==============================================================
+
+
+def _rso_number(value):
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(number) if number.is_integer() else number
+
+
+def _rso_item_dict(item):
+    if isinstance(item, dict):
+        getter = item.get
+    else:
+        def getter(key, default=None):
+            return getattr(item, key, default)
+    return {
+        'product_code': str(getter('product_code') or ''),
+        'product_name': str(getter('product_name') or ''),
+        'is_manual': bool(getter('is_manual')),
+        'manual_note': str(getter('manual_note') or ''),
+        'rso_no': str(getter('rso_no') or ''),
+        'quantity': _rso_number(getter('quantity')),
+        'received_quantity': _rso_number(getter('received_quantity')),
+    }
+
+
+@api_handles.route('/store_manager_delivery', methods=['GET', 'POST'])
+@login_required
+def store_manager_delivery_data():
+    role = (current_user.role or '').strip()
+    if role not in ('Store Manager', 'Inventory Staff'):
+        return {'type': 'error', 'message': 'Access denied. Only Store Manager or Inventory Staff can access this page.'}
+
+    store = _resolve_store_for_store_scope_user()
+    if not store:
+        return {'type': 'error', 'message': 'You are not assigned to any store yet.'}
+
+    today_date = date.today()
+    selected_date = _parse_iso_date(_daily_report_param('date')) or today_date
+    if selected_date > today_date:
+        selected_date = today_date
+
+    selected_report_date = selected_date.strftime('%Y-%m-%d')
+    source_data = {}
+    for upload_source in ('delivery', 'bulk'):
+        draft_items = _get_rso_draft(store.id, selected_date, upload_source)
+        draft_meta = _get_rso_draft_meta(store.id, selected_date, upload_source) if draft_items else {}
+        items = draft_items
+        status = 'draft' if draft_items else 'none'
+        if not items:
+            query = RsoDelivery.query.filter_by(
+                store_id=store.id,
+                report_date=selected_date,
+            )
+            query = query.filter(_rso_source_filter(upload_source))
+            items = query.order_by(RsoDelivery.id.asc()).all()
+            status = 'saved' if items else 'none'
+        item_rso_no, clean_items = _split_rso_meta_and_items(items)
+        source_data[upload_source] = {
+            'items': [_rso_item_dict(item) for item in _enrich_rso_items_with_product_code(clean_items)],
+            'status': status,
+            'rso_no': item_rso_no or '',
+            'filename': draft_meta.get('filename', ''),
+        }
+
+    guide_mode = _daily_report_param('guide') == '1'
+    with db.session.no_autoflush:
+        has_delivery = RsoDelivery.query.filter_by(store_id=store.id).first()
+        has_draft = RsoDeliveryDraft.query.filter_by(store_id=store.id).first()
+    show_delivery_guide = role == 'Store Manager' and (
+        guide_mode
+        or not (has_delivery or has_draft)
+    )
+
+    export_url = ''
+    if role == 'Inventory Staff':
+        export_url = url_for(
+            'views.store_manager_data_export',
+            type='delivery',
+            store_id=store.id,
+            date=selected_report_date,
+        )
+
+    manual_products = [
+        {
+            'id': int(product.id),
+            'code': str(product.code or ''),
+            'description': product.description or '',
+        }
+        for product in ProductMaster.query.order_by(ProductMaster.description.asc()).all()
+    ]
+
+    return {
+        'type': 'success',
+        'role': role,
+        'store': {'id': store.id, 'name': store.name},
+        'today': today_date.strftime('%Y-%m-%d'),
+        'selected_report_date': selected_report_date,
+        'delivery_data': source_data['delivery'],
+        'bulk_data': source_data['bulk'],
+        'delivery_day_finalized': bool(_is_operational_day_finalized(store.id, selected_date)),
+        'show_delivery_guide': show_delivery_guide,
+        'guide_mode': guide_mode,
+        'manual_products': manual_products,
+        'export_url': export_url,
+    }
 
 
 

@@ -87,15 +87,15 @@ MODEL_BUCKET = [
     
     {"id": "google/gemma-4-26b-a4b-it:free", "label": "Google: Gemma 4 26B A4B (free)", "tools": True, "attachment": ['images']},
         
-    {"id": "recursive/flint-v1.0:free", "label": "Recursive: Flint (free)", "tools": True},
+    {"id": "~recursive/flint-latest:free", "label": "Recursive: Flint (free)", "tools": True},
     
     {"id": "nvidia/nemotron-3.5-lightning:free", "label": "NVIDIA: Nemotron 3.5 Lightning (free)", "tools": True},
     
     {"id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "label": "NVIDIA: Nemotron 3 Nano Omni (free)", "tools": True, "attachment": ['images']},   
     
-    # {"id": "particle-ai/particle-1:free", "label": "Particle AI: Particle-1 (free)", "tools":True, "attachment": ['images']},   
+    {"id": "particle-ai/particle-1:free", "label": "Particle AI: Particle-1 (free)", "tools":True, "attachment": ['images']},   
     
-    {"id": "inclusionai/ling-3.2-flash:free", "label": "inclusionAI: Ling 3.2 Flash (free)", "tools":True, "attachment": ['images']},   
+    # {"id": "inclusionai/ling-3.2-flash:free", "label": "inclusionAI: Ling 3.2 Flash (free)", "tools":True, "attachment": ['images']},   
     
     # {"id": "apodex/apodex-1.1-mini:free", "label": "Apodex: Apodex 1.1 Mini (free)", "tools":True},
 ]
