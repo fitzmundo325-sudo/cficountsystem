@@ -179,13 +179,13 @@ TOOL_GROUPS = {
 
     },
     "cluster_data": {
-        "summary": "monthly cluster data: summary, targets, accumulated sales, month-to-date metrics and daily reports for a cluster or one store",
+        "summary": "monthly cluster data: summary, targets, accumulated sales, month-to-date metrics and daily reports for a cluster or one store. If user asked for Cluster 1, 2 etc. it meant Cluster named Cluster # not ids.",
         "guide": (
             "Use get_cluster_data with start_date and end_date (at most 3 calendar months); with no dates you get this month to date. "
             "Request only the sections you need, starting with overview and summary. "
             "Use store_id or store_name for one store, or sections ['stores'] to list stores. "
             "The reports section can be large, so narrow the dates and pass report_fields."
-            "Pass cluster_id; if unknown, load pos_sold and call get_pos_sold_filters to list clusters and their IDs. "
+            "Pass cluster_id; if unknown, load pos_sold and call get_pos_sold_filters to list clusters and their IDs. Make sure that cluster_id matches to the actual cluster name to avoid mistake. It will always be Cluster name as a priority instead of cluster_id Because The IDs are not sequential with their names. So if user asked Cluster 1, it meant named Cluster 1 not Cluster ID 1."
         ),
         "tools": ["get_cluster_data"],
         "allowed_user_roles": ['Admin', 'Superadmin','Area Manager', 'Cluster Manager'],

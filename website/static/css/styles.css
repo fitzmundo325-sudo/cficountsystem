@@ -564,6 +564,52 @@ body::-webkit-scrollbar,
 
 
 
+/* Dashboard Styles */
+#dsh-gauges > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.2);
+	
+}
+
+#dsh-summary > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+#dsh-sales-chart > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+
+#dsh-performance > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+
+
+#dsh-product-mix > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+
+#dsh-pos-sold > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+
+#dsh-pos-sold > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
+
+
+#dsh-rankings > div{
+	box-shadow:0px 2px 4px 0px rgba(34,34,34,0.15);
+	
+}
 
 
 
