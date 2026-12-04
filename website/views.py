@@ -11456,18 +11456,43 @@ def store_manager_submit_oracle_order():
     }
 
 
+def _resolve_oracle_order_edit_store(explicit_store_id=None):
+    """Resolve (store, enforce_one_day_window, error_response) for Oracle edit/delete."""
+    role = (current_user.role or '').strip()
+    if role == 'Store Manager':
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        return store, True, None
+    if role not in ('Cluster Manager', 'Area Manager', 'Admin', 'Superadmin', 'General Manager'):
+        return None, True, ({'ok': False, 'error': 'Access denied'}, 403)
+    if explicit_store_id is None:
+        return None, False, ({'ok': False, 'error': 'Store ID is required'}, 400)
+    store = Store.query.get(explicit_store_id)
+    if not store:
+        return None, False, ({'ok': False, 'error': 'Store not found'}, 404)
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster or store.cluster_id != cluster.id:
+            return None, False, ({'ok': False, 'error': 'This store is outside your cluster'}, 403)
+    elif role == 'Area Manager':
+        allowed_clusters = _get_area_manager_cluster_ids(current_user)
+        if allowed_clusters is not None and store.cluster_id not in allowed_clusters:
+            return None, False, ({'ok': False, 'error': 'Access denied for this store'}, 403)
+    return store, False, None
+
+
 @views.route('/store-manager/oracle/order/<int:order_id>', methods=['DELETE', 'PATCH'])
 @login_required
 def store_manager_delete_oracle_order(order_id):
-    if current_user.role != 'Store Manager':
-        return {'ok': False, 'error': 'Access denied'}, 403
-
-    store = Store.query.filter_by(manager_id=current_user.id).first()
-    order = OracleOrder.query.filter_by(id=order_id, store_id=store.id if store else None).first()
+    order = OracleOrder.query.get(order_id)
     if not order:
         return {'ok': False, 'error': 'Order not found'}, 404
+    store, enforce_one_day, err = _resolve_oracle_order_edit_store(order.store_id)
+    if err is not None:
+        return err
+    if not store or order.store_id != store.id:
+        return {'ok': False, 'error': 'Order not found'}, 404
     created_at = order.created_at.replace(tzinfo=None) if order.created_at else datetime.utcnow()
-    if datetime.utcnow() - created_at >= timedelta(days=1):
+    if enforce_one_day and datetime.utcnow() - created_at >= timedelta(days=1):
         action_verb = 'edited' if request.method == 'PATCH' else 'deleted'
         return {'ok': False, 'error': f'Orders can only be {action_verb} within 1 day of submission'}, 403
 
@@ -11551,9 +11576,16 @@ def cluster_manager_decide_oracle_order(order_id):
 @views.route('/store-manager/oracle/order-date/<order_date>', methods=['DELETE', 'PATCH'])
 @login_required
 def store_manager_delete_oracle_order_date(order_date):
-    if current_user.role != 'Store Manager':
-        return {'ok': False, 'error': 'Access denied'}, 403
-    store = Store.query.filter_by(manager_id=current_user.id).first()
+    data = request.get_json(silent=True) or {}
+    explicit_store_id = request.args.get('store_id', type=int) or data.get('store_id')
+    if explicit_store_id is not None:
+        try:
+            explicit_store_id = int(explicit_store_id)
+        except (TypeError, ValueError):
+            return {'ok': False, 'error': 'Invalid store ID'}, 400
+    store, enforce_one_day, err = _resolve_oracle_order_edit_store(explicit_store_id)
+    if err is not None:
+        return err
     try:
         selected_date = datetime.strptime(order_date, '%Y-%m-%d').date()
     except ValueError:
@@ -11562,7 +11594,7 @@ def store_manager_delete_oracle_order_date(order_date):
     if not orders:
         return {'ok': False, 'error': 'Order not found'}, 404
     now = datetime.utcnow()
-    if any(now - (order.created_at.replace(tzinfo=None) if order.created_at else now) >= timedelta(days=1) for order in orders):
+    if enforce_one_day and any(now - (order.created_at.replace(tzinfo=None) if order.created_at else now) >= timedelta(days=1) for order in orders):
         action_verb = 'edited' if request.method == 'PATCH' else 'deleted'
         return {'ok': False, 'error': f'Orders can only be {action_verb} within 1 day of submission'}, 403
 

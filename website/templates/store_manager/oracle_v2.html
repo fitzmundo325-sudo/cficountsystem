@@ -553,6 +553,8 @@
                 <th class="px-3 py-3 text-left font-semibold">Product</th>
                 <th class="px-3 py-3 text-center font-semibold">Total Ending Inventory<br><span
                     class="text-[9px] text-slate-400 font-normal">from InvenSync</span></th>
+                <th class="px-3 py-3 text-center font-semibold text-indigo-600">Delivery<br><span
+                    class="text-[9px] text-slate-400 font-normal">current date</span></th>
                 <th class="px-3 py-3 text-center font-semibold text-sky-600">Incoming Delivery Stock<br><span
                     class="text-[9px] text-slate-400 font-normal">from Oracle order qty</span></th>
                 <th class="px-3 py-3 text-center font-semibold text-rose-500">Expected Sales</th>
@@ -571,7 +573,7 @@
               </tr>
             </thead>
             <tbody id="order-table-body" class="divide-y divide-slate-100">
-              <tr><td colspan="15" class="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
+              <tr><td colspan="16" class="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
             </tbody>
             <tfoot id="order-table-foot"></tfoot>
           </table>
@@ -702,6 +704,7 @@
       <div class="text-[10px] text-slate-400" data-cell="code"></div>
     </td>
     <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" data-cell="stock"></span></td>
+    <td class="px-3 py-2.5 text-center font-semibold text-indigo-600" data-cell="delivery"></td>
     <td class="px-3 py-2.5 text-center font-semibold text-sky-600" data-cell="incoming"></td>
     <td class="px-3 py-2.5 text-center font-semibold text-rose-500" data-cell="expected"></td>
     <td class="px-3 py-2.5 text-center font-semibold text-amber-600" data-cell="trans_in"></td>
@@ -736,7 +739,7 @@
 
 <template id="tmpl-order-foot">
   <tr class="bg-slate-100 font-semibold text-xs">
-    <td colspan="9" class="px-3 py-2.5 text-right text-slate-500">TOTALS</td>
+    <td colspan="10" class="px-3 py-2.5 text-right text-slate-500">TOTALS</td>
     <td class="px-3 py-2.5 text-center text-emerald-600 text-sm" data-cell="tot_suggested"></td>
     <td class="px-3 py-2.5 text-center text-sky-600" data-cell="tot_final"></td>
     <td></td>
@@ -1037,6 +1040,6 @@
 {% endblock %}
 
 {% block extra_js %}
-	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js', v='oracle-incoming-calc-20261204-1') }}"></script>
+	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js', v='oracle-incoming-calc-20261204-2') }}"></script>
 {% endblock %}
 	

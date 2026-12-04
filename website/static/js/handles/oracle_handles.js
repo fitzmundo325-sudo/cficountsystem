@@ -479,6 +479,10 @@ function getSalesDataPointCount(pid) {
 	return c;
 }
 
+function getDelivery(pid) {
+	return Number(INVENSYNC_DATA[String(pid)]?.delivery || 0);
+}
+
 function getIncoming(pid, od, dd) {
 	let byDate = ORACLE_INCOMING_ORDERS[String(pid)];
 	if (!byDate) return 0;
@@ -875,6 +879,7 @@ function buildOrderRow(p, ctx) {
 	let maxS = Math.ceil(sug * 1.2);
 	let fv = orderFinalQtys[p.id] !== undefined ? orderFinalQtys[p.id] : '';
 	let fo = fv !== '' ? (parseInt(fv) || 0) : sug;
+	let deliv = getDelivery(p.id);
 	let inc = getIncoming(p.id, ctx.od, ctx.dd);
 	let oor = fv !== '' && (fo < minS || fo > maxS);
 	let estOH = effStock + fo;
@@ -885,6 +890,7 @@ function buildOrderRow(p, ctx) {
 	setCell(row, 'name', p.name);
 	setCell(row, 'code', p.code || p.id);
 	addClasses(setCell(row, 'stock', `${stock} ${p.unit}s`), sCls);
+	setCell(row, 'delivery', deliv);
 	setCell(row, 'incoming', inc);
 	setCell(row, 'expected', exp);
 	setCell(row, 'trans_in', tIn > 0 ? '+' + tIn : '0');
@@ -1421,8 +1427,9 @@ async function submitWeeklyOrder() {
 	}
 	try {
 		let isEditing = Boolean(editingOrderDate);
+		let storeParam = STORE?.id ? `?store_id=${encodeURIComponent(STORE.id)}` : '';
 		let url = isEditing ?
-			`/store-manager/oracle/order-date/${encodeURIComponent(editingOrderDate)}` :
+			`/store-manager/oracle/order-date/${encodeURIComponent(editingOrderDate)}${storeParam}` :
 			'/store-manager/oracle/submit';
 		let method = isEditing ? 'PATCH' : 'POST';
 		let response = await fetch(url, {
@@ -1991,7 +1998,8 @@ function deleteOracleOrderDate(orderDate) {
 
 async function confirmDeleteOracleOrderDate(orderDate) {
 	try {
-		let response = await fetch(`/store-manager/oracle/order-date/${encodeURIComponent(orderDate)}`, {
+		let storeParam = STORE?.id ? `?store_id=${encodeURIComponent(STORE.id)}` : '';
+		let response = await fetch(`/store-manager/oracle/order-date/${encodeURIComponent(orderDate)}${storeParam}`, {
 			method: 'DELETE'
 		});
 		let result = await response.json();
