@@ -102,7 +102,7 @@
             window.reloadDashboard(true);
           } else {
             // window.location.reload();
-			
+			reloadForDashforSC();
 			localStorage.setItem("hasStoreScopeChanges","true");
 			
           }
@@ -110,6 +110,10 @@
       });
     })();
 	
+
+function reloadForDashforSC(){
+	loadDashboardData();
+}
 
 
 // Extra Sidebar checks ===============
