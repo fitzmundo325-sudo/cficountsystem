@@ -1,0 +1,612 @@
+{% extends "base.html" %}
+
+{% block title %}WOW (War on Wastage) - {{ cluster.name }}{% endblock %}
+
+{% block content %}
+{% set ck = wow.cluster_kpis %}
+{% set conso = wow.cluster_conso %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invensync_excel_grid.css') }}?v=20261127-1">
+<style>
+  #main-content table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  #main-content table thead th,
+  #main-content table tbody tr.wow-sku-row td {
+    border-right: 1px solid rgba(203, 213, 225, 0.7);
+    border-bottom: 1px solid rgba(203, 213, 225, 0.7);
+  }
+
+  #main-content table thead th:last-child,
+  #main-content table tbody tr.wow-sku-row td:last-child {
+    border-right: none;
+  }
+
+  .wow-cat-chevron {
+    transition: transform 0.2s ease;
+  }
+
+  .wow-category-header.is-collapsed .wow-cat-chevron {
+    transform: rotate(-90deg);
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell {
+    padding: 0 !important;
+    cursor: cell;
+    position: relative;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell input.wow-del-tom-input {
+    width: 100% !important;
+    min-width: 64px;
+    height: 36px;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: cell;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell:focus-within {
+    outline: 2px solid #107c41 !important;
+    outline-offset: -2px;
+    background-color: #ffffff !important;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell:focus-within input.wow-del-tom-input {
+    cursor: text;
+  }
+</style>
+
+<div class="min-h-screen bg-slate-50/70">
+  <!-- Sticky Top Bar -->
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 px-6 h-16 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <button id="toggle-mobile" class="lg:hidden p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" x2="20" y1="12" y2="12" />
+          <line x1="4" x2="20" y1="6" y2="6" />
+          <line x1="4" x2="20" y1="18" y2="18" />
+        </svg>
+      </button>
+
+      <nav class="hidden sm:flex items-center text-sm font-semibold text-slate-500">
+        <span>Cluster Manager</span>
+        <span class="mx-2 text-slate-300">/</span>
+        <span class="text-slate-900">WOW (War on Wastage)</span>
+        <span class="ml-3 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cluster.name }}</span>
+      </nav>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      {% if user and user.role in ['Superadmin', 'General Manager', 'Area Manager'] and force_cluster_sidebar|default(false) %}
+      <a href="/admin/clusters" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Back to Clusters</span>
+      </a>
+      {% endif %}
+      <a href="/cluster-manager/wow/export?date={{ selected_date }}{% if cluster %}&cluster_id={{ cluster.id }}{% endif %}{% if store_filter %}&store_id={{ store_filter }}{% endif %}{% if request.args.get('store_scope') %}&store_scope={{ request.args.get('store_scope') }}{% endif %}"
+         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition shadow-sm">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export Excel
+      </a>
+    </div>
+  </header>
+
+  <div class="px-4 pt-4 pb-8 md:px-6 max-w-[2400px] w-full mx-auto space-y-4">
+
+    <!-- Filter + KPI Summary Strip -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <!-- Left: Controls & Cluster WOW KPIs -->
+      <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <form method="GET" class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-100">
+          {% if accessible_clusters %}
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
+            <select name="cluster_id" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+              {% for cl in accessible_clusters %}
+              <option value="{{ cl.id }}" {% if cluster and cl.id == cluster.id %}selected{% endif %}>{{ cl.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% elif cluster %}
+          <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
+          {% endif %}
+          {% if request.args.get('store_scope') %}
+          <input type="hidden" name="store_scope" value="{{ request.args.get('store_scope') }}">
+          {% endif %}
+
+          <div class="flex flex-wrap items-end gap-2">
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Report Date</label>
+              <input type="date" name="date" value="{{ selected_date }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Store</label>
+              <select name="store_id" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                <option value="">All Cluster Stores ({{ stores|length }})</option>
+                {% for st in stores %}
+                <option value="{{ st.id }}" {% if store_filter == st.id %}selected{% endif %}>{{ st.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition">
+              Apply
+            </button>
+          </div>
+
+          <div class="text-right text-[11px] text-slate-500">
+            Next Delivery: <span class="font-bold text-slate-800">{{ next_date_obj.strftime('%b %d, %Y') }}</span>
+          </div>
+        </form>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+          <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-slate-400">Actual Sales</div>
+            <div class="text-sm font-bold text-slate-900 mt-0.5">{{ "{:,.0f}".format(ck.actual) }}</div>
+            <div class="text-[11px] font-semibold {% if ck.vs_tgt_pct is not none and ck.vs_tgt_pct >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">
+              {% if ck.vs_tgt_pct is not none %}{{ "{:+.1f}% vs Tgt".format(ck.vs_tgt_pct) }}{% else %}Tgt: {{ "{:,.0f}".format(ck.target) }}{% endif %}
+            </div>
+          </div>
+          <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-emerald-700">EI Peso</div>
+            <div class="text-sm font-bold text-emerald-950 mt-0.5">{{ "{:,.0f}".format(ck.ei_peso) }}</div>
+            <div class="text-[11px] text-emerald-700">Today Ending</div>
+          </div>
+          <div class="rounded-lg bg-sky-50/70 border border-sky-200 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-sky-700">Del. Tomorrow</div>
+            <div id="wowKpiDelTom" class="text-sm font-bold text-sky-950 mt-0.5">{{ "{:,.0f}".format(ck.delivery_tom) }}</div>
+            <div class="text-[11px] text-sky-700">Next Tgt: {{ "{:,.0f}".format(ck.next_day_tgt) }}</div>
+          </div>
+          <div id="wowKpiVarianceCard" class="rounded-lg {% if ck.variance_peso > 0 %}bg-amber-50 border-amber-200{% else %}bg-emerald-50 border-emerald-200{% endif %} border p-2.5">
+            <div class="text-[10px] font-bold uppercase text-slate-500">Variance (+/-)</div>
+            <div id="wowKpiVariance" class="text-sm font-bold {% if ck.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %} mt-0.5">{{ "{:+,.0f}".format(ck.variance_peso) }}</div>
+            <div class="text-[11px] text-slate-500">EI + Del - Tgt</div>
+          </div>
+          <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
+            <div class="text-[10px] font-bold uppercase text-rose-700">Wastage</div>
+            <div class="text-sm font-bold text-rose-900 mt-0.5">{{ "{:,.0f}".format(ck.wastage_peso) }}</div>
+            <div class="text-[11px] text-rose-700 font-semibold">{{ "{:.2f}%".format(ck.wastage_pct) }} of Sales</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: INV CONSO Aging Summary -->
+      <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">INV CONSO (Category Aging)</h2>
+          <span class="text-[11px] text-slate-400 font-medium">{{ selected_date_obj.strftime('%b %d, %Y') }}</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] text-slate-500 uppercase">
+                <th class="py-1.5 text-left font-bold">Category</th>
+                <th class="py-1.5 text-right font-bold">Sold</th>
+                <th class="py-1.5 text-right font-bold">{{ d5_label }}</th>
+                <th class="py-1.5 text-right font-bold">{{ d4_label }}</th>
+                <th class="py-1.5 text-right font-bold text-amber-700">{{ d3_label }}</th>
+                <th class="py-1.5 text-right font-bold">Total EI</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for cat_key in ['GREETING CAKES', 'ROLLS', 'PREMIUM', 'TOTAL CAKES', 'PBD'] %}
+              {% set row = conso[cat_key] %}
+              <tr class="{% if cat_key == 'TOTAL CAKES' %}bg-emerald-50/60 font-bold{% endif %}">
+                <td class="py-1.5 text-slate-800 font-semibold">{{ cat_key }}</td>
+                <td class="py-1.5 text-right text-slate-700">{{ "{:,}".format(row.qty_sold) }}</td>
+                <td class="py-1.5 text-right text-slate-700">{{ "{:,}".format(row.d5) }}</td>
+                <td class="py-1.5 text-right text-slate-700">{{ "{:,}".format(row.d4) }}</td>
+                <td class="py-1.5 text-right font-bold {% if row.d3 > 0 %}text-amber-700{% else %}text-slate-400{% endif %}">{{ "{:,}".format(row.d3) }}</td>
+                <td class="py-1.5 text-right font-bold text-slate-900">{{ "{:,}".format(row.total_ei) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main InvenSync-v2 Style Spreadsheet Container -->
+    <div id="main-content" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <!-- Top Bar (Tabs, InvenSync v2 style) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="switchWowTab('matrix')" id="wow-tab-matrix" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
+            WOW Sheet ({{ wow.sku_rows|length }} SKUs)
+          </button>
+          <button type="button" onclick="switchWowTab('stores')" id="wow-tab-stores" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+            Per-Store ({{ wow.store_summaries|length }})
+          </button>
+          <button type="button" onclick="switchWowTab('alerts')" id="wow-tab-alerts" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+            Wastage &amp; {{ d3_label }} Alerts
+            {% if wow.alerts|length > 0 %}
+            <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">{{ wow.alerts|length }}</span>
+            {% endif %}
+          </button>
+        </div>
+      </div>
+
+      <!-- InvenSync v2 Search & Category Pill Filter Bar -->
+      <div id="wowFilterBar" class="px-4 py-3 bg-white border-b border-slate-200 space-y-2.5">
+        <div class="relative max-w-md">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="wowSkuSearch" type="search" placeholder="Search product, code, or price" oninput="filterWowRows()"
+                 class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900/15">
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" id="wowCategoryPills">
+          <button type="button" data-cat="" onclick="selectWowCategory(this)"
+                  class="wow-cat-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white border border-slate-900 transition">
+            All
+          </button>
+          {% for grp_name, grp_items in wow.grouped_sku_rows %}
+          <button type="button" data-cat="{{ grp_name }}" onclick="selectWowCategory(this)"
+                  class="wow-cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">
+            {{ grp_name }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Tab 1: InvenSync-v2 Style Spreadsheet Matrix (Exact WOW Sample Excel Columns) -->
+      <div id="wow-panel-matrix" class="wow-panel">
+        <!-- Excel-style Formula & Selection Bar -->
+        <div id="excel-formula-bar" class="flex flex-wrap items-center gap-2 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-xs">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-slate-700 min-w-[140px] max-w-[260px] truncate" id="excel-name-box" title="Active Cell">
+            Click any cell
+          </div>
+          <span class="font-serif italic font-bold text-emerald-700 px-1 select-none">fx</span>
+          <input type="text" id="excel-formula-input" placeholder="Select a cell to view or edit..." readonly
+                 class="flex-1 min-w-[160px] px-2.5 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500">
+          <div id="excel-range-summary" class="hidden items-center gap-3 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded text-emerald-800 font-medium"></div>
+          <span class="hidden sm:inline-block text-[11px] text-slate-400 select-none">Arrows / Tab / Enter &middot; Type to edit &middot; Ctrl+C / Ctrl+V</span>
+        </div>
+        <div class="overflow-x-auto overflow-y-visible">
+        <table class="w-full text-sm">
+          <thead class="text-black">
+            <!-- Row 1: Group Banners -->
+            <tr>
+              <th class="px-3 py-2.5 text-center font-bold bg-emerald-100 text-slate-900 border-b border-emerald-300 sticky top-0 left-0 z-40 min-w-[230px] shadow-lg">
+                Product
+              </th>
+              <th colspan="2" class="px-2 py-2.5 text-center text-xs font-bold bg-sky-100 text-slate-900 border-l-2 border-sky-300 border-b border-sky-200 sticky top-0 z-20">
+                DELIVERY TOMORROW
+              </th>
+              <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-emerald-100 text-slate-900 border-l-2 border-emerald-300 border-b border-emerald-200 sticky top-0 z-20">
+                WASTAGE &amp; SOLD
+              </th>
+              <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-emerald-100 text-slate-900 border-l-2 border-emerald-300 border-b border-emerald-200 sticky top-0 z-20">
+                ENDING INVENTORY
+              </th>
+              <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-indigo-100 text-slate-900 border-l-2 border-indigo-200 border-b border-indigo-200 sticky top-0 z-20">
+                TOTALS &amp; REMARKS
+              </th>
+            </tr>
+            <!-- Row 2: Field Labels (Short & Crisp 2-row merged header) -->
+            <tr class="text-xs">
+              <th class="px-3 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-b-2 border-emerald-700 sticky top-[37px] left-0 z-40 shadow-lg">
+                Description | Code - Price
+              </th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-sky-50 text-slate-800 border-l-2 border-sky-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Del Tom</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-sky-50 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Del Tom Peso</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-l-2 border-emerald-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">
+                <div>Waste Qty</div>
+                <div class="text-[10px] font-bold text-rose-600">{{ d2_label }}</div>
+              </th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Waste Amt</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Sold</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-l-2 border-emerald-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">{{ d5_label }}</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">{{ d4_label }}</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-amber-50 text-amber-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">{{ d3_label }}</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-l-2 border-indigo-200 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total EI</th>
+              <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total Peso</th>
+              <th class="px-3 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Remarks</th>
+            </tr>
+          </thead>
+
+          <tbody class="divide-y divide-slate-200">
+            {% for grp_name, grp_items in wow.grouped_sku_rows %}
+            <!-- Category Header Row (Exact InvenSync v2 Style) -->
+            <tr class="bg-slate-100 wow-category-header cursor-pointer select-none" data-group="{{ grp_name }}" onclick="toggleWowCategory(this)">
+              <td class="px-4 py-2.5 bg-slate-100 sticky left-0 z-20 border-r border-slate-200 shadow-lg">
+                <div class="flex items-center gap-2.5">
+                  <svg class="wow-cat-chevron w-3.5 h-3.5 text-slate-500 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  <span class="font-bold text-slate-700 text-xs uppercase tracking-wide">{{ grp_name }}</span>
+                  <span class="px-2 py-0.5 bg-slate-200 text-slate-600 text-xs font-medium rounded-full">{{ grp_items|length }} items</span>
+                </div>
+              </td>
+              <td colspan="11" class="bg-slate-100"></td>
+            </tr>
+
+            <!-- Product Rows -->
+            {% for sku in grp_items %}
+            <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="{{ sku.product_id or '' }}" data-srp="{{ sku.srp }}" data-group="{{ grp_name }}" data-search="{{ (sku.code ~ ' ' ~ sku.description ~ ' ' ~ grp_name ~ ' ' ~ ('%.2f'|format(sku.srp)))|lower }}">
+              <td class="px-3 py-2 bg-emerald-50/90 sticky left-0 z-10 border-r border-slate-200 shadow-lg">
+                <div class="font-medium text-slate-900 text-sm leading-snug">{{ sku.description }}</div>
+                <div class="text-xs text-slate-500 truncate max-w-[260px]">{{ sku.code or 'N/A' }} - <span class="font-semibold text-slate-700">Php {{ "{:,.2f}".format(sku.srp) }}</span></div>
+              </td>
+              <td class="wow-del-tom-cell border-l-2 border-sky-200 bg-sky-50/20" data-field="del_tom_qty">
+                <input type="number" min="0" step="1"
+                       value="{{ sku.delivery_tom_qty if sku.delivery_tom_qty else '' }}"
+                       data-product-id="{{ sku.product_id or '' }}"
+                       data-srp="{{ sku.srp }}"
+                       onchange="saveWowDeliveryTomorrow(this)"
+                       oninput="updateWowDeliveryPeso(this)"
+                       class="wow-del-tom-input text-sky-950">
+              </td>
+              <td class="wow-del-tom-peso-cell px-2.5 py-2 text-right bg-sky-50/20 text-xs {% if sku.delivery_tom_peso > 0 %}text-sky-800 font-semibold{% else %}text-slate-400{% endif %}" data-field="del_tom_peso" data-peso="{{ sku.delivery_tom_peso }}">{{ "{:,.0f}".format(sku.delivery_tom_peso) if sku.delivery_tom_peso else '' }}</td>
+              <td class="px-2.5 py-2 text-center border-l-2 border-emerald-300 bg-rose-50/30 font-semibold {% if sku.wastage_qty > 0 %}text-rose-700{% else %}text-slate-400{% endif %}" data-field="wastage_qty">{{ sku.wastage_qty if sku.wastage_qty else '' }}</td>
+              <td class="px-2.5 py-2 text-right bg-rose-50/30 text-xs {% if sku.wastage_amount > 0 %}text-rose-700 font-semibold{% else %}text-slate-400{% endif %}" data-field="wastage_amount">{{ "{:,.0f}".format(sku.wastage_amount) if sku.wastage_amount else '' }}</td>
+              <td class="px-2.5 py-2 text-center font-semibold text-slate-800" data-field="quantity_sold">{{ sku.qty_sold if sku.qty_sold else '' }}</td>
+              <td class="px-2.5 py-2 text-center border-l-2 border-emerald-200 text-slate-700" data-field="ending_d5_qty">{{ sku.ending_d5_qty if sku.ending_d5_qty else '' }}</td>
+              <td class="px-2.5 py-2 text-center text-slate-700" data-field="ending_d4_qty">{{ sku.ending_d4_qty if sku.ending_d4_qty else '' }}</td>
+              <td class="px-2.5 py-2 text-center bg-amber-50/40 font-bold {% if sku.ending_d3_qty > 0 %}text-amber-700{% else %}text-slate-400{% endif %}" data-field="ending_d3_qty">{{ sku.ending_d3_qty if sku.ending_d3_qty else '' }}</td>
+              <td class="px-2.5 py-2 text-center border-l-2 border-indigo-200 bg-indigo-50/40 font-bold text-indigo-950" data-field="total_ending_qty">{{ sku.total_ending_qty if sku.total_ending_qty else '' }}</td>
+              <td class="px-2.5 py-2 text-right bg-indigo-50/40 text-xs font-semibold text-indigo-900" data-field="total_peso_srp">{{ "{:,.0f}".format(sku.total_peso_srp) if sku.total_peso_srp else '' }}</td>
+              <td class="px-3 py-2 text-xs text-slate-500 max-w-[200px] truncate" data-field="remarks" title="{{ sku.remarks }}">{{ sku.remarks or '' }}</td>
+            </tr>
+            {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: Per-Store Breakdown -->
+      <div id="wow-panel-stores" class="wow-panel hidden p-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {% for st in wow.store_summaries %}
+          <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div class="bg-slate-900 px-4 py-3 flex items-center justify-between">
+              <div class="font-bold text-white text-sm truncate">{{ st.name }}</div>
+              {% if st.inv_finalized %}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200">Finalized</span>
+              {% else %}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200">Open</span>
+              {% endif %}
+            </div>
+            <div class="p-4 grid grid-cols-2 gap-2.5 text-xs">
+              <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                <div class="text-slate-500">Actual / Tgt</div>
+                <div class="font-bold text-slate-900">{{ "{:,.0f}".format(st.actual) }} / {{ "{:,.0f}".format(st.target) }}</div>
+              </div>
+              <div class="rounded-lg bg-sky-50 border border-sky-200 p-2.5">
+                <div class="text-sky-700">EI + Del Tom</div>
+                <div class="font-bold text-sky-950">{{ "{:,.0f}".format(st.ei_peso + st.delivery_tom) }}</div>
+              </div>
+              <div class="rounded-lg {% if st.variance_peso > 0 %}bg-amber-50 border-amber-200{% else %}bg-emerald-50 border-emerald-200{% endif %} border p-2.5">
+                <div class="text-slate-600">Variance (+/-)</div>
+                <div class="font-bold {% if st.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %}">{{ "{:+,.0f}".format(st.variance_peso) }}</div>
+              </div>
+              <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
+                <div class="text-rose-700">Wastage</div>
+                <div class="font-bold text-rose-900">{{ "{:,.0f}".format(st.wastage_peso) }} ({{ "{:.1f}%".format(st.wastage_pct) }})</div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Tab 3: Wastage & Near-Expiry (D+3) Alerts -->
+      <div id="wow-panel-alerts" class="wow-panel hidden overflow-x-auto">
+        <table class="min-w-full text-xs divide-y divide-slate-200">
+          <thead class="bg-slate-100 text-slate-700 uppercase">
+            <tr>
+              <th class="px-4 py-3 text-left font-bold">Product</th>
+              <th class="px-3 py-3 text-left font-bold">Category</th>
+              <th class="px-3 py-3 text-right font-bold text-rose-700">Wastage Qty</th>
+              <th class="px-3 py-3 text-right font-bold text-rose-700">Wastage Amt</th>
+              <th class="px-3 py-3 text-right font-bold text-amber-700">Near-Expiry ({{ d3_label }})</th>
+              <th class="px-3 py-3 text-right font-bold">Sold</th>
+              <th class="px-4 py-3 text-left font-bold">Stores with {{ d3_label }} / Wastage</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% if wow.alerts %}
+              {% for sku in wow.alerts %}
+              <tr class="hover:bg-slate-50">
+                <td class="px-4 py-2.5 font-semibold text-slate-900">{{ sku.description }}</td>
+                <td class="px-3 py-2.5 text-slate-500">{{ sku.wow_group }}</td>
+                <td class="px-3 py-2.5 text-right font-bold text-rose-700">{{ sku.wastage_qty }}</td>
+                <td class="px-3 py-2.5 text-right font-bold text-rose-700">{{ "{:,.2f}".format(sku.wastage_amount) }}</td>
+                <td class="px-3 py-2.5 text-right font-bold text-amber-700">{{ sku.ending_d3_qty }}</td>
+                <td class="px-3 py-2.5 text-right text-slate-700">{{ sku.qty_sold }}</td>
+                <td class="px-4 py-2.5 text-slate-600">
+                  {% for st in wow.store_summaries %}
+                    {% set sdata = sku.by_store.get(st.id) %}
+                    {% if sdata and (sdata.d3 > 0 or sdata.wastage_qty > 0) %}
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 mr-1 mb-1 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                        <strong>{{ st.name }}</strong>:
+                        {% if sdata.d3 > 0 %}<span class="text-amber-700 font-semibold">{{ d3_label }}={{ sdata.d3 }}</span>{% endif %}
+                        {% if sdata.wastage_qty > 0 %}<span class="text-rose-700 font-semibold">W={{ sdata.wastage_qty }}</span>{% endif %}
+                      </span>
+                    {% endif %}
+                  {% endfor %}
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="7" class="px-6 py-10 text-center text-sm text-emerald-700 font-semibold">
+                  Zero wastage and zero near-expiry ({{ d3_label }}) stock recorded for {{ selected_date_obj.strftime('%b %d, %Y') }}.
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let activeWowCategory = '';
+
+function switchWowTab(tab) {
+  document.querySelectorAll('.wow-panel').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.wow-tab-btn').forEach(btn => {
+    btn.classList.remove('bg-slate-900', 'text-white');
+    btn.classList.add('bg-white', 'border', 'border-slate-200', 'text-slate-700');
+  });
+  const panel = document.getElementById('wow-panel-' + tab);
+  const btn = document.getElementById('wow-tab-' + tab);
+  if (panel) panel.classList.remove('hidden');
+  if (btn) {
+    btn.classList.add('bg-slate-900', 'text-white');
+    btn.classList.remove('bg-white', 'border', 'border-slate-200', 'text-slate-700');
+  }
+  const filterBar = document.getElementById('wowFilterBar');
+  if (filterBar) filterBar.classList.toggle('hidden', tab !== 'matrix');
+}
+
+function selectWowCategory(btn) {
+  activeWowCategory = (btn.dataset.cat || '').trim().toUpperCase();
+  document.querySelectorAll('.wow-cat-pill').forEach(pill => {
+    const isActive = (pill.dataset.cat || '').trim().toUpperCase() === activeWowCategory;
+    pill.classList.toggle('bg-slate-900', isActive);
+    pill.classList.toggle('text-white', isActive);
+    pill.classList.toggle('border-slate-900', isActive);
+    pill.classList.toggle('font-bold', isActive);
+    pill.classList.toggle('bg-white', !isActive);
+    pill.classList.toggle('text-slate-700', !isActive);
+    pill.classList.toggle('border-slate-200', !isActive);
+    pill.classList.toggle('font-semibold', !isActive);
+  });
+  filterWowRows();
+}
+
+function toggleWowCategory(headerRow) {
+  const group = headerRow.dataset.group;
+  const collapsed = headerRow.classList.toggle('is-collapsed');
+  document.querySelectorAll(`.wow-sku-row[data-group="${CSS.escape(group)}"]`).forEach(row => {
+    row.classList.toggle('hidden', collapsed);
+  });
+}
+
+function filterWowRows() {
+  const query = (document.getElementById('wowSkuSearch').value || '').trim().toLowerCase();
+  const cat = activeWowCategory;
+  const visibleGroups = new Set();
+  document.querySelectorAll('.wow-sku-row').forEach(row => {
+    const matchSearch = !query || (row.dataset.search || '').includes(query);
+    const matchCat = !cat || (row.dataset.group || '').toUpperCase() === cat;
+    const show = matchSearch && matchCat;
+    row.style.display = show ? '' : 'none';
+    if (show) visibleGroups.add((row.dataset.group || '').toUpperCase());
+  });
+  document.querySelectorAll('.wow-category-header').forEach(hdr => {
+    const grp = (hdr.dataset.group || '').toUpperCase();
+    hdr.style.display = visibleGroups.has(grp) ? '' : 'none';
+  });
+}
+
+const WOW_EI_PESO = {{ ck.ei_peso|float }};
+const WOW_NEXT_TGT = {{ ck.next_day_tgt|float }};
+
+function updateWowDeliveryPeso(inputEl) {
+  const qty = Math.max(0, parseInt(inputEl.value || '0', 10) || 0);
+  const srp = parseFloat(inputEl.dataset.srp || '0') || 0;
+  const peso = qty * srp;
+  const row = inputEl.closest('tr');
+  const pesoCell = row ? row.querySelector('.wow-del-tom-peso-cell') : null;
+  if (pesoCell) {
+    pesoCell.dataset.peso = String(peso);
+    pesoCell.textContent = peso > 0 ? Math.round(peso).toLocaleString() : '';
+    pesoCell.classList.toggle('text-sky-800', peso > 0);
+    pesoCell.classList.toggle('font-semibold', peso > 0);
+    pesoCell.classList.toggle('text-slate-400', peso <= 0);
+  }
+  recalcWowTopKpis();
+}
+
+function recalcWowTopKpis() {
+  let totalDelTom = 0;
+  document.querySelectorAll('.wow-del-tom-peso-cell').forEach(cell => {
+    totalDelTom += parseFloat(cell.dataset.peso || '0') || 0;
+  });
+  const delTomEl = document.getElementById('wowKpiDelTom');
+  if (delTomEl) delTomEl.textContent = Math.round(totalDelTom).toLocaleString();
+
+  const variance = WOW_EI_PESO + totalDelTom - WOW_NEXT_TGT;
+  const varEl = document.getElementById('wowKpiVariance');
+  const varCard = document.getElementById('wowKpiVarianceCard');
+  if (varEl) {
+    const sign = variance > 0 ? '+' : '';
+    varEl.textContent = sign + Math.round(variance).toLocaleString();
+    varEl.classList.toggle('text-amber-800', variance > 0);
+    varEl.classList.toggle('text-emerald-800', variance <= 0);
+  }
+  if (varCard) {
+    varCard.classList.toggle('bg-amber-50', variance > 0);
+    varCard.classList.toggle('border-amber-200', variance > 0);
+    varCard.classList.toggle('bg-emerald-50', variance <= 0);
+    varCard.classList.toggle('border-emerald-200', variance <= 0);
+  }
+}
+
+async function saveWowDeliveryTomorrow(inputEl) {
+  const productId = inputEl.dataset.productId;
+  if (!productId) return;
+  const qty = Math.max(0, parseInt(inputEl.value || '0', 10) || 0);
+  inputEl.value = qty > 0 ? String(qty) : '';
+  updateWowDeliveryPeso(inputEl);
+
+  inputEl.classList.add('ring-2', 'ring-amber-300');
+  try {
+    const resp = await fetch('/cluster-manager/wow/save-delivery-tomorrow', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        date: {{ selected_date|tojson }},
+        cluster_id: {{ cluster.id|tojson }},
+        store_id: {{ store_filter|tojson }},
+        product_id: productId,
+        quantity: qty
+      })
+    });
+    const res = await resp.json();
+    inputEl.classList.remove('ring-2', 'ring-amber-300');
+    if (res.success) {
+      inputEl.classList.add('ring-2', 'ring-emerald-400');
+      setTimeout(() => inputEl.classList.remove('ring-2', 'ring-emerald-400'), 700);
+    } else {
+      inputEl.classList.add('ring-2', 'ring-rose-500');
+    }
+  } catch (err) {
+    inputEl.classList.remove('ring-2', 'ring-amber-300');
+    inputEl.classList.add('ring-2', 'ring-rose-500');
+  }
+}
+window.updateInventoryRow = function (inp) {
+  if (!inp || !inp.classList || !inp.classList.contains('wow-del-tom-input')) return;
+  const td = inp.closest('td');
+  if (td && td.classList.contains('excel-cell-editing')) {
+    updateWowDeliveryPeso(inp);
+  } else {
+    saveWowDeliveryTomorrow(inp);
+  }
+};
+</script>
+<script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
+{% endblock %}

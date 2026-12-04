@@ -162,6 +162,15 @@ function showInvSyncPageAdmin(elm){
 }
 
 
+function showWowPageAdmin(elm){
+	activate(elm);
+
+	let page = open_modal("wow_v2?embedded=1", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	closeAllPages(page,false);
+	hideDashboardContents(true);
+}
+
+
 
 function showPosSoldPageAdmin(elm){
 	activate(elm);

@@ -2143,7 +2143,8 @@ def dashboard():
     parsed_start_date = _parse_iso_date(start_date_arg)
     parsed_end_date = _parse_iso_date(end_date_arg)
 
-    today = datetime.today().date()
+    from .views import _get_dashboard_effective_today
+    today = _get_dashboard_effective_today()
 
     if parsed_start_date or parsed_end_date:
         start_date = parsed_start_date or parsed_end_date
@@ -2153,8 +2154,7 @@ def dashboard():
         year_int = int(start_date.year)
         month_int = int(start_date.month)
     else:
-        # Default dashboard filter: first day of current month up to today.
-        today = datetime.today().date()
+        # Default dashboard filter: first day of effective month up to effective today (10 PM cutoff).
         start_date = today.replace(day=1)
         end_date = today
         year_int = int(start_date.year)
@@ -2732,6 +2732,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         _build_top_products_from_reports,
         _build_store_product_mix_from_reports,
         _build_pos_sold_products_by_store,
+        _get_dashboard_effective_today,
     )
     from types import SimpleNamespace
     from sqlalchemy import func
@@ -2743,7 +2744,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     parsed_start_date = _parse_iso_date(start_date_arg)
     parsed_end_date = _parse_iso_date(end_date_arg)
-    today = datetime.today().date()
+    today = _get_dashboard_effective_today()
 
     if parsed_start_date or parsed_end_date:
         start_date = parsed_start_date or parsed_end_date
@@ -3273,7 +3274,7 @@ def area_manager_dashboard():
         flash('Access denied. Only Area Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
-    from .views import _format_header_date, _get_store_scope_from_request
+    from .views import _format_header_date, _get_store_scope_from_request, _get_dashboard_effective_today
     from types import SimpleNamespace
 
     month_arg = request.args.get('month')
@@ -3291,7 +3292,7 @@ def area_manager_dashboard():
 
     parsed_start_date = _parse_iso_date(start_date_arg)
     parsed_end_date = _parse_iso_date(end_date_arg)
-    today = datetime.today().date()
+    today = _get_dashboard_effective_today()
 
     if parsed_start_date or parsed_end_date:
         start_date = parsed_start_date or parsed_end_date

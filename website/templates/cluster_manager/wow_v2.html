@@ -1,0 +1,324 @@
+{% extends "base_headless.html" if request.args.get('embedded') == '1' else ("admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager']) else "base.html") %}
+
+{% block title %}WOW (War on Wastage) - {{ cluster.name }}{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invensync_excel_grid.css') }}?v=20261127-1">
+<style>
+  #main-content table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  #main-content table thead th,
+  #main-content table tbody tr.wow-sku-row td {
+    border-right: 1px solid rgba(203, 213, 225, 0.7);
+    border-bottom: 1px solid rgba(203, 213, 225, 0.7);
+  }
+
+  #main-content table thead th:last-child,
+  #main-content table tbody tr.wow-sku-row td:last-child {
+    border-right: none;
+  }
+
+  .wow-cat-chevron {
+    transition: transform 0.2s ease;
+  }
+
+  .wow-category-header.is-collapsed .wow-cat-chevron {
+    transform: rotate(-90deg);
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell {
+    padding: 0 !important;
+    cursor: cell;
+    position: relative;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell input.wow-del-tom-input {
+    width: 100% !important;
+    min-width: 64px;
+    height: 36px;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: cell;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell:focus-within {
+    outline: 2px solid #107c41 !important;
+    outline-offset: -2px;
+    background-color: #ffffff !important;
+  }
+
+  #main-content tbody tr.wow-sku-row td.wow-del-tom-cell:focus-within input.wow-del-tom-input {
+    cursor: text;
+  }
+</style>
+
+<!-- Sticky Top Bar -->
+<header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 px-6 h-16 flex items-center justify-between">
+  <div class="flex items-center gap-4">
+    <button id="toggle-mobile" class="lg:hidden p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors">
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" x2="20" y1="12" y2="12" />
+        <line x1="4" x2="20" y1="6" y2="6" />
+        <line x1="4" x2="20" y1="18" y2="18" />
+      </svg>
+    </button>
+    <nav class="flex items-center text-sm font-semibold text-slate-500">
+      <span>Cluster Manager</span>
+      <span class="mx-2 text-slate-300">/</span>
+      <span class="text-slate-900">WOW (War on Wastage)</span>
+      <span id="wowClusterBadge" class="ml-3 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cluster.name }}</span>
+    </nav>
+  </div>
+
+  <div class="flex items-center gap-2.5">
+    <span id="wowLoadingBadge" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+      <svg class="animate-spin h-3.5 w-3.5 text-slate-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+      Loading...
+    </span>
+    <a id="wowExportBtn" href="/cluster-manager/wow/export?date={{ selected_date }}&cluster_id={{ cluster.id }}{% if store_filter %}&store_id={{ store_filter }}{% endif %}"
+       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition shadow-sm">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export Excel
+    </a>
+  </div>
+</header>
+
+<div class="px-4 pt-4 pb-8 md:px-6 max-w-[2400px] w-full mx-auto space-y-4">
+  <!-- Filter + KPI Summary Strip -->
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+    <!-- Left: Controls & Cluster WOW KPIs -->
+    <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+      <form id="wowFilterForm" class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-100">
+        <div class="flex flex-wrap items-end gap-2">
+          {% if accessible_clusters %}
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
+            <select id="wowFilterCluster" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+              {% for cl in accessible_clusters %}
+              <option value="{{ cl.id }}" {% if cluster and cl.id == cluster.id %}selected{% endif %}>{{ cl.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Report Date</label>
+            <input id="wowFilterDate" type="date" value="{{ selected_date }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Store</label>
+            <select id="wowFilterStore" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+              <option value="">All Cluster Stores ({{ stores|length }})</option>
+              {% for st in stores %}
+              <option value="{{ st.id }}" {% if store_filter == st.id %}selected{% endif %}>{{ st.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition">
+            Apply
+          </button>
+        </div>
+
+        <div class="text-right text-[11px] text-slate-500">
+          Next Delivery: <span id="wowNextDelDisplay" class="font-bold text-slate-800">-</span>
+        </div>
+      </form>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+        <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Actual Sales</div>
+          <div id="wowKpiActual" class="text-sm font-bold text-slate-900 mt-0.5">-</div>
+          <div id="wowKpiActualSub" class="text-[11px] font-semibold text-slate-500">-</div>
+        </div>
+        <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2.5">
+          <div class="text-[10px] font-bold uppercase text-emerald-700">EI Peso</div>
+          <div id="wowKpiEiPeso" class="text-sm font-bold text-emerald-950 mt-0.5">-</div>
+          <div class="text-[11px] text-emerald-700">Today Ending</div>
+        </div>
+        <div class="rounded-lg bg-sky-50/70 border border-sky-200 p-2.5">
+          <div class="text-[10px] font-bold uppercase text-sky-700">Del. Tomorrow</div>
+          <div id="wowKpiDelTom" class="text-sm font-bold text-sky-950 mt-0.5">-</div>
+          <div id="wowKpiNextTgt" class="text-[11px] text-sky-700">-</div>
+        </div>
+        <div id="wowKpiVarianceCard" class="rounded-lg bg-emerald-50 border-emerald-200 border p-2.5">
+          <div class="text-[10px] font-bold uppercase text-slate-500">Variance (+/-)</div>
+          <div id="wowKpiVariance" class="text-sm font-bold text-emerald-800 mt-0.5">-</div>
+          <div class="text-[11px] text-slate-500">EI + Del - Tgt</div>
+        </div>
+        <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
+          <div class="text-[10px] font-bold uppercase text-rose-700">Wastage</div>
+          <div id="wowKpiWastage" class="text-sm font-bold text-rose-900 mt-0.5">-</div>
+          <div id="wowKpiWastagePct" class="text-[11px] text-rose-700 font-semibold">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: INV CONSO Aging Summary -->
+    <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">INV CONSO (Category Aging)</h2>
+        <span id="wowConsoDateDisplay" class="text-[11px] text-slate-400 font-medium">-</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs">
+          <thead>
+            <tr class="border-b border-slate-200 text-[11px] text-slate-500 uppercase">
+              <th class="py-1.5 text-left font-bold">Category</th>
+              <th class="py-1.5 text-right font-bold">Sold</th>
+              <th id="wowConsoD5Hdr" class="py-1.5 text-right font-bold">-</th>
+              <th id="wowConsoD4Hdr" class="py-1.5 text-right font-bold">-</th>
+              <th id="wowConsoD3Hdr" class="py-1.5 text-right font-bold text-amber-700">-</th>
+              <th class="py-1.5 text-right font-bold">Total EI</th>
+            </tr>
+          </thead>
+          <tbody id="wowConsoBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main InvenSync-v2 Style Spreadsheet Container -->
+  <div id="main-content" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" onclick="switchWowTab('matrix')" id="wow-tab-matrix" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
+          WOW Sheet (<span id="wowSkuCount">0</span> SKUs)
+        </button>
+        <button type="button" onclick="switchWowTab('stores')" id="wow-tab-stores" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          Per-Store (<span id="wowStoreCount">0</span>)
+        </button>
+        <button type="button" onclick="switchWowTab('alerts')" id="wow-tab-alerts" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          Wastage &amp; <span id="wowAlertsD3Label">-</span> Alerts
+          <span id="wowAlertsBadge" class="hidden ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- InvenSync v2 Search & Category Pill Filter Bar -->
+    <div id="wowFilterBar" class="px-4 py-3 bg-white border-b border-slate-200 space-y-2.5">
+      <div class="relative max-w-md">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="wowSkuSearch" type="search" placeholder="Search product, code, or price" oninput="filterWowRows()"
+               class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900/15">
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5" id="wowCategoryPills"></div>
+    </div>
+
+    <!-- Tab 1: WOW Sheet -->
+    <div id="wow-panel-matrix" class="wow-panel">
+      <!-- Excel-style Formula & Selection Bar -->
+      <div id="excel-formula-bar" class="flex flex-wrap items-center gap-2 px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-xs">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-300 rounded font-semibold text-slate-700 min-w-[140px] max-w-[260px] truncate" id="excel-name-box" title="Active Cell">
+          Click any cell
+        </div>
+        <span class="font-serif italic font-bold text-emerald-700 px-1 select-none">fx</span>
+        <input type="text" id="excel-formula-input" placeholder="Select a cell to view or edit..." readonly
+               class="flex-1 min-w-[160px] px-2.5 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500">
+        <div id="excel-range-summary" class="hidden items-center gap-3 px-2.5 py-1 bg-emerald-50 border border-emerald-200 rounded text-emerald-800 font-medium"></div>
+        <span class="hidden sm:inline-block text-[11px] text-slate-400 select-none">Arrows / Tab / Enter &middot; Type to edit &middot; Ctrl+C / Ctrl+V</span>
+      </div>
+      <div class="overflow-x-auto overflow-y-visible">
+      <table class="w-full text-sm">
+        <thead class="text-black">
+          <tr>
+            <th class="px-3 py-2.5 text-center font-bold bg-emerald-100 text-slate-900 border-b border-emerald-300 sticky top-0 left-0 z-40 min-w-[230px] shadow-lg">
+              Product
+            </th>
+            <th colspan="2" class="px-2 py-2.5 text-center text-xs font-bold bg-sky-100 text-slate-900 border-l-2 border-sky-300 border-b border-sky-200 sticky top-0 z-20">
+              DELIVERY TOMORROW
+            </th>
+            <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-emerald-100 text-slate-900 border-l-2 border-emerald-300 border-b border-emerald-200 sticky top-0 z-20">
+              WASTAGE &amp; SOLD
+            </th>
+            <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-emerald-100 text-slate-900 border-l-2 border-emerald-300 border-b border-emerald-200 sticky top-0 z-20">
+              ENDING INVENTORY
+            </th>
+            <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-indigo-100 text-slate-900 border-l-2 border-indigo-200 border-b border-indigo-200 sticky top-0 z-20">
+              TOTALS &amp; REMARKS
+            </th>
+          </tr>
+          <tr class="text-xs">
+            <th class="px-3 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-b-2 border-emerald-700 sticky top-[37px] left-0 z-40 shadow-lg">
+              Description | Code - Price
+            </th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-sky-50 text-slate-800 border-l-2 border-sky-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Del Tom</th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-sky-50 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Del Tom Peso</th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-l-2 border-emerald-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">
+              <div>Waste Qty</div>
+              <div id="wowTblD2Hdr" class="text-[10px] font-bold text-rose-600">-</div>
+            </th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Waste Amt</th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Sold</th>
+            <th id="wowTblD5Hdr" class="px-2.5 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-l-2 border-emerald-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">-</th>
+            <th id="wowTblD4Hdr" class="px-2.5 py-2 text-center font-semibold bg-emerald-50 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">-</th>
+            <th id="wowTblD3Hdr" class="px-2.5 py-2 text-center font-semibold bg-amber-50 text-amber-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">-</th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-l-2 border-indigo-200 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total EI</th>
+            <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total Peso</th>
+            <th class="px-3 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Remarks</th>
+          </tr>
+        </thead>
+        <tbody id="wowMatrixBody" class="divide-y divide-slate-200"></tbody>
+      </table>
+      </div>
+    </div>
+
+    <!-- Tab 2: Per-Store -->
+    <div id="wow-panel-stores" class="wow-panel hidden p-5">
+      <div id="wowStoresGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </div>
+
+    <!-- Tab 3: Alerts -->
+    <div id="wow-panel-alerts" class="wow-panel hidden overflow-x-auto">
+      <table class="min-w-full text-xs divide-y divide-slate-200">
+        <thead class="bg-slate-100 text-slate-700 uppercase">
+          <tr>
+            <th class="px-4 py-3 text-left font-bold">Product</th>
+            <th class="px-3 py-3 text-left font-bold">Category</th>
+            <th class="px-3 py-3 text-right font-bold text-rose-700">Wastage Qty</th>
+            <th class="px-3 py-3 text-right font-bold text-rose-700">Wastage Amt</th>
+            <th class="px-3 py-3 text-right font-bold text-amber-700">Near-Expiry (<span id="wowAlertsThD3">-</span>)</th>
+            <th class="px-3 py-3 text-right font-bold">Sold</th>
+            <th class="px-4 py-3 text-left font-bold">Stores with <span id="wowAlertsThD3Stores">-</span> / Wastage</th>
+          </tr>
+        </thead>
+        <tbody id="wowAlertsBody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+window.__WOW_V2_INIT = {
+  clusterId: {{ cluster.id|tojson }},
+  date: {{ selected_date|tojson }},
+  storeId: {{ store_filter|tojson }},
+  storeScope: {{ (request.args.get('store_scope') or '')|tojson }}
+};
+</script>
+<script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261203-3"></script>
+<script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
+{% endblock %}

@@ -712,5 +712,23 @@ class ApiUsage(db.Model):
     token_count = db.Column(db.Integer, default=0)
     is_limited = db.Column(db.Boolean, default=True)
     changed_at = db.Column(db.DateTime(timezone=True), default=func.now(), onupdate=func.now())
+
+
+class WowDeliveryTomorrow(db.Model):
+    """Manual Delivery Tomorrow quantity inputs entered in Cluster Manager WOW."""
+    __tablename__ = 'wow_delivery_tomorrow'
+    id = db.Column(db.Integer, primary_key=True)
+    cluster_id = db.Column(db.Integer, db.ForeignKey('cluster.id'), nullable=False, index=True)
+    store_id = db.Column(db.Integer, db.ForeignKey('store.id'), nullable=True, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('product_master.id'), nullable=False, index=True)
+    delivery_date = db.Column(db.Date, nullable=False, index=True)
+    quantity = db.Column(db.Integer, nullable=False, default=0)
+    updated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    updated_at = db.Column(db.DateTime(timezone=True), default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        db.Index('ix_wow_del_tom_lookup', 'cluster_id', 'delivery_date', 'store_id', 'product_id'),
+    )
+
     
     

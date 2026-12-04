@@ -1,0 +1,486 @@
+(function () {
+  const init = window.__WOW_V2_INIT || {};
+  const state = {
+    clusterId: init.clusterId || '',
+    date: init.date || '',
+    storeId: init.storeId || '',
+    storeScope: init.storeScope || '',
+    activeCategory: '',
+    activeTab: 'matrix',
+    eiPeso: 0,
+    nextDayTgt: 0,
+    data: null,
+  };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function esc(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtInt(n) {
+    const num = Math.round(Number(n) || 0);
+    return num ? num.toLocaleString() : '';
+  }
+
+  function fmtPeso(n) {
+    const num = Math.round(Number(n) || 0);
+    return num ? num.toLocaleString() : '';
+  }
+
+  function buildParams() {
+    const params = new URLSearchParams();
+    if (state.clusterId) params.set('cluster_id', state.clusterId);
+    if (state.date) params.set('date', state.date);
+    if (state.storeId) params.set('store_id', state.storeId);
+    if (state.storeScope) params.set('store_scope', state.storeScope);
+    return params;
+  }
+
+  function updateExportLink() {
+    const btn = byId('wowExportBtn');
+    if (btn) btn.href = '/cluster-manager/wow/export?' + buildParams().toString();
+  }
+
+  function setLoading(isLoading) {
+    const badge = byId('wowLoadingBadge');
+    const main = byId('main-content');
+    if (badge) badge.classList.toggle('hidden', !isLoading);
+    if (main) main.classList.toggle('opacity-60', isLoading);
+  }
+
+  function renderKpis(data) {
+    const ck = data.cluster_kpis || {};
+    state.eiPeso = Number(ck.ei_peso || 0);
+    state.nextDayTgt = Number(ck.next_day_tgt || 0);
+
+    byId('wowNextDelDisplay').textContent = data.filters.next_date_display || '-';
+    byId('wowConsoDateDisplay').textContent = data.filters.date_display || '-';
+
+    byId('wowKpiActual').textContent = Math.round(Number(ck.actual || 0)).toLocaleString();
+    const actualSub = byId('wowKpiActualSub');
+    if (ck.vs_tgt_pct !== null && ck.vs_tgt_pct !== undefined) {
+      const pct = Number(ck.vs_tgt_pct);
+      actualSub.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% vs Tgt';
+      actualSub.className = 'text-[11px] font-semibold ' + (pct >= 0 ? 'text-emerald-600' : 'text-rose-600');
+    } else {
+      actualSub.textContent = 'Tgt: ' + Math.round(Number(ck.target || 0)).toLocaleString();
+      actualSub.className = 'text-[11px] font-semibold text-slate-500';
+    }
+
+    byId('wowKpiEiPeso').textContent = Math.round(state.eiPeso).toLocaleString();
+    byId('wowKpiDelTom').textContent = Math.round(Number(ck.delivery_tom || 0)).toLocaleString();
+    byId('wowKpiNextTgt').textContent = 'Next Tgt: ' + Math.round(state.nextDayTgt).toLocaleString();
+
+    updateVarianceCard(Number(ck.variance_peso || 0));
+
+    byId('wowKpiWastage').textContent = Math.round(Number(ck.wastage_peso || 0)).toLocaleString();
+    byId('wowKpiWastagePct').textContent = Number(ck.wastage_pct || 0).toFixed(2) + '% of Sales';
+  }
+
+  function updateVarianceCard(variance) {
+    const varEl = byId('wowKpiVariance');
+    const varCard = byId('wowKpiVarianceCard');
+    if (varEl) {
+      varEl.textContent = (variance > 0 ? '+' : '') + Math.round(variance).toLocaleString();
+      varEl.classList.toggle('text-amber-800', variance > 0);
+      varEl.classList.toggle('text-emerald-800', variance <= 0);
+    }
+    if (varCard) {
+      varCard.classList.toggle('bg-amber-50', variance > 0);
+      varCard.classList.toggle('border-amber-200', variance > 0);
+      varCard.classList.toggle('bg-emerald-50', variance <= 0);
+      varCard.classList.toggle('border-emerald-200', variance <= 0);
+    }
+  }
+
+  function renderConso(data) {
+    const labels = data.labels || {};
+    byId('wowConsoD5Hdr').textContent = labels.d5 || '-';
+    byId('wowConsoD4Hdr').textContent = labels.d4 || '-';
+    byId('wowConsoD3Hdr').textContent = labels.d3 || '-';
+    byId('wowTblD2Hdr').textContent = labels.d2 || '-';
+    byId('wowTblD5Hdr').textContent = labels.d5 || '-';
+    byId('wowTblD4Hdr').textContent = labels.d4 || '-';
+    byId('wowTblD3Hdr').textContent = labels.d3 || '-';
+    byId('wowAlertsD3Label').textContent = labels.d3 || '-';
+    byId('wowAlertsThD3').textContent = labels.d3 || '-';
+    byId('wowAlertsThD3Stores').textContent = labels.d3 || '-';
+
+    const conso = data.cluster_conso || {};
+    const keys = ['GREETING CAKES', 'ROLLS', 'PREMIUM', 'TOTAL CAKES', 'PBD'];
+    byId('wowConsoBody').innerHTML = keys.map(k => {
+      const r = conso[k] || {};
+      const isTotal = k === 'TOTAL CAKES';
+      return `<tr class="${isTotal ? 'bg-emerald-50/60 font-bold' : ''}">
+        <td class="py-1.5 text-slate-800 font-semibold">${esc(k)}</td>
+        <td class="py-1.5 text-right text-slate-700">${Number(r.qty_sold || 0).toLocaleString()}</td>
+        <td class="py-1.5 text-right text-slate-700">${Number(r.d5 || 0).toLocaleString()}</td>
+        <td class="py-1.5 text-right text-slate-700">${Number(r.d4 || 0).toLocaleString()}</td>
+        <td class="py-1.5 text-right font-bold ${(r.d3 || 0) > 0 ? 'text-amber-700' : 'text-slate-400'}">${Number(r.d3 || 0).toLocaleString()}</td>
+        <td class="py-1.5 text-right font-bold text-slate-900">${Number(r.total_ei || 0).toLocaleString()}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderPills(groups) {
+    const pillsEl = byId('wowCategoryPills');
+    const mkBtn = (cat, label, active) =>
+      `<button type="button" data-cat="${esc(cat)}" onclick="selectWowCategory(this)" class="wow-cat-pill px-3 py-1.5 rounded-lg text-xs ${active ? 'font-bold bg-slate-900 text-white border border-slate-900' : 'font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'} transition">${esc(label)}</button>`;
+    let html = mkBtn('', 'All', state.activeCategory === '');
+    groups.forEach(g => {
+      html += mkBtn(g.group, g.group, state.activeCategory === g.group.toUpperCase());
+    });
+    pillsEl.innerHTML = html;
+  }
+
+  function renderMatrix(data) {
+    const groups = data.grouped_sku_rows || [];
+    let totalSkus = 0;
+    groups.forEach(g => { totalSkus += (g.items || []).length; });
+    byId('wowSkuCount').textContent = String(totalSkus);
+    renderPills(groups);
+
+    const rowsHtml = [];
+    groups.forEach(g => {
+      const grpName = g.group;
+      const items = g.items || [];
+      rowsHtml.push(`
+        <tr class="bg-slate-100 wow-category-header cursor-pointer select-none" data-group="${esc(grpName)}" onclick="toggleWowCategory(this)">
+          <td class="px-4 py-2.5 bg-slate-100 sticky left-0 z-20 border-r border-slate-200 shadow-lg">
+            <div class="flex items-center gap-2.5">
+              <svg class="wow-cat-chevron w-3.5 h-3.5 text-slate-500 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              <span class="font-bold text-slate-700 text-xs uppercase tracking-wide">${esc(grpName)}</span>
+              <span class="px-2 py-0.5 bg-slate-200 text-slate-600 text-xs font-medium rounded-full">${items.length} items</span>
+            </div>
+          </td>
+          <td colspan="11" class="bg-slate-100"></td>
+        </tr>
+      `);
+
+      items.forEach(sku => {
+        const srp = Number(sku.srp || 0);
+        const searchStr = `${sku.code || ''} ${sku.description || ''} ${grpName} ${srp.toFixed(2)}`.toLowerCase();
+        const delQty = Number(sku.delivery_tom_qty || 0);
+        const delPeso = Number(sku.delivery_tom_peso || 0);
+        const wQty = Number(sku.wastage_qty || 0);
+        const wAmt = Number(sku.wastage_amount || 0);
+        const d3 = Number(sku.ending_d3_qty || 0);
+
+        rowsHtml.push(`
+          <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="${esc(sku.product_id || '')}" data-srp="${srp}" data-group="${esc(grpName)}" data-search="${esc(searchStr)}">
+            <td class="px-3 py-2 bg-emerald-50/90 sticky left-0 z-10 border-r border-slate-200 shadow-lg">
+              <div class="font-medium text-slate-900 text-sm leading-snug">${esc(sku.description)}</div>
+              <div class="text-xs text-slate-500 truncate max-w-[260px]">${esc(sku.code || 'N/A')} - <span class="font-semibold text-slate-700">Php ${srp.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></div>
+            </td>
+            <td class="wow-del-tom-cell border-l-2 border-sky-200 bg-sky-50/20" data-field="del_tom_qty">
+              <input type="number" min="0" step="1"
+                     value="${delQty > 0 ? delQty : ''}"
+                     data-product-id="${esc(sku.product_id || '')}"
+                     data-srp="${srp}"
+                     onchange="saveWowDeliveryTomorrow(this)"
+                     oninput="updateWowDeliveryPeso(this)"
+                     class="wow-del-tom-input text-sky-950">
+            </td>
+            <td class="wow-del-tom-peso-cell px-2.5 py-2 text-right bg-sky-50/20 text-xs ${delPeso > 0 ? 'text-sky-800 font-semibold' : 'text-slate-400'}" data-field="del_tom_peso" data-peso="${delPeso}">${fmtPeso(delPeso)}</td>
+            <td class="px-2.5 py-2 text-center border-l-2 border-emerald-300 bg-rose-50/30 font-semibold ${wQty > 0 ? 'text-rose-700' : 'text-slate-400'}" data-field="wastage_qty">${fmtInt(wQty)}</td>
+            <td class="px-2.5 py-2 text-right bg-rose-50/30 text-xs ${wAmt > 0 ? 'text-rose-700 font-semibold' : 'text-slate-400'}" data-field="wastage_amount">${fmtPeso(wAmt)}</td>
+            <td class="px-2.5 py-2 text-center font-semibold text-slate-800" data-field="quantity_sold">${fmtInt(sku.qty_sold)}</td>
+            <td class="px-2.5 py-2 text-center border-l-2 border-emerald-200 text-slate-700" data-field="ending_d5_qty">${fmtInt(sku.ending_d5_qty)}</td>
+            <td class="px-2.5 py-2 text-center text-slate-700" data-field="ending_d4_qty">${fmtInt(sku.ending_d4_qty)}</td>
+            <td class="px-2.5 py-2 text-center bg-amber-50/40 font-bold ${d3 > 0 ? 'text-amber-700' : 'text-slate-400'}" data-field="ending_d3_qty">${fmtInt(d3)}</td>
+            <td class="px-2.5 py-2 text-center border-l-2 border-indigo-200 bg-indigo-50/40 font-bold text-indigo-950" data-field="total_ending_qty">${fmtInt(sku.total_ending_qty)}</td>
+            <td class="px-2.5 py-2 text-right bg-indigo-50/40 text-xs font-semibold text-indigo-900" data-field="total_peso_srp">${fmtPeso(sku.total_peso_srp)}</td>
+            <td class="px-3 py-2 text-xs text-slate-500 max-w-[200px] truncate" data-field="remarks" title="${esc(sku.remarks)}">${esc(sku.remarks || '')}</td>
+          </tr>
+        `);
+      });
+    });
+
+    byId('wowMatrixBody').innerHTML = rowsHtml.join('');
+    filterWowRows();
+  }
+
+  function renderStores(data) {
+    const stores = data.store_summaries || [];
+    byId('wowStoreCount').textContent = String(stores.length);
+    byId('wowStoresGrid').innerHTML = stores.map(st => {
+      const varPos = Number(st.variance_peso || 0) > 0;
+      return `
+        <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+          <div class="bg-slate-900 px-4 py-3 flex items-center justify-between">
+            <div class="font-bold text-white text-sm truncate">${esc(st.name)}</div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${st.inv_finalized ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200'}">${st.inv_finalized ? 'Finalized' : 'Open'}</span>
+          </div>
+          <div class="p-4 grid grid-cols-2 gap-2.5 text-xs">
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-slate-500">Actual / Tgt</div>
+              <div class="font-bold text-slate-900">${Math.round(st.actual || 0).toLocaleString()} / ${Math.round(st.target || 0).toLocaleString()}</div>
+            </div>
+            <div class="rounded-lg bg-sky-50 border border-sky-200 p-2.5">
+              <div class="text-sky-700">EI + Del Tom</div>
+              <div class="font-bold text-sky-950">${Math.round((st.ei_peso || 0) + (st.delivery_tom || 0)).toLocaleString()}</div>
+            </div>
+            <div class="rounded-lg ${varPos ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'} border p-2.5">
+              <div class="text-slate-600">Variance (+/-)</div>
+              <div class="font-bold ${varPos ? 'text-amber-800' : 'text-emerald-800'}">${(st.variance_peso > 0 ? '+' : '') + Math.round(st.variance_peso || 0).toLocaleString()}</div>
+            </div>
+            <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
+              <div class="text-rose-700">Wastage</div>
+              <div class="font-bold text-rose-900">${Math.round(st.wastage_peso || 0).toLocaleString()} (${Number(st.wastage_pct || 0).toFixed(1)}%)</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderAlerts(data) {
+    const alerts = data.alerts || [];
+    const stores = data.store_summaries || [];
+    const d3Lbl = (data.labels && data.labels.d3) || 'D+3';
+    const badge = byId('wowAlertsBadge');
+    badge.textContent = String(alerts.length);
+    badge.classList.toggle('hidden', alerts.length === 0);
+
+    if (!alerts.length) {
+      byId('wowAlertsBody').innerHTML = `<tr><td colspan="7" class="px-6 py-10 text-center text-sm text-emerald-700 font-semibold">Zero wastage and zero near-expiry (${esc(d3Lbl)}) stock recorded for ${esc(data.filters.date_display)}.</td></tr>`;
+      return;
+    }
+
+    byId('wowAlertsBody').innerHTML = alerts.map(sku => {
+      const chips = stores.map(st => {
+        const sdata = (sku.by_store || {})[st.id];
+        if (!sdata || (!(sdata.d3 > 0) && !(sdata.wastage_qty > 0))) return '';
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 mr-1 mb-1 rounded bg-slate-100 border border-slate-200 text-slate-700">
+          <strong>${esc(st.name)}</strong>:
+          ${sdata.d3 > 0 ? `<span class="text-amber-700 font-semibold">${esc(d3Lbl)}=${sdata.d3}</span>` : ''}
+          ${sdata.wastage_qty > 0 ? `<span class="text-rose-700 font-semibold">W=${sdata.wastage_qty}</span>` : ''}
+        </span>`;
+      }).join('');
+      return `<tr class="hover:bg-slate-50">
+        <td class="px-4 py-2.5 font-semibold text-slate-900">${esc(sku.description)}</td>
+        <td class="px-3 py-2.5 text-slate-500">${esc(sku.wow_group)}</td>
+        <td class="px-3 py-2.5 text-right font-bold text-rose-700">${sku.wastage_qty}</td>
+        <td class="px-3 py-2.5 text-right font-bold text-rose-700">${Number(sku.wastage_amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+        <td class="px-3 py-2.5 text-right font-bold text-amber-700">${sku.ending_d3_qty}</td>
+        <td class="px-3 py-2.5 text-right text-slate-700">${sku.qty_sold}</td>
+        <td class="px-4 py-2.5 text-slate-600">${chips}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function loadWowData(pushHistory) {
+    setLoading(true);
+    updateExportLink();
+    try {
+      const resp = await fetch('/apis/wow_v2?' + buildParams().toString(), {
+        headers: {'Accept': 'application/json'},
+        credentials: 'same-origin'
+      });
+      const data = await resp.json();
+      if (data.type !== 'success') {
+        alert(data.message || 'Unable to load WOW data.');
+        return;
+      }
+      state.data = data;
+      if (data.cluster) {
+        state.clusterId = data.cluster.id;
+        const badge = byId('wowClusterBadge');
+        if (badge) badge.textContent = data.cluster.name || '';
+        const clusterSel = byId('wowFilterCluster');
+        if (clusterSel && String(clusterSel.value) !== String(data.cluster.id)) {
+          clusterSel.value = String(data.cluster.id);
+        }
+      }
+      if (Array.isArray(data.stores)) {
+        const storeSel = byId('wowFilterStore');
+        if (storeSel) {
+          const curStore = String(data.filters?.store_id || '');
+          storeSel.innerHTML = `<option value="">All Cluster Stores (${data.stores.length})</option>` +
+            data.stores.map(s => `<option value="${esc(s.id)}" ${String(s.id) === curStore ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+          state.storeId = curStore;
+        }
+      }
+      renderKpis(data);
+      renderConso(data);
+      renderMatrix(data);
+      renderStores(data);
+      renderAlerts(data);
+      if (pushHistory) {
+        const url = new URL(window.location.href);
+        if (state.clusterId) url.searchParams.set('cluster_id', state.clusterId);
+        url.searchParams.set('date', state.date);
+        if (state.storeId) url.searchParams.set('store_id', state.storeId);
+        else url.searchParams.delete('store_id');
+        history.pushState({}, '', url.toString());
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  window.switchWowTab = function (tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.wow-panel').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.wow-tab-btn').forEach(btn => {
+      btn.classList.remove('bg-slate-900', 'text-white');
+      btn.classList.add('bg-white', 'border', 'border-slate-200', 'text-slate-700');
+    });
+    const panel = byId('wow-panel-' + tab);
+    const btn = byId('wow-tab-' + tab);
+    if (panel) panel.classList.remove('hidden');
+    if (btn) {
+      btn.classList.add('bg-slate-900', 'text-white');
+      btn.classList.remove('bg-white', 'border', 'border-slate-200', 'text-slate-700');
+    }
+    const filterBar = byId('wowFilterBar');
+    if (filterBar) filterBar.classList.toggle('hidden', tab !== 'matrix');
+  };
+
+  window.selectWowCategory = function (btn) {
+    state.activeCategory = (btn.dataset.cat || '').trim().toUpperCase();
+    document.querySelectorAll('.wow-cat-pill').forEach(pill => {
+      const isActive = (pill.dataset.cat || '').trim().toUpperCase() === state.activeCategory;
+      pill.classList.toggle('bg-slate-900', isActive);
+      pill.classList.toggle('text-white', isActive);
+      pill.classList.toggle('border-slate-900', isActive);
+      pill.classList.toggle('font-bold', isActive);
+      pill.classList.toggle('bg-white', !isActive);
+      pill.classList.toggle('text-slate-700', !isActive);
+      pill.classList.toggle('border-slate-200', !isActive);
+      pill.classList.toggle('font-semibold', !isActive);
+    });
+    filterWowRows();
+  };
+
+  window.toggleWowCategory = function (headerRow) {
+    const group = headerRow.dataset.group;
+    const collapsed = headerRow.classList.toggle('is-collapsed');
+    document.querySelectorAll(`.wow-sku-row[data-group="${CSS.escape(group)}"]`).forEach(row => {
+      row.classList.toggle('hidden', collapsed);
+    });
+  };
+
+  window.filterWowRows = function () {
+    const query = (byId('wowSkuSearch').value || '').trim().toLowerCase();
+    const cat = state.activeCategory;
+    const visibleGroups = new Set();
+    document.querySelectorAll('.wow-sku-row').forEach(row => {
+      const matchSearch = !query || (row.dataset.search || '').includes(query);
+      const matchCat = !cat || (row.dataset.group || '').toUpperCase() === cat;
+      const show = matchSearch && matchCat;
+      row.style.display = show ? '' : 'none';
+      if (show) visibleGroups.add((row.dataset.group || '').toUpperCase());
+    });
+    document.querySelectorAll('.wow-category-header').forEach(hdr => {
+      const grp = (hdr.dataset.group || '').toUpperCase();
+      hdr.style.display = visibleGroups.has(grp) ? '' : 'none';
+    });
+  };
+
+  window.updateWowDeliveryPeso = function (inputEl) {
+    const qty = Math.max(0, parseInt(inputEl.value || '0', 10) || 0);
+    const srp = parseFloat(inputEl.dataset.srp || '0') || 0;
+    const peso = qty * srp;
+    const row = inputEl.closest('tr');
+    const pesoCell = row ? row.querySelector('.wow-del-tom-peso-cell') : null;
+    if (pesoCell) {
+      pesoCell.dataset.peso = String(peso);
+      pesoCell.textContent = peso > 0 ? Math.round(peso).toLocaleString() : '';
+      pesoCell.classList.toggle('text-sky-800', peso > 0);
+      pesoCell.classList.toggle('font-semibold', peso > 0);
+      pesoCell.classList.toggle('text-slate-400', peso <= 0);
+    }
+    let totalDelTom = 0;
+    document.querySelectorAll('.wow-del-tom-peso-cell').forEach(cell => {
+      totalDelTom += parseFloat(cell.dataset.peso || '0') || 0;
+    });
+    const delTomEl = byId('wowKpiDelTom');
+    if (delTomEl) delTomEl.textContent = Math.round(totalDelTom).toLocaleString();
+    updateVarianceCard(state.eiPeso + totalDelTom - state.nextDayTgt);
+  };
+
+  window.saveWowDeliveryTomorrow = async function (inputEl) {
+    const productId = inputEl.dataset.productId;
+    if (!productId) return;
+    const qty = Math.max(0, parseInt(inputEl.value || '0', 10) || 0);
+    inputEl.value = qty > 0 ? String(qty) : '';
+    window.updateWowDeliveryPeso(inputEl);
+
+    inputEl.classList.add('ring-2', 'ring-amber-300');
+    try {
+      const resp = await fetch('/cluster-manager/wow/save-delivery-tomorrow', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          date: state.date,
+          cluster_id: state.clusterId,
+          store_id: state.storeId || null,
+          product_id: productId,
+          quantity: qty
+        })
+      });
+      const res = await resp.json();
+      inputEl.classList.remove('ring-2', 'ring-amber-300');
+      if (res.success) {
+        inputEl.classList.add('ring-2', 'ring-emerald-400');
+        setTimeout(() => inputEl.classList.remove('ring-2', 'ring-emerald-400'), 700);
+      } else {
+        inputEl.classList.add('ring-2', 'ring-rose-500');
+      }
+    } catch (err) {
+      inputEl.classList.remove('ring-2', 'ring-amber-300');
+      inputEl.classList.add('ring-2', 'ring-rose-500');
+    }
+  };
+
+  window.updateInventoryRow = function (inp) {
+    if (!inp || !inp.classList || !inp.classList.contains('wow-del-tom-input')) return;
+    const td = inp.closest('td');
+    if (td && td.classList.contains('excel-cell-editing')) {
+      window.updateWowDeliveryPeso(inp);
+    } else {
+      window.saveWowDeliveryTomorrow(inp);
+    }
+  };
+
+  const clusterSelEl = byId('wowFilterCluster');
+  if (clusterSelEl) {
+    clusterSelEl.addEventListener('change', function () {
+      state.clusterId = clusterSelEl.value;
+      state.storeId = '';
+      state.date = byId('wowFilterDate').value;
+      loadWowData(true);
+    });
+  }
+
+  byId('wowFilterForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (clusterSelEl) state.clusterId = clusterSelEl.value;
+    state.date = byId('wowFilterDate').value;
+    state.storeId = byId('wowFilterStore').value;
+    loadWowData(true);
+  });
+
+  window.addEventListener('popstate', function () {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('cluster_id')) state.clusterId = params.get('cluster_id');
+    state.date = params.get('date') || state.date;
+    state.storeId = params.get('store_id') || '';
+    if (clusterSelEl && state.clusterId) clusterSelEl.value = String(state.clusterId);
+    byId('wowFilterDate').value = state.date;
+    byId('wowFilterStore').value = state.storeId;
+    loadWowData(false);
+  });
+
+  loadWowData(false);
+})();

@@ -7484,12 +7484,13 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         _parse_iso_date,
         _apply_taf_wastage_amounts,
         _build_top_products_from_reports,
+        _get_dashboard_effective_today,
     )
     from sqlalchemy import func
 
     parsed_start_date = _parse_iso_date(request.args.get('start_date'))
     parsed_end_date = _parse_iso_date(request.args.get('end_date'))
-    today = datetime.today().date()
+    today = _get_dashboard_effective_today()
 
     if parsed_start_date or parsed_end_date:
         start_date = parsed_start_date or parsed_end_date
@@ -8097,13 +8098,14 @@ def api_general_dashboard_data():
         _parse_iso_date,
         _apply_taf_wastage_amounts,
         _build_top_products_from_reports,
+        _get_dashboard_effective_today,
     )
     from sqlalchemy import func
 
     store_id = int(store.id)
     parsed_start_date = _parse_iso_date(request.args.get('start_date'))
     parsed_end_date = _parse_iso_date(request.args.get('end_date'))
-    today = datetime.today().date()
+    today = _get_dashboard_effective_today()
 
     if parsed_start_date or parsed_end_date:
         start_date = parsed_start_date or parsed_end_date
@@ -9009,4 +9011,94 @@ def is_admin(silent=False):
 # ================================
 # Other Section End
 # ================================
+
+
+@api_handles.route('/wow_v2', methods=['GET'])
+@login_required
+def wow_v2_data():
+    """JSON API for Cluster Manager WOW v2."""
+    from datetime import date as _date, datetime as _dt, timedelta as _timedelta
+    from .models import Cluster, Store
+    from .views import (
+        _get_area_manager_cluster_ids,
+        _apply_store_scope_filter,
+        _get_team_name,
+        _build_wow_data,
+    )
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
+
+    cluster_id = request.args.get('cluster_id', type=int)
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return jsonify({'type': 'error', 'message': 'You are not assigned to any cluster yet.'}), 404
+    elif role == 'Area Manager':
+        allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
+        if not cluster_id and allowed_ids:
+            cluster = Cluster.query.filter(Cluster.id.in_(list(allowed_ids))).order_by(Cluster.name.asc()).first()
+        elif not cluster_id:
+            return jsonify({'type': 'error', 'message': 'Please choose a cluster to view WOW.'}), 400
+        elif cluster_id not in allowed_ids:
+            return jsonify({'type': 'error', 'message': 'Access denied. You are not assigned to this cluster.'}), 403
+        else:
+            cluster = Cluster.query.get(cluster_id)
+    else:
+        if not cluster_id:
+            cluster = Cluster.query.order_by(Cluster.name.asc()).first()
+        else:
+            cluster = Cluster.query.get(cluster_id)
+    if not cluster:
+        return jsonify({'type': 'error', 'message': 'Cluster not found.'}), 404
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+    stores = _apply_store_scope_filter(stores, request)
+
+    raw_date = (request.args.get('date') or '').strip()
+    if raw_date:
+        try:
+            selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = _date.today() - _timedelta(days=1)
+    else:
+        selected_date = _date.today() - _timedelta(days=1)
+
+    store_filter = request.args.get('store_id', type=int)
+    if store_filter and store_filter not in {s.id for s in stores}:
+        store_filter = None
+
+    wow = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    d2_dt = selected_date + _timedelta(days=2)
+    d5_dt = selected_date + _timedelta(days=5)
+    d4_dt = selected_date + _timedelta(days=4)
+    d3_dt = selected_date + _timedelta(days=3)
+
+    return jsonify({
+        'type': 'success',
+        'cluster': {'id': cluster.id, 'name': cluster.name, 'team_name': _get_team_name(cluster)},
+        'stores': [{'id': s.id, 'name': s.name} for s in stores],
+        'filters': {
+            'date': selected_date.strftime('%Y-%m-%d'),
+            'date_display': selected_date.strftime('%b %d, %Y'),
+            'next_date_display': wow['next_date'].strftime('%b %d, %Y'),
+            'store_id': store_filter,
+        },
+        'labels': {
+            'd2': f"{d2_dt.month}/{d2_dt.day}/{d2_dt.year}",
+            'd5': f"{d5_dt.month}/{d5_dt.day}/{d5_dt.year}",
+            'd4': f"{d4_dt.month}/{d4_dt.day}/{d4_dt.year}",
+            'd3': f"{d3_dt.month}/{d3_dt.day}/{d3_dt.year}",
+        },
+        'cluster_kpis': wow['cluster_kpis'],
+        'cluster_conso': wow['cluster_conso'],
+        'store_summaries': wow['store_summaries'],
+        'grouped_sku_rows': [
+            {'group': grp, 'items': items}
+            for grp, items in wow['grouped_sku_rows']
+        ],
+        'alerts': wow['alerts'],
+    })
+
 

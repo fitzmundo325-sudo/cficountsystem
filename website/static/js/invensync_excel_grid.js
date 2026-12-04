@@ -6,6 +6,8 @@
 	window.__excelGridLoaded = true;
 
 	let FIELD_LABELS = {
+		del_tom_qty: 'Del Tom',
+		del_tom_peso: 'Del Tom Peso',
 		beginning_qty: 'Beg',
 		delivery_qty: 'Delivery',
 		trans_in_qty: 'Trans-In',
@@ -337,6 +339,9 @@
 
 	function selectCell(td, extendRange, keepHeaderMode) {
 		if (!td) return;
+		if (editingCell === td && !extendRange) {
+			return;
+		}
 		if (editingCell && editingCell !== td) {
 			commitEdit(false);
 		}
@@ -352,8 +357,21 @@
 		clearSelectionVisuals();
 		activeCell = td;
 
-		if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+		if (document.activeElement && document.activeElement !== document.body && document.activeElement !== td && typeof document.activeElement.blur === 'function') {
 			document.activeElement.blur();
+		}
+		if (!keepHeaderMode) {
+			if (!td.hasAttribute('tabindex')) {
+				td.setAttribute('tabindex', '-1');
+			}
+			try {
+				window.focus();
+			} catch (_) {}
+			try {
+				td.focus({
+					preventScroll: true
+				});
+			} catch (_) {}
 		}
 
 		let selected = getSelectedCells();
@@ -755,8 +773,16 @@
 			}
 			let td = e.target.closest('tbody tr[data-product-id] td[data-field], tbody tr[data-product-id] td:first-child');
 			if (!td) return;
+			if (editingCell === td && e.target === getCellInput(td)) {
+				return;
+			}
+			let wasActive = (td === activeCell && !e.shiftKey && !editingCell && isCellEditable(td));
 			e.preventDefault();
 			selectCell(td, e.shiftKey);
+			if (wasActive) {
+				enterEditMode(td);
+				return;
+			}
 			isDraggingRange = true;
 		});
 
@@ -953,7 +979,7 @@
 		}
 	});
 
-	document.addEventListener('DOMContentLoaded', () => {
+	function initExcelGrid() {
 		bindFormulaInput(document.getElementById('excel-formula-input'));
 
 		let mainContent = document.getElementById('main-content');
@@ -996,5 +1022,11 @@
 				subtree: true
 			});
 		}
-	});
+	}
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initExcelGrid);
+	} else {
+		initExcelGrid();
+	}
 })();

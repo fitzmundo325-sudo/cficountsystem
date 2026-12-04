@@ -857,6 +857,10 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   window.saveEdit = function(reportId, fieldName, newValue, cell) {
+    const clusterIdInput = document.querySelector('input[name="cluster_id"]');
+    const urlClusterId = new URLSearchParams(window.location.search).get('cluster_id');
+    const clusterId = urlClusterId || (clusterIdInput ? clusterIdInput.value : null);
+
     fetch('/cluster-manager/raw-data/update', {
       method: 'POST',
       headers: {
@@ -865,7 +869,8 @@ document.addEventListener('DOMContentLoaded', function() {
       body: JSON.stringify({
         report_id: reportId,
         field_name: fieldName,
-        value: newValue
+        value: newValue,
+        cluster_id: clusterId
       })
     })
     .then(response => response.json())

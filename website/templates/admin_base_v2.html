@@ -324,6 +324,18 @@
         <span class="nav-label whitespace-nowrap truncate">InvenSync</span>
       </a>
 
+      <a id="_wow_v2" onclick="showWowPageAdmin(this)"
+        class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
+          {% if request.path.startswith('/admin/wow') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
+        data-tooltip="WOW (War on Wastage)">
+        <div class="shrink-0 {% if request.path.startswith('/admin/wow') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <span class="nav-label whitespace-nowrap truncate">WOW</span>
+      </a>
+
       <a href="/admin/oracle"
         class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
           {% if request.path.startswith('/admin/oracle') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
@@ -624,11 +636,13 @@
 	ALLOW_PROGRESS_SPY = true;
 
 //Temporary Solution to unrigister all existing PWA service for bug fixing
-navigator.serviceWorker.getRegistrations().then(registrations => {
-  for (let registration of registrations) {
-	registration.unregister();
-  }
-});
+if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+  navigator.serviceWorker.getRegistrations().then(registrations => {
+    for (let registration of registrations) {
+      registration.unregister();
+    }
+  });
+}
 
 
 </script>

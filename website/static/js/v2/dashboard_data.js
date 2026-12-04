@@ -114,11 +114,11 @@ function updateToggleButtons(selector, attrName, activeValue) {
 }
 
 function getEntityLabel(data) {
-  return dashboardEntityLabel || data.entity_label || 'Store';
+  return (data && data.entity_label) || dashboardEntityLabel || 'Store';
 }
 
 function getEntityLabelPlural(data) {
-  return dashboardEntityLabelPlural || data.entity_label_plural || 'Stores';
+  return (data && data.entity_label_plural) || dashboardEntityLabelPlural || 'Stores';
 }
 
 function applyChartTheme() {
@@ -1421,10 +1421,42 @@ function bindDashboardClick(elementId, handler) {
   bindDashboardEvent(elementId, 'click', handler);
 }
 
+let dashboard10PmRefreshTimer = null;
+
+function scheduleDashboard10PmRefresh() {
+  if (dashboard10PmRefreshTimer) {
+    clearTimeout(dashboard10PmRefreshTimer);
+    dashboard10PmRefreshTimer = null;
+  }
+  const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+  const nowUtcMs = Date.now();
+  const manilaNow = new Date(nowUtcMs + MANILA_OFFSET_MS);
+  const targetManila = new Date(Date.UTC(
+    manilaNow.getUTCFullYear(),
+    manilaNow.getUTCMonth(),
+    manilaNow.getUTCDate(),
+    22, 0, 2, 0
+  ));
+  if (manilaNow.getTime() >= targetManila.getTime()) {
+    targetManila.setUTCDate(targetManila.getUTCDate() + 1);
+  }
+  const delayMs = Math.max(1000, targetManila.getTime() - manilaNow.getTime());
+  dashboard10PmRefreshTimer = setTimeout(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('start_date') && !params.get('end_date')) {
+      setInputValue('start_date', '');
+      setInputValue('end_date', '');
+      loadDashboardData();
+    }
+    scheduleDashboard10PmRefresh();
+  }, delayMs);
+}
+
 function initDashboardData() {
 	moveModalsToBody();
   cacheDashboardSkeletons();
   loadDashboardData();
+  scheduleDashboard10PmRefresh();
 }
 
 function handleZoomCloseClick(event) {

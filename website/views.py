@@ -1713,6 +1713,19 @@ def _parse_iso_date(value):
         return None
 
 
+def _get_dashboard_effective_today(now_manila=None):
+    """Return the effective dashboard date using a 10:00 PM Asia/Manila cutoff.
+
+    Before 10:00 PM (hour < 22), the dashboard defaults to yesterday's date.
+    At or after 10:00 PM (hour >= 22), it switches to today's date.
+    """
+    if now_manila is None:
+        now_manila = datetime.now(ZoneInfo('Asia/Manila'))
+    if now_manila.hour < 22:
+        return (now_manila - timedelta(days=1)).date()
+    return now_manila.date()
+
+
 def _get_or_create_global_invensync_config():
     default_data = {
         'hidden_rows': [],
@@ -4477,7 +4490,7 @@ def cluster_dashboard():
     from calendar import monthrange
     from .models import Store, DailyReport, StoreTarget
     
-    today = date.today()
+    today = _get_dashboard_effective_today()
     month_arg = request.args.get('month')
     year_arg = request.args.get('year')
     start_date_arg = request.args.get('start_date')
@@ -4925,7 +4938,7 @@ def api_cluster_dashboard_data():
             return jsonify({'error': 'cluster_id required'}), 400
         cluster = Cluster.query.get_or_404(cluster_id)
 
-    today = date.today()
+    today = _get_dashboard_effective_today()
     month_arg = request.args.get('month')
     year_arg = request.args.get('year')
     start_date_arg = request.args.get('start_date')
@@ -12016,18 +12029,26 @@ def cluster_manager_cluster_sbase():
 @login_required
 def update_report_value():
     """API endpoint to update a report value"""
-    if current_user.role != 'Cluster Manager':
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Area Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
-    
+
+    if role == 'Cluster Manager':
+        managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        allowed_cluster_ids = {managed_cluster.id} if managed_cluster else set()
+    else:
+        allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+
     try:
         data = request.get_json()
         report_id = data.get('report_id')
         field_name = data.get('field_name')
         new_value = data.get('value')
-        
+        raw_cluster_id = data.get('cluster_id')
+
         if not report_id or not field_name or new_value is None:
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
-        
+
         # Cluster data is consolidated by date. Consolidated rows use a
         # negative date ordinal as their display id, so resolve that row back
         # to the real reports in the cluster before applying an edit.
@@ -12039,14 +12060,27 @@ def update_report_value():
 
         if report_id < 0:
             report_date = date.fromordinal(-report_id)
-            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
-            if not managed_cluster:
+            if not allowed_cluster_ids:
                 return jsonify({'success': False, 'error': 'Cluster not found'}), 404
+
+            target_cluster_id = None
+            if raw_cluster_id not in (None, ''):
+                try:
+                    target_cluster_id = int(raw_cluster_id)
+                except (TypeError, ValueError):
+                    return jsonify({'success': False, 'error': 'Invalid cluster'}), 400
+                if target_cluster_id not in allowed_cluster_ids:
+                    return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
+            elif len(allowed_cluster_ids) == 1:
+                target_cluster_id = next(iter(allowed_cluster_ids))
+            else:
+                return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
+
             source_reports = (
                 DailyReport.query
                 .join(Store, DailyReport.store_id == Store.id)
                 .filter(
-                    Store.cluster_id == managed_cluster.id,
+                    Store.cluster_id == target_cluster_id,
                     DailyReport.report_date == report_date,
                     DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
                 )
@@ -12061,8 +12095,7 @@ def update_report_value():
             return jsonify({'success': False, 'error': 'Report not found'}), 404
 
         if not source_reports:
-            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
-            if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
+            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
                 return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
             source_reports = [report]
         
@@ -15217,6 +15250,861 @@ def store_supply_request():
         supply_items=supply_items,
         my_requests=my_requests,
     )
+
+
+# ================================================
+# WOW (War on Wastage) - Cluster Manager
+# ================================================
+
+def _resolve_cluster_wow_scope(allow_default_first=False):
+    """Resolve (cluster, stores, error_response) for Cluster Manager / Admin WOW routes."""
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        flash('Access denied.', category='error')
+        return None, None, redirect(url_for('views.home'))
+
+    from .models import Cluster, Store
+    cluster = None
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            flash('You are not assigned to any cluster yet.', category='error')
+            return None, None, redirect(url_for('views.home'))
+    elif role == 'Area Manager':
+        allowed_cluster_ids = _get_area_manager_cluster_ids(current_user)
+        cluster_id = request.args.get('cluster_id', type=int)
+        if not cluster_id and allow_default_first and allowed_cluster_ids:
+            cluster = Cluster.query.filter(Cluster.id.in_(list(allowed_cluster_ids))).order_by(Cluster.name.asc()).first()
+        elif not cluster_id:
+            flash('Please choose a cluster to view WOW.', category='error')
+            return None, None, redirect(url_for('admin.clusters'))
+        elif cluster_id not in allowed_cluster_ids:
+            flash('Access denied. You are not assigned to this cluster.', category='error')
+            return None, None, redirect(url_for('views.home'))
+        else:
+            cluster = Cluster.query.get_or_404(cluster_id)
+    else:
+        cluster_id = request.args.get('cluster_id', type=int)
+        if not cluster_id and allow_default_first:
+            cluster = Cluster.query.order_by(Cluster.name.asc()).first()
+        elif not cluster_id:
+            flash('Please choose a cluster to view WOW.', category='error')
+            return None, None, redirect(url_for('admin.clusters'))
+        else:
+            cluster = Cluster.query.get_or_404(cluster_id)
+
+    if not cluster:
+        flash('No clusters found.', category='error')
+        return None, None, redirect(url_for('views.home'))
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+    stores = _apply_store_scope_filter(stores, request)
+    return cluster, stores, None
+
+
+def _get_accessible_wow_clusters():
+    """Return ordered list of clusters the current user can switch between in WOW."""
+    from .models import Cluster
+    role = (current_user.role or '').strip()
+    if role in ('Admin', 'Superadmin', 'General Manager'):
+        return Cluster.query.order_by(Cluster.name.asc()).all()
+    if role == 'Area Manager':
+        allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
+        if not allowed_ids:
+            return []
+        return Cluster.query.filter(Cluster.id.in_(list(allowed_ids))).order_by(Cluster.name.asc()).all()
+    return []
+
+
+def _classify_wow_category(category_name, sub_category_name=''):
+    """Map ProductMaster category/sub_category into canonical WOW display groups."""
+    cat = (category_name or '').strip().upper()
+    if cat in (
+        'BREADS', 'TRAY PRODUCTS', 'ROLLS', 'GREETING CAKES', 'PREMIUM',
+        'CREMA DE FRUTA', 'GM PRODUCTS', 'CANDLES', 'ADD-ONS', 'BAGS',
+        'BEVERAGES', 'BITBIT', 'SNACK BOUQUET', 'TOPPERS',
+    ):
+        return cat
+    raw = f"{category_name or ''} {sub_category_name or ''}".strip().upper()
+    if 'CREMA' in raw:
+        return 'CREMA DE FRUTA'
+    if 'PREMIUM' in raw:
+        return 'PREMIUM'
+    if 'ROLL' in raw:
+        return 'ROLLS'
+    if 'GREETING' in raw or 'CAKE' in raw:
+        return 'GREETING CAKES'
+    if 'TRAY' in raw or 'PASTR' in raw or 'MAMON' in raw or 'PBD' in raw:
+        return 'TRAY PRODUCTS'
+    if 'BREAD' in raw:
+        return 'BREADS'
+    if 'CANDLE' in raw:
+        return 'CANDLES'
+    if 'ADD-ON' in raw or 'ADDON' in raw:
+        return 'ADD-ONS'
+    if 'BAG' in raw:
+        return 'BAGS'
+    if 'BEVERAGE' in raw or 'SOFTDRINK' in raw or 'DRINK' in raw:
+        return 'BEVERAGES'
+    if 'BITBIT' in raw:
+        return 'BITBIT'
+    if 'BOUQUET' in raw:
+        return 'SNACK BOUQUET'
+    if 'TOPPER' in raw:
+        return 'TOPPERS'
+    if 'GM' in raw or 'MERCH' in raw:
+        return 'GM PRODUCTS'
+    return cat or 'OTHERS'
+
+
+def _wow_conso_bucket(wow_group):
+    """Map canonical WOW group into the 4 base INV CONSO rows."""
+    if wow_group == 'GREETING CAKES':
+        return 'GREETING CAKES'
+    if wow_group == 'ROLLS':
+        return 'ROLLS'
+    if wow_group in ('PREMIUM', 'CREMA DE FRUTA'):
+        return 'PREMIUM'
+    if wow_group in ('BREADS', 'TRAY PRODUCTS'):
+        return 'PBD'
+    return None
+
+
+def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
+    """Aggregate DailyReport, StoreTarget, DailyEndingInventory, and OracleOrder for WOW."""
+    from datetime import timedelta as _timedelta
+    from .models import (
+        DailyReport, StoreTarget, DailyEndingInventory,
+        DailyEndingInventoryItem, OracleOrder, ProductMaster
+    )
+
+    next_date = selected_date + _timedelta(days=1)
+    active_stores = [s for s in stores if not store_filter_id or s.id == store_filter_id]
+    active_store_ids = [s.id for s in active_stores]
+
+    # 1. Sales Actuals (selected_date)
+    actual_by_store = {sid: 0.0 for sid in active_store_ids}
+    if active_store_ids:
+        reports = DailyReport.query.filter(
+            DailyReport.store_id.in_(active_store_ids),
+            DailyReport.report_date == selected_date,
+            DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+        ).all()
+        for r in reports:
+            actual_by_store[r.store_id] = actual_by_store.get(r.store_id, 0.0) + (
+                float(r.pos_net_sales or 0.0) + float(r.ci_regular_net_sales or 0.0)
+            )
+
+    # 2. Targets & LY (selected_date + next_date)
+    targets_today = {}
+    ly_today = {}
+    targets_next = {}
+    ly_next = {}
+    if active_store_ids:
+        tgt_rows = StoreTarget.query.filter(
+            StoreTarget.store_id.in_(active_store_ids),
+            StoreTarget.target_date.in_([selected_date, next_date]),
+        ).all()
+        for t in tgt_rows:
+            if t.target_date == selected_date:
+                targets_today[t.store_id] = float(t.target_net or 0.0)
+                ly_today[t.store_id] = float(t.last_year_net or 0.0)
+            elif t.target_date == next_date:
+                targets_next[t.store_id] = float(t.target_net or 0.0)
+                ly_next[t.store_id] = float(t.last_year_net or 0.0)
+
+    # 3. Oracle Orders for Delivery Tomorrow (next_date) + WOW manual Delivery Tomorrow overrides
+    from .models import WowDeliveryTomorrow
+    WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
+    oracle_qty_map = {}  # (store_id, product_id) -> qty
+    if active_store_ids:
+        oracle_rows = OracleOrder.query.filter(
+            OracleOrder.store_id.in_(active_store_ids),
+            OracleOrder.delivery_date == next_date,
+            OracleOrder.status != 'rejected',
+        ).all()
+        for o in oracle_rows:
+            key = (o.store_id, o.product_id)
+            oracle_qty_map[key] = oracle_qty_map.get(key, 0) + int(o.quantity or 0)
+
+    wow_store_del_map = {}
+    wow_cluster_del_map = {}
+    wow_del_rows = WowDeliveryTomorrow.query.filter(
+        WowDeliveryTomorrow.cluster_id == cluster.id,
+        WowDeliveryTomorrow.delivery_date == next_date,
+    ).all()
+    for wrow in wow_del_rows:
+        if wrow.store_id is None:
+            wow_cluster_del_map[wrow.product_id] = int(wrow.quantity or 0)
+        else:
+            wow_store_del_map[(wrow.store_id, wrow.product_id)] = int(wrow.quantity or 0)
+            oracle_qty_map[(wrow.store_id, wrow.product_id)] = int(wrow.quantity or 0)
+
+    # 4. InvenSync DailyEndingInventory & Items for selected_date
+    inv_by_store = {}
+    inv_items_by_store = {sid: [] for sid in active_store_ids}
+    if active_store_ids:
+        invs = DailyEndingInventory.query.filter(
+            DailyEndingInventory.store_id.in_(active_store_ids),
+            DailyEndingInventory.inventory_date == selected_date,
+        ).all()
+        inv_id_to_store = {}
+        for inv in invs:
+            inv_by_store[inv.store_id] = inv
+            inv_id_to_store[inv.id] = inv.store_id
+        if inv_id_to_store:
+            items = DailyEndingInventoryItem.query.filter(
+                DailyEndingInventoryItem.inventory_id.in_(list(inv_id_to_store.keys()))
+            ).all()
+            for item in items:
+                sid = inv_id_to_store.get(item.inventory_id)
+                if sid:
+                    inv_items_by_store[sid].append(item)
+
+    # 5. ProductMaster lookup
+    products = ProductMaster.query.order_by(ProductMaster.category.asc(), ProductMaster.description.asc()).all()
+    product_by_id = {p.id: p for p in products}
+    product_by_code = {str(p.code): p for p in products if p.code is not None}
+
+    # Build SKU map keyed by product_master_id (or synthetic key for unlinked items)
+    sku_rows_map = {}
+    store_ei_peso = {sid: 0.0 for sid in active_store_ids}
+    store_del_tom_peso = {sid: 0.0 for sid in active_store_ids}
+    store_wastage_peso = {sid: 0.0 for sid in active_store_ids}
+
+    def _empty_conso():
+        return {
+            'GREETING CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+            'ROLLS': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+            'PREMIUM': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+            'TOTAL CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+            'PBD': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+        }
+
+    cluster_conso = _empty_conso()
+    store_conso = {sid: _empty_conso() for sid in active_store_ids}
+
+    def _ensure_sku_entry(pm, fallback_code='', fallback_desc='', fallback_srp=0.0):
+        key = f"pm:{pm.id}" if pm else f"desc:{fallback_code}:{(fallback_desc or '').strip().lower()}"
+        if key not in sku_rows_map:
+            cat = pm.category if pm else 'OTHERS'
+            sub_cat = pm.sub_category if pm else ''
+            wow_group = _classify_wow_category(cat, sub_cat)
+            srp = float((pm.sp_np or pm.sp_p or fallback_srp or 0.0) if pm else (fallback_srp or 0.0))
+            tp = float((pm.tp or 0.0) if pm else 0.0)
+            sku_rows_map[key] = {
+                'key': key,
+                'product_id': pm.id if pm else None,
+                'code': str(pm.code) if (pm and pm.code is not None) else (str(fallback_code or '')),
+                'description': pm.description if pm else (fallback_desc or 'Unnamed Item'),
+                'uom': 'PC',
+                'category': cat,
+                'wow_group': wow_group,
+                'tp': tp,
+                'srp': srp,
+                'delivery_tom_qty': 0,
+                'delivery_tom_peso': 0.0,
+                'beginning_qty': 0,
+                'delivery_qty': 0,
+                'trans_in_qty': 0,
+                'bo_qty': 0,
+                'adv_del_qty': 0,
+                'trans_out_qty': 0,
+                'wastage_qty': 0,
+                'wastage_amount': 0.0,
+                'qty_sold': 0,
+                'ending_d5_qty': 0,
+                'ending_d4_qty': 0,
+                'ending_d3_qty': 0,
+                'total_ending_qty': 0,
+                'total_peso_srp': 0.0,
+                'remarks_list': [],
+                'by_store': {},
+            }
+        return sku_rows_map[key]
+
+    # Seed ALL ProductMaster items first so products always display even if no data yet (matching InvenSync v2)
+    for pm in products:
+        _ensure_sku_entry(pm)
+
+    # Seed from Oracle orders + InvenSync items
+    seen_oracle_keys = set()
+    for sid in active_store_ids:
+        for item in inv_items_by_store.get(sid, []):
+            pm = product_by_id.get(item.product_master_id) if item.product_master_id else product_by_code.get(str(item.product_code or ''))
+            entry = _ensure_sku_entry(pm, item.product_code, item.product_description, item.srp_price)
+            srp = float(item.srp_price or entry['srp'] or 0.0)
+
+            del_tom_qty = 0
+            if entry['product_id']:
+                del_tom_qty = oracle_qty_map.get((sid, entry['product_id']), 0)
+                seen_oracle_keys.add((sid, entry['product_id']))
+            del_tom_peso = del_tom_qty * srp
+
+            d5 = int(item.ending_d5_qty or 0)
+            d4 = int(item.ending_d4_qty or 0)
+            d3 = int(item.ending_d3_qty or 0)
+            total_ei = int(item.total_ending_qty if item.total_ending_qty is not None else (d5 + d4 + d3))
+            total_ei_peso = float(item.total_peso_srp if item.total_peso_srp is not None else (total_ei * srp))
+            w_qty = int(item.wastage_qty or 0)
+            w_amt = float(item.wastage_amount if item.wastage_amount is not None else (w_qty * srp))
+            q_sold = int(item.quantity_sold or 0)
+
+            entry['delivery_tom_qty'] += del_tom_qty
+            entry['delivery_tom_peso'] += del_tom_peso
+            entry['beginning_qty'] += int(item.beginning_qty or 0)
+            entry['delivery_qty'] += int(item.delivery_qty or 0)
+            entry['trans_in_qty'] += int(item.trans_in_qty or 0)
+            entry['bo_qty'] += int(item.bo_qty or 0)
+            entry['adv_del_qty'] += int(item.adv_del_qty or 0)
+            entry['trans_out_qty'] += int(item.trans_out_qty or 0)
+            entry['wastage_qty'] += w_qty
+            entry['wastage_amount'] += w_amt
+            entry['qty_sold'] += q_sold
+            entry['ending_d5_qty'] += d5
+            entry['ending_d4_qty'] += d4
+            entry['ending_d3_qty'] += d3
+            entry['total_ending_qty'] += total_ei
+            entry['total_peso_srp'] += total_ei_peso
+            if (item.remarks or '').strip():
+                entry['remarks_list'].append(item.remarks.strip())
+
+            entry['by_store'][sid] = {
+                'delivery_tom_qty': del_tom_qty,
+                'delivery_tom_peso': del_tom_peso,
+                'wastage_qty': w_qty,
+                'wastage_amount': w_amt,
+                'qty_sold': q_sold,
+                'd5': d5,
+                'd4': d4,
+                'd3': d3,
+                'total_ei': total_ei,
+                'total_peso_srp': total_ei_peso,
+                'remarks': (item.remarks or '').strip(),
+            }
+
+            store_ei_peso[sid] += total_ei_peso
+            store_del_tom_peso[sid] += del_tom_peso
+            store_wastage_peso[sid] += w_amt
+
+            bucket = _wow_conso_bucket(entry['wow_group'])
+            if bucket:
+                for target_conso in (cluster_conso, store_conso[sid]):
+                    target_conso[bucket]['qty_sold'] += q_sold
+                    target_conso[bucket]['d5'] += d5
+                    target_conso[bucket]['d4'] += d4
+                    target_conso[bucket]['d3'] += d3
+                    target_conso[bucket]['total_ei'] += total_ei
+                    if bucket in ('GREETING CAKES', 'ROLLS', 'PREMIUM'):
+                        target_conso['TOTAL CAKES']['qty_sold'] += q_sold
+                        target_conso['TOTAL CAKES']['d5'] += d5
+                        target_conso['TOTAL CAKES']['d4'] += d4
+                        target_conso['TOTAL CAKES']['d3'] += d3
+                        target_conso['TOTAL CAKES']['total_ei'] += total_ei
+
+        # Include any Oracle orders whose product wasn't in today's InvenSync items yet
+        for (o_sid, o_pid), o_qty in oracle_qty_map.items():
+            if o_sid != sid or (o_sid, o_pid) in seen_oracle_keys or o_qty <= 0:
+                continue
+            pm = product_by_id.get(o_pid)
+            if not pm:
+                continue
+            entry = _ensure_sku_entry(pm)
+            del_tom_peso = o_qty * entry['srp']
+            entry['delivery_tom_qty'] += o_qty
+            entry['delivery_tom_peso'] += del_tom_peso
+            entry['by_store'][sid] = {
+                'delivery_tom_qty': o_qty,
+                'delivery_tom_peso': del_tom_peso,
+                'wastage_qty': 0,
+                'wastage_amount': 0.0,
+                'qty_sold': 0,
+                'd5': 0,
+                'd4': 0,
+                'd3': 0,
+                'total_ei': 0,
+                'total_peso_srp': 0.0,
+                'remarks': '',
+            }
+            store_del_tom_peso[sid] += del_tom_peso
+
+    # Build per-store summary cards
+    store_summaries = []
+    for s in active_stores:
+        act = actual_by_store.get(s.id, 0.0)
+        tgt = targets_today.get(s.id, 0.0)
+        ly = ly_today.get(s.id, 0.0)
+        ei_p = store_ei_peso.get(s.id, 0.0)
+        ntgt = targets_next.get(s.id, 0.0)
+        dtom = store_del_tom_peso.get(s.id, 0.0)
+        nly = ly_next.get(s.id, 0.0)
+        var = ei_p + dtom - ntgt
+        w_p = store_wastage_peso.get(s.id, 0.0)
+        inv_obj = inv_by_store.get(s.id)
+        store_summaries.append({
+            'id': s.id,
+            'name': s.name,
+            'actual': act,
+            'target': tgt,
+            'ly': ly,
+            'vs_tgt_pct': ((act / tgt - 1) * 100.0) if tgt > 0 else None,
+            'vs_ly_pct': ((act / ly - 1) * 100.0) if ly > 0 else None,
+            'ei_peso': ei_p,
+            'next_day_tgt': ntgt,
+            'delivery_tom': dtom,
+            'next_day_ly': nly,
+            'variance_peso': var,
+            'wastage_peso': w_p,
+            'wastage_pct': ((w_p / act) * 100.0) if act > 0 else 0.0,
+            'inv_finalized': bool(inv_obj and inv_obj.is_finalized),
+            'conso': store_conso[s.id],
+        })
+
+    # Apply cluster-level manual Delivery Tomorrow overrides when viewing all stores
+    if not store_filter_id and wow_cluster_del_map:
+        for entry in sku_rows_map.values():
+            pid = entry.get('product_id')
+            if pid and pid in wow_cluster_del_map:
+                new_qty = wow_cluster_del_map[pid]
+                entry['delivery_tom_qty'] = new_qty
+                entry['delivery_tom_peso'] = new_qty * float(entry['srp'] or 0.0)
+
+    # Cluster totals
+    c_actual = sum(x['actual'] for x in store_summaries)
+    c_target = sum(x['target'] for x in store_summaries)
+    c_ly = sum(x['ly'] for x in store_summaries)
+    c_ei_peso = sum(x['ei_peso'] for x in store_summaries)
+    c_next_tgt = sum(x['next_day_tgt'] for x in store_summaries)
+    c_del_tom = sum(entry['delivery_tom_peso'] for entry in sku_rows_map.values())
+    c_next_ly = sum(x['next_day_ly'] for x in store_summaries)
+    c_wastage = sum(x['wastage_peso'] for x in store_summaries)
+
+    cluster_kpis = {
+        'actual': c_actual,
+        'target': c_target,
+        'ly': c_ly,
+        'vs_tgt_pct': ((c_actual / c_target - 1) * 100.0) if c_target > 0 else None,
+        'vs_ly_pct': ((c_actual / c_ly - 1) * 100.0) if c_ly > 0 else None,
+        'ei_peso': c_ei_peso,
+        'next_day_tgt': c_next_tgt,
+        'delivery_tom': c_del_tom,
+        'next_day_ly': c_next_ly,
+        'variance_peso': c_ei_peso + c_del_tom - c_next_tgt,
+        'wastage_peso': c_wastage,
+        'wastage_pct': ((c_wastage / c_actual) * 100.0) if c_actual > 0 else 0.0,
+    }
+
+    # Order SKU rows by WOW category order then description
+    group_order = {
+        'BREADS': 1,
+        'TRAY PRODUCTS': 2,
+        'ROLLS': 3,
+        'GREETING CAKES': 4,
+        'PREMIUM': 5,
+        'CREMA DE FRUTA': 6,
+        'GM PRODUCTS': 7,
+        'CANDLES': 8,
+        'ADD-ONS': 9,
+        'BAGS': 10,
+        'BEVERAGES': 11,
+        'BITBIT': 12,
+        'SNACK BOUQUET': 13,
+        'TOPPERS': 14,
+    }
+    sku_rows = sorted(
+        sku_rows_map.values(),
+        key=lambda r: (group_order.get(r['wow_group'], 99), r['wow_group'], r['description'].lower())
+    )
+    for r in sku_rows:
+        r['remarks'] = '; '.join(dict.fromkeys(r['remarks_list']))
+
+    # Group ordered SKUs by wow_group for InvenSync v2-style category headers
+    grouped_sku_rows = []
+    _group_buckets = {}
+    for r in sku_rows:
+        g = r['wow_group']
+        if g not in _group_buckets:
+            _group_buckets[g] = []
+            grouped_sku_rows.append((g, _group_buckets[g]))
+        _group_buckets[g].append(r)
+
+    # Near-expiry & wastage alerts (D+3 > 0 or wastage > 0)
+    alerts = [
+        r for r in sku_rows
+        if r['ending_d3_qty'] > 0 or r['wastage_qty'] > 0
+    ]
+    alerts.sort(key=lambda r: (-(r['wastage_amount']), -(r['ending_d3_qty'] * r['srp'])))
+
+    return {
+        'selected_date': selected_date,
+        'next_date': next_date,
+        'cluster_kpis': cluster_kpis,
+        'cluster_conso': cluster_conso,
+        'store_summaries': store_summaries,
+        'sku_rows': sku_rows,
+        'grouped_sku_rows': grouped_sku_rows,
+        'alerts': alerts,
+    }
+
+
+@views.route('/cluster-manager/wow')
+@login_required
+def cluster_manager_wow():
+    """Cluster Manager War on Wastage (WOW) Monitoring view."""
+    from datetime import datetime as _dt, timedelta as _timedelta
+    cluster, stores, err_resp = _resolve_cluster_wow_scope()
+    if err_resp is not None:
+        return err_resp
+
+    raw_date = (request.args.get('date') or '').strip()
+    if raw_date:
+        try:
+            selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = date.today() - _timedelta(days=1)
+    else:
+        selected_date = date.today() - _timedelta(days=1)
+
+    store_filter = request.args.get('store_id', type=int)
+    if store_filter and store_filter not in {s.id for s in stores}:
+        store_filter = None
+
+    wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
+    d2_dt = selected_date + _timedelta(days=2)
+    d5_dt = selected_date + _timedelta(days=5)
+    d4_dt = selected_date + _timedelta(days=4)
+    d3_dt = selected_date + _timedelta(days=3)
+
+    return render_template(
+        'cluster_manager/wow.html',
+        user=current_user,
+        cluster=cluster,
+        accessible_clusters=_get_accessible_wow_clusters(),
+        team_name=_get_team_name(cluster),
+        stores=stores,
+        cluster_stores=cluster_sidebar_stores,
+        selected_date=selected_date.strftime('%Y-%m-%d'),
+        selected_date_obj=selected_date,
+        next_date_obj=wow_data['next_date'],
+        d2_label=f"{d2_dt.month}/{d2_dt.day}/{d2_dt.year}",
+        d5_label=f"{d5_dt.month}/{d5_dt.day}/{d5_dt.year}",
+        d4_label=f"{d4_dt.month}/{d4_dt.day}/{d4_dt.year}",
+        d3_label=f"{d3_dt.month}/{d3_dt.day}/{d3_dt.year}",
+        store_filter=store_filter,
+        wow=wow_data,
+    )
+
+
+@views.route('/admin/wow')
+@login_required
+def admin_wow_page():
+    """Admin / Superadmin / General Manager WOW view (defaults to first cluster)."""
+    from datetime import datetime as _dt, timedelta as _timedelta
+    cluster, stores, err_resp = _resolve_cluster_wow_scope(allow_default_first=True)
+    if err_resp is not None:
+        return err_resp
+
+    raw_date = (request.args.get('date') or '').strip()
+    if raw_date:
+        try:
+            selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = date.today() - _timedelta(days=1)
+    else:
+        selected_date = date.today() - _timedelta(days=1)
+
+    store_filter = request.args.get('store_id', type=int)
+    if store_filter and store_filter not in {s.id for s in stores}:
+        store_filter = None
+
+    wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
+    d2_dt = selected_date + _timedelta(days=2)
+    d5_dt = selected_date + _timedelta(days=5)
+    d4_dt = selected_date + _timedelta(days=4)
+    d3_dt = selected_date + _timedelta(days=3)
+
+    return render_template(
+        'cluster_manager/wow.html',
+        user=current_user,
+        cluster=cluster,
+        accessible_clusters=_get_accessible_wow_clusters(),
+        team_name=_get_team_name(cluster),
+        stores=stores,
+        cluster_stores=cluster_sidebar_stores,
+        selected_date=selected_date.strftime('%Y-%m-%d'),
+        selected_date_obj=selected_date,
+        next_date_obj=wow_data['next_date'],
+        d2_label=f"{d2_dt.month}/{d2_dt.day}/{d2_dt.year}",
+        d5_label=f"{d5_dt.month}/{d5_dt.day}/{d5_dt.year}",
+        d4_label=f"{d4_dt.month}/{d4_dt.day}/{d4_dt.year}",
+        d3_label=f"{d3_dt.month}/{d3_dt.day}/{d3_dt.year}",
+        store_filter=store_filter,
+        wow=wow_data,
+    )
+
+
+@views.route('/cluster-manager/wow_v2', methods=['GET'])
+@views.route('/admin/wow_v2', methods=['GET'])
+@login_required
+def cluster_manager_wow_v2_page():
+    """Headless v2 page for Cluster Manager & Admin/GM War on Wastage (WOW)."""
+    from datetime import datetime as _dt, timedelta as _timedelta
+    is_admin_wow = request.path.startswith('/admin/wow_v2')
+    cluster, stores, err_resp = _resolve_cluster_wow_scope(allow_default_first=is_admin_wow)
+    if err_resp is not None:
+        return err_resp
+
+    raw_date = (request.args.get('date') or '').strip()
+    if raw_date:
+        try:
+            selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = date.today() - _timedelta(days=1)
+    else:
+        selected_date = date.today() - _timedelta(days=1)
+
+    store_filter = request.args.get('store_id', type=int)
+    if store_filter and store_filter not in {s.id for s in stores}:
+        store_filter = None
+
+    return render_template(
+        'cluster_manager/wow_v2.html',
+        user=current_user,
+        cluster=cluster,
+        accessible_clusters=_get_accessible_wow_clusters(),
+        team_name=_get_team_name(cluster),
+        stores=stores,
+        selected_date=selected_date.strftime('%Y-%m-%d'),
+        store_filter=store_filter,
+        page='wow_v2',
+    )
+
+
+@views.route('/cluster-manager/wow/save-delivery-tomorrow', methods=['POST'])
+@login_required
+def cluster_manager_wow_save_delivery_tomorrow():
+    """Save manual Delivery Tomorrow quantity in Cluster Manager WOW."""
+    from datetime import datetime as _dt, timedelta as _timedelta
+    from .models import Cluster, Store, ProductMaster, WowDeliveryTomorrow
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+
+    data = request.get_json(silent=True) or {}
+    raw_date = (data.get('date') or '').strip()
+    cluster_id = data.get('cluster_id')
+    store_id = data.get('store_id')
+    product_id = data.get('product_id')
+    quantity = data.get('quantity')
+
+    try:
+        selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date()
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid date'}), 400
+
+    try:
+        product_id = int(product_id)
+        quantity = max(0, int(float(quantity)))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid product or quantity'}), 400
+
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return jsonify({'success': False, 'error': 'Cluster not found'}), 404
+    elif role == 'Area Manager':
+        allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
+        try:
+            cid = int(cluster_id)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
+        if cid not in allowed_ids:
+            return jsonify({'success': False, 'error': 'Access denied'}), 403
+        cluster = Cluster.query.get(cid)
+    else:
+        try:
+            cid = int(cluster_id)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
+        cluster = Cluster.query.get(cid)
+
+    if not cluster:
+        return jsonify({'success': False, 'error': 'Cluster not found'}), 404
+
+    resolved_store_id = None
+    if store_id not in (None, '', 'null'):
+        try:
+            resolved_store_id = int(store_id)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Invalid store'}), 400
+        st = Store.query.get(resolved_store_id)
+        if not st or st.cluster_id != cluster.id:
+            return jsonify({'success': False, 'error': 'Store does not belong to this cluster'}), 403
+
+    pm = ProductMaster.query.get(product_id)
+    if not pm:
+        return jsonify({'success': False, 'error': 'Product not found'}), 404
+
+    WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
+    delivery_date = selected_date + _timedelta(days=1)
+
+    existing = WowDeliveryTomorrow.query.filter_by(
+        cluster_id=cluster.id,
+        store_id=resolved_store_id,
+        product_id=product_id,
+        delivery_date=delivery_date,
+    ).first()
+    if existing:
+        existing.quantity = quantity
+        existing.updated_by = current_user.id
+    else:
+        db.session.add(WowDeliveryTomorrow(
+            cluster_id=cluster.id,
+            store_id=resolved_store_id,
+            product_id=product_id,
+            delivery_date=delivery_date,
+            quantity=quantity,
+            updated_by=current_user.id,
+        ))
+    db.session.commit()
+
+    srp = float(pm.sp_np or pm.sp_p or 0.0)
+    return jsonify({
+        'success': True,
+        'quantity': quantity,
+        'delivery_tom_peso': quantity * srp,
+    })
+
+
+@views.route('/cluster-manager/wow/export')
+@login_required
+def cluster_manager_wow_export():
+    """Export Cluster WOW Monitoring report to Excel (.xlsx)."""
+    from datetime import datetime as _dt, timedelta as _timedelta
+    from io import BytesIO
+    from flask import send_file
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    cluster, stores, err_resp = _resolve_cluster_wow_scope()
+    if err_resp is not None:
+        return err_resp
+
+    raw_date = (request.args.get('date') or '').strip()
+    try:
+        selected_date = _dt.strptime(raw_date, '%Y-%m-%d').date() if raw_date else (date.today() - _timedelta(days=1))
+    except ValueError:
+        selected_date = date.today() - _timedelta(days=1)
+
+    store_filter = request.args.get('store_id', type=int)
+    if store_filter and store_filter not in {s.id for s in stores}:
+        store_filter = None
+
+    wow = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = str(selected_date.day)
+
+    header_fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+    header_font = Font(color='FFFFFF', bold=True, size=10)
+    sub_fill = PatternFill(start_color='EEF2FF', end_color='EEF2FF', fill_type='solid')
+    bold_font = Font(bold=True, size=10)
+
+    # Top Cluster Summary
+    ck = wow['cluster_kpis']
+    ws['A1'] = 'Date'
+    ws['B1'] = selected_date.strftime('%Y-%m-%d')
+    ws['A2'] = 'Cluster'
+    ws['B2'] = _get_team_name(cluster)
+    ws['C2'] = 'WOW MONITORING'
+    ws['C2'].font = Font(bold=True, size=12)
+
+    kpi_rows = [
+        ('Actual', ck['actual'], 'EI Peso', ck['ei_peso']),
+        ('Target', ck['target'], 'Next Day Tgt', ck['next_day_tgt']),
+        ('LY', ck['ly'], 'Delivery Tom', ck['delivery_tom']),
+        ('vs. Tgt %', (ck['vs_tgt_pct'] / 100.0) if ck['vs_tgt_pct'] is not None else 0.0, 'Next Day LY', ck['next_day_ly']),
+        ('vs. LY %', (ck['vs_ly_pct'] / 100.0) if ck['vs_ly_pct'] is not None else 0.0, 'Variance (+/-)', ck['variance_peso']),
+        ('', '', 'Wastage', ck['wastage_peso']),
+    ]
+    for idx, (lbl1, val1, lbl2, val2) in enumerate(kpi_rows, start=3):
+        ws.cell(idx, 1, lbl1).font = bold_font
+        ws.cell(idx, 2, val1)
+        ws.cell(idx, 5, lbl2).font = bold_font
+        ws.cell(idx, 6, val2)
+
+    # SKU Consolidated Table (Matching Sample WOW Excel Columns)
+    d2_dt = selected_date + _timedelta(days=2)
+    d5_dt = selected_date + _timedelta(days=5)
+    d4_dt = selected_date + _timedelta(days=4)
+    d3_dt = selected_date + _timedelta(days=3)
+    d2_lbl = f"{d2_dt.month}/{d2_dt.day}/{d2_dt.year}"
+    d5_lbl = f"{d5_dt.month}/{d5_dt.day}/{d5_dt.year}"
+    d4_lbl = f"{d4_dt.month}/{d4_dt.day}/{d4_dt.year}"
+    d3_lbl = f"{d3_dt.month}/{d3_dt.day}/{d3_dt.year}"
+    headers = [
+        'CODE', 'Description', 'Category', 'TP', 'SRP',
+        'Delivery Tomorrow', 'Delivery Tomorrow Peso',
+        f'Wastage Qty ({d2_lbl})', 'Wastage Amount', 'Qty Sold',
+        d5_lbl, d4_lbl, d3_lbl,
+        'Total EI', 'Total Peso SRP', 'REMARKS',
+    ]
+    row_idx = 10
+    for c_idx, h in enumerate(headers, start=1):
+        cell = ws.cell(row_idx, c_idx, h)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center')
+
+    row_idx += 1
+    current_group = None
+    for sku in wow['sku_rows']:
+        if current_group != sku['wow_group']:
+            current_group = sku['wow_group']
+            g_cell = ws.cell(row_idx, 2, current_group)
+            g_cell.font = bold_font
+            g_cell.fill = sub_fill
+            row_idx += 1
+
+        vals = [
+            sku['code'], sku['description'], sku['wow_group'], sku['tp'], sku['srp'],
+            sku['delivery_tom_qty'], sku['delivery_tom_peso'],
+            sku['wastage_qty'], sku['wastage_amount'], sku['qty_sold'],
+            sku['ending_d5_qty'], sku['ending_d4_qty'], sku['ending_d3_qty'],
+            sku['total_ending_qty'], sku['total_peso_srp'], sku['remarks'],
+        ]
+        for c_idx, val in enumerate(vals, start=1):
+            ws.cell(row_idx, c_idx, val)
+        row_idx += 1
+
+    # Per-Store Summary Sheet
+    ws_stores = wb.create_sheet('Per Store Summary')
+    s_headers = ['Store', 'Actual', 'Target', 'LY', 'EI Peso', 'Delivery Tom', 'Next Day Tgt', 'Variance (+/-)', 'Wastage Peso', 'Wastage %']
+    for c_idx, h in enumerate(s_headers, start=1):
+        cell = ws_stores.cell(1, c_idx, h)
+        cell.fill = header_fill
+        cell.font = header_font
+    for r_i, st in enumerate(wow['store_summaries'], start=2):
+        for c_i, val in enumerate([
+            st['name'], st['actual'], st['target'], st['ly'],
+            st['ei_peso'], st['delivery_tom'], st['next_day_tgt'],
+            st['variance_peso'], st['wastage_peso'], round(st['wastage_pct'], 2),
+        ], start=1):
+            ws_stores.cell(r_i, c_i, val)
+
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    filename = f"{_get_team_name(cluster).replace(' ', '_')}_WOW_{selected_date.strftime('%Y-%m-%d')}.xlsx"
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+
 
 
 
