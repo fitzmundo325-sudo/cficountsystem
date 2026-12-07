@@ -409,7 +409,7 @@
 
     document.getElementById('dsh-performance').innerHTML =
       '<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">' +
-        '<div class="mb-6"><h2 class="text-lg font-bold text-slate-900">Per ' + esc(EL) + ' Performance (Net Sales)</h2><p class="text-sm text-slate-500 mt-1">Monthly performance by ' + esc(EL.toLowerCase()) + '</p></div>' +
+        '<div class="mb-6"><h2 class="text-lg font-bold text-slate-900">Per ' + esc(EL) + ' Performance (Net Sales)</h2></div>' +
         '<div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200"><thead class="bg-slate-50"><tr>' +
           '<th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">' + esc(EL) + ' Name</th>' +
           '<th class="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">Act</th>' +

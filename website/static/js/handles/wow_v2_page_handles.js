@@ -443,6 +443,82 @@
     }
   };
 
+  window.openWowRsoModal = function () {
+    const modal = byId('wowRsoUploadModal');
+    const label = byId('wowRsoTargetLabel');
+    const status = byId('wowRsoStatusMsg');
+    const fileInp = byId('wowRsoFileInput');
+    if (fileInp) fileInp.value = '';
+    if (status) {
+      status.classList.add('hidden');
+      status.textContent = '';
+    }
+    if (label) {
+      const clusterName = state.data?.cluster?.name || 'Cluster';
+      const nextDel = state.data?.filters?.next_date_display || 'Tomorrow';
+      const storeSel = byId('wowFilterStore');
+      const storeTxt = state.storeId && storeSel ? storeSel.options[storeSel.selectedIndex]?.text : 'All Cluster Stores';
+      label.textContent = `${clusterName} · ${storeTxt} · Delivery: ${nextDel}`;
+    }
+    if (modal) modal.classList.remove('hidden');
+  };
+
+  window.closeWowRsoModal = function () {
+    const modal = byId('wowRsoUploadModal');
+    if (modal) modal.classList.add('hidden');
+  };
+
+  const rsoForm = byId('wowRsoUploadForm');
+  if (rsoForm) {
+    rsoForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const fileInp = byId('wowRsoFileInput');
+      const status = byId('wowRsoStatusMsg');
+      const submitBtn = byId('wowRsoSubmitBtn');
+      const file = fileInp?.files?.[0];
+      if (!file) return;
+
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('date', state.date);
+      fd.append('cluster_id', state.clusterId);
+      if (state.storeId) fd.append('store_id', state.storeId);
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Uploading...';
+      status.classList.add('hidden');
+
+      try {
+        const resp = await fetch('/cluster-manager/wow/upload-rso-delivery-tomorrow', {
+          method: 'POST',
+          body: fd,
+        });
+        const res = await resp.json();
+        if (!resp.ok || !res.success) {
+          status.className = 'rounded-xl px-3 py-2 text-xs font-medium bg-rose-50 border border-rose-200 text-rose-700';
+          status.textContent = res.error || 'Failed to upload RSO file.';
+          status.classList.remove('hidden');
+          return;
+        }
+        status.className = 'rounded-xl px-3 py-2 text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-700';
+        const unmatchedNote = (res.unmatched && res.unmatched.length)
+          ? ` (${res.unmatched.length} unmatched)`
+          : '';
+        status.textContent = `Applied ${res.matched_count} products (${res.total_qty} total qty) from ${res.rso_no}${unmatchedNote}.`;
+        status.classList.remove('hidden');
+        await loadWowData(false);
+        setTimeout(() => window.closeWowRsoModal(), 900);
+      } catch (err) {
+        status.className = 'rounded-xl px-3 py-2 text-xs font-medium bg-rose-50 border border-rose-200 text-rose-700';
+        status.textContent = 'Error uploading RSO file.';
+        status.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Upload & Apply';
+      }
+    });
+  }
+
   window.updateInventoryRow = function (inp) {
     if (!inp || !inp.classList || !inp.classList.contains('wow-del-tom-input')) return;
     const td = inp.closest('td');

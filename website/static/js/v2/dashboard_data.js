@@ -580,7 +580,7 @@ function renderPerformance(data) {
 
   document.getElementById('dsh-performance').innerHTML =
     '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
-      '<div class="mb-6"><h2 class="text-lg font-bold primary_color">Per ' + esc(EL) + ' Performance (Net Sales)</h2><p class="text-sm primary_color mt-1">Monthly performance by ' + esc(EL.toLowerCase()) + '</p></div>' +
+      '<div class="mb-6"><h2 class="text-lg font-bold primary_color">Per ' + esc(EL) + ' Performance (Net Sales)</h2></div>' +
       '<div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200"><thead class="primary_background_darker"><tr>' +
         '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider">' + esc(EL) + ' Name</th>' +
         '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">Act</th>' +

@@ -9050,9 +9050,10 @@ def store_manager_delivery_data():
         return {'type': 'error', 'message': 'You are not assigned to any store yet.'}
 
     today_date = date.today()
+    max_delivery_date = today_date + timedelta(days=1)
     selected_date = _parse_iso_date(_daily_report_param('date')) or today_date
-    if selected_date > today_date:
-        selected_date = today_date
+    if selected_date > max_delivery_date:
+        selected_date = max_delivery_date
 
     selected_report_date = selected_date.strftime('%Y-%m-%d')
     source_data = {}
