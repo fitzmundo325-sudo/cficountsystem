@@ -5448,7 +5448,15 @@ def store_manager_pos_sold():
     if role not in ('Store Manager', 'Inventory Staff'):
         flash('Access denied. Only Store Manager or Inventory Staff can access this page.', category='error')
         return redirect(url_for('views.home'))
-
+    
+    #redirect Accounts to the new v2 of the pos_sold
+    q = (request.args.get('q') or '').strip()
+    params = {'m': 'pos_sold_v2'}
+    if q:
+        params['q'] = q
+    return redirect(url_for('views.v2_base_2', **params))
+    
+    
     store = _resolve_store_for_store_scope_user()
     if not store:
         flash('You are not assigned to any store yet.', category='error')
@@ -12974,7 +12982,7 @@ def invensync():
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
     
-    if current_user.role == 'Store Manager':
+    if current_user.role in ['Store Manager', 'Cluster Manager']:
         q = (request.args.get('q') or '').strip()
         params = {'m': 'invensync_details_v2'}
         if q:
@@ -15205,6 +15213,82 @@ def cluster_data_v2_page():
     return render_template("cluster_manager/cluster_data_v2.html", user=current_user, page='clusters')
     
     
+
+
+
+INVENSYNC_CLUSTER_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager')
+
+
+def _resolve_cluster_for_invensync(user, cluster_id):
+    from .models import Cluster
+    from .views import _get_area_manager_cluster_ids
+
+    role = (user.role or '').strip()
+    if role not in INVENSYNC_CLUSTER_ROLES:
+        return None, {'message': 'Access denied.', 'endpoint': 'views.home'}
+
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=user.id).first()
+        if not cluster:
+            return None, {'message': 'You are not assigned to any cluster yet.', 'endpoint': 'views.home'}
+        return cluster, None
+
+    if not cluster_id:
+        return None, {'message': 'Please choose a cluster to view Invensync.', 'endpoint': 'admin.clusters'}
+
+    if role == 'Area Manager' and cluster_id not in _get_area_manager_cluster_ids(user):
+        return None, {'message': 'Access denied. You are not assigned to this cluster.', 'endpoint': 'views.home'}
+
+    cluster = Cluster.query.get(cluster_id)
+    if not cluster:
+        return None, {'message': 'Cluster not found.', 'endpoint': 'admin.clusters'}
+    return cluster, None
+
+
+def _status_value(source, key):
+    if source is None:
+        return None
+    if isinstance(source, dict):
+        return source.get(key)
+    return getattr(source, key, None)
+
+
+def _format_status_date(value):
+    if not value:
+        return None
+    if hasattr(value, 'strftime'):
+        return value.strftime('%b %d, %Y')
+    return str(value)
+
+
+def _serialize_cluster_invensync_status(status):
+    missing_dates = _status_value(status, 'missing_dates') or []
+    missing_ranges = _status_value(status, 'missing_ranges') or []
+    return {
+        'is_up_to_date': bool(_status_value(status, 'is_up_to_date')),
+        'latest_date': _format_status_date(_status_value(status, 'latest_date')),
+        'missing_count': _status_value(status, 'missing_count') or 0,
+        'missing_dates': [{'label': _status_value(item, 'label')} for item in missing_dates],
+        'missing_ranges': [{'label': _status_value(item, 'label')} for item in missing_ranges],
+    }
+
+
+@views.route('/cluster-manager/invensync_v2')
+@login_required
+def cluster_manager_invensync_v2():
+    role = (current_user.role or '').strip()
+    cluster, error = _resolve_cluster_for_invensync(current_user, request.args.get('cluster_id', type=int))
+    if error:
+        flash(error['message'], category='error')
+        return redirect(url_for(error['endpoint']))
+
+    return render_template(
+        'cluster_manager/invensync_v2.html',
+        user=current_user,
+        cluster=cluster,
+        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager')),
+    )
+
 
     
 # ================================================
