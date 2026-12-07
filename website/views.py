@@ -11840,9 +11840,6 @@ def store_manager_export_oracle_daily_averages():
     sheet.append(['Weekday report coverage', weekday_coverage])
     sheet.append(['Prior period', previous_period])
     sheet.append(['Prior reports recorded', f'{previous_reports_recorded}/{previous_reports_total} days'])
-<<<<<<< HEAD
-... [truncated for diff preview]
-=======
     sheet.append(['Prior missing report dates', previous_missing_dates_text])
     sheet.append(['Prior weekday coverage', previous_weekday_coverage])
     sheet.append([])
@@ -16212,8 +16209,3 @@ def cluster_manager_wow_export():
         download_name=filename,
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     )
-
-
-
-
->>>>>>> 98a1ab5c158bfa1577499b9868c735ae0680d91c
