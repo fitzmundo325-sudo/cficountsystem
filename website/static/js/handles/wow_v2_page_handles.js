@@ -1,3 +1,10 @@
+//Note: changed all vars to use let instead of const
+//     uses better and standard syntax which should 
+//     be followed on all instances.
+
+
+
+
 let init = window.__WOW_V2_INIT || {};
 let state = {
 	clusterId: init.clusterId || '',
