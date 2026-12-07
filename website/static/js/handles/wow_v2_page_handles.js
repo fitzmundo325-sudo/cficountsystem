@@ -2,6 +2,7 @@
   const init = window.__WOW_V2_INIT || {};
   const state = {
     clusterId: init.clusterId || '',
+    areaId: init.areaId || '',
     date: init.date || '',
     storeId: init.storeId || '',
     storeScope: init.storeScope || '',
@@ -37,6 +38,7 @@
   function buildParams() {
     const params = new URLSearchParams();
     if (state.clusterId) params.set('cluster_id', state.clusterId);
+    if (state.areaId) params.set('area_id', state.areaId);
     if (state.date) params.set('date', state.date);
     if (state.storeId) params.set('store_id', state.storeId);
     if (state.storeScope) params.set('store_scope', state.storeScope);
@@ -320,6 +322,8 @@
       if (pushHistory) {
         const url = new URL(window.location.href);
         if (state.clusterId) url.searchParams.set('cluster_id', state.clusterId);
+        if (state.areaId) url.searchParams.set('area_id', state.areaId);
+        else url.searchParams.delete('area_id');
         url.searchParams.set('date', state.date);
         if (state.storeId) url.searchParams.set('store_id', state.storeId);
         else url.searchParams.delete('store_id');
@@ -521,10 +525,11 @@
       });
     }
 
-    // 2. Per-Cluster (Admin/GM/Area) or Per-Store (Cluster Manager) Comparison
+    // 2. Per-Cluster (All / Multi-Cluster) or Per-Store Comparison
     const clusterComparison = data.cluster_comparison || [];
-    const isMultiCluster = Array.isArray(clusterComparison) && clusterComparison.length > 0;
+    const isMultiCluster = String(data.cluster?.id || '') === 'all' && Array.isArray(clusterComparison) && clusterComparison.length > 0;
     const rows = isMultiCluster ? clusterComparison : (data.store_summaries || []);
+    const isStoreLevel = !isMultiCluster;
     if (byId('wowComparisonTitle')) {
       byId('wowComparisonTitle').textContent = isMultiCluster
         ? 'Per-Cluster Sold, Best Estimate & Stock'
@@ -556,8 +561,8 @@
               borderRadius: 6,
             },
             {
-              label: isMultiCluster ? 'EI Peso' : 'EI + Del Tom',
-              data: rows.map(r => Math.round((r.ei_peso || 0) + (isMultiCluster ? 0 : (r.delivery_tom || 0)))),
+              label: isStoreLevel ? 'EI + Del Tom' : 'EI Peso',
+              data: rows.map(r => Math.round((r.ei_peso || 0) + (isStoreLevel ? (r.delivery_tom || 0) : 0))),
               backgroundColor: 'rgba(14, 165, 233, 0.75)',
               borderRadius: 6,
             },
@@ -892,7 +897,18 @@
     }
   };
 
+  const areaSelEl = byId('wowFilterArea');
   const clusterSelEl = byId('wowFilterCluster');
+  if (areaSelEl) {
+    areaSelEl.addEventListener('change', function () {
+      state.areaId = areaSelEl.value;
+      state.clusterId = 'all';
+      if (clusterSelEl) clusterSelEl.value = 'all';
+      state.storeId = '';
+      state.date = byId('wowFilterDate').value;
+      loadWowData(true);
+    });
+  }
   if (clusterSelEl) {
     clusterSelEl.addEventListener('change', function () {
       state.clusterId = clusterSelEl.value;
@@ -904,6 +920,7 @@
 
   byId('wowFilterForm').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (areaSelEl) state.areaId = areaSelEl.value;
     if (clusterSelEl) state.clusterId = clusterSelEl.value;
     state.date = byId('wowFilterDate').value;
     state.storeId = byId('wowFilterStore').value;
@@ -913,8 +930,10 @@
   window.addEventListener('popstate', function () {
     const params = new URLSearchParams(window.location.search);
     if (params.get('cluster_id')) state.clusterId = params.get('cluster_id');
+    state.areaId = params.get('area_id') || '';
     state.date = params.get('date') || state.date;
     state.storeId = params.get('store_id') || '';
+    if (areaSelEl) areaSelEl.value = String(state.areaId);
     if (clusterSelEl && state.clusterId) clusterSelEl.value = String(state.clusterId);
     byId('wowFilterDate').value = state.date;
     byId('wowFilterStore').value = state.storeId;

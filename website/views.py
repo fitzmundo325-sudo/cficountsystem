@@ -15464,42 +15464,101 @@ def store_supply_request():
 # WOW (War on Wastage) - Cluster Manager
 # ================================================
 
+def _get_accessible_wow_areas():
+    """Return ordered list of Area Manager scopes [{id, name, cluster_ids}] for Admin/GM/Area Manager."""
+    from .models import User
+    role = (current_user.role or '').strip()
+    if role == 'Area Manager':
+        area_users = [current_user]
+    elif role in ('Admin', 'Superadmin', 'General Manager'):
+        area_users = User.query.filter(User.role == 'Area Manager').order_by(User.full_name.asc()).all()
+    else:
+        return []
+    areas = []
+    for am in area_users:
+        cids = [int(c.id) for c in (am.assigned_clusters or []) if c.id is not None]
+        if not cids:
+            continue
+        label = ((am.full_name or '').strip() or am.username or f"Area {am.id}")
+        areas.append({'id': am.id, 'name': label, 'cluster_ids': cids})
+    return areas
+
+
 def _resolve_cluster_wow_scope(allow_default_first=False):
     """Resolve (cluster, stores, error_response) for Cluster Manager / Admin WOW routes."""
+    from types import SimpleNamespace
     role = (current_user.role or '').strip()
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
         flash('Access denied.', category='error')
         return None, None, redirect(url_for('views.home'))
 
-    from .models import Cluster, Store
+    from .models import Cluster, Store, User
     cluster = None
     if role == 'Cluster Manager':
         cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         if not cluster:
             flash('You are not assigned to any cluster yet.', category='error')
             return None, None, redirect(url_for('views.home'))
-    elif role == 'Area Manager':
-        allowed_cluster_ids = _get_area_manager_cluster_ids(current_user)
-        cluster_id = request.args.get('cluster_id', type=int)
-        if not cluster_id and allow_default_first and allowed_cluster_ids:
-            cluster = Cluster.query.filter(Cluster.id.in_(list(allowed_cluster_ids))).order_by(Cluster.name.asc()).first()
-        elif not cluster_id:
-            flash('Please choose a cluster to view WOW.', category='error')
-            return None, None, redirect(url_for('admin.clusters'))
-        elif cluster_id not in allowed_cluster_ids:
-            flash('Access denied. You are not assigned to this cluster.', category='error')
+        stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+        stores = _apply_store_scope_filter(stores, request)
+        return cluster, stores, None
+
+    area_id = request.args.get('area_id', type=int)
+    raw_cluster_id = (request.args.get('cluster_id') or '').strip().lower()
+    cluster_id = request.args.get('cluster_id', type=int)
+
+    allowed_cluster_ids = None
+    if role == 'Area Manager':
+        allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+
+    area_cluster_ids = None
+    area_name = None
+    if area_id:
+        am_user = User.query.filter_by(id=area_id, role='Area Manager').first()
+        if am_user:
+            area_cluster_ids = {int(c.id) for c in (am_user.assigned_clusters or []) if c.id is not None}
+            area_name = ((am_user.full_name or '').strip() or am_user.username or f"Area {am_user.id}")
+
+    effective_cluster_ids = allowed_cluster_ids
+    if area_cluster_ids is not None:
+        effective_cluster_ids = (
+            (effective_cluster_ids & area_cluster_ids)
+            if effective_cluster_ids is not None else area_cluster_ids
+        )
+
+    if raw_cluster_id == 'all' or (area_id and not cluster_id):
+        q = Cluster.query
+        if effective_cluster_ids is not None:
+            if not effective_cluster_ids:
+                flash('No clusters found for the selected area.', category='error')
+                return None, None, redirect(url_for('views.home'))
+            q = q.filter(Cluster.id.in_(list(effective_cluster_ids)))
+        clusters_list = q.order_by(Cluster.name.asc()).all()
+        if not clusters_list:
+            flash('No clusters found.', category='error')
             return None, None, redirect(url_for('views.home'))
-        else:
-            cluster = Cluster.query.get_or_404(cluster_id)
+        cids = [c.id for c in clusters_list]
+        stores = Store.query.filter(Store.cluster_id.in_(cids)).order_by(Store.name.asc()).all()
+        stores = _apply_store_scope_filter(stores, request)
+        pseudo_name = area_name or 'All Clusters'
+        return SimpleNamespace(id='all', name=pseudo_name), stores, None
+
+    if not cluster_id and allow_default_first:
+        q = Cluster.query
+        if effective_cluster_ids is not None:
+            if not effective_cluster_ids:
+                flash('No clusters found for the selected area.', category='error')
+                return None, None, redirect(url_for('views.home'))
+            q = q.filter(Cluster.id.in_(list(effective_cluster_ids)))
+        cluster = q.order_by(Cluster.name.asc()).first()
+    elif not cluster_id:
+        flash('Please choose a cluster to view WOW.', category='error')
+        return None, None, redirect(url_for('admin.clusters'))
+    elif allowed_cluster_ids is not None and cluster_id not in allowed_cluster_ids:
+        flash('Access denied. You are not assigned to this cluster.', category='error')
+        return None, None, redirect(url_for('views.home'))
     else:
-        cluster_id = request.args.get('cluster_id', type=int)
-        if not cluster_id and allow_default_first:
-            cluster = Cluster.query.order_by(Cluster.name.asc()).first()
-        elif not cluster_id:
-            flash('Please choose a cluster to view WOW.', category='error')
-            return None, None, redirect(url_for('admin.clusters'))
-        else:
-            cluster = Cluster.query.get_or_404(cluster_id)
+        cluster = Cluster.query.get_or_404(cluster_id)
 
     if not cluster:
         flash('No clusters found.', category='error')
@@ -15728,10 +15787,17 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
     wow_store_del_map = {}
     wow_cluster_del_map = {}
-    wow_del_rows = WowDeliveryTomorrow.query.filter(
-        WowDeliveryTomorrow.cluster_id == cluster.id,
-        WowDeliveryTomorrow.delivery_date == next_date,
-    ).all()
+    if isinstance(getattr(cluster, 'id', None), int):
+        wow_del_rows = WowDeliveryTomorrow.query.filter(
+            WowDeliveryTomorrow.cluster_id == cluster.id,
+            WowDeliveryTomorrow.delivery_date == next_date,
+        ).all()
+    else:
+        cids = list({s.cluster_id for s in stores if s.cluster_id is not None})
+        wow_del_rows = WowDeliveryTomorrow.query.filter(
+            WowDeliveryTomorrow.cluster_id.in_(cids),
+            WowDeliveryTomorrow.delivery_date == next_date,
+        ).all() if cids else []
     for wrow in wow_del_rows:
         if wrow.store_id is None:
             wow_cluster_del_map[wrow.product_id] = int(wrow.quantity or 0)
@@ -16221,6 +16287,39 @@ def _build_wow_cluster_comparison(selected_date):
     return result
 
 
+def _build_wow_area_comparison(cluster_comparison):
+    """Aggregate cluster_comparison by Area Manager (area) for WOW Dashboard toggle."""
+    if not cluster_comparison:
+        return []
+    from .models import User
+    by_cid = {c['id']: c for c in cluster_comparison}
+    role = (current_user.role or '').strip()
+    if role == 'Area Manager':
+        area_managers = [current_user]
+    elif role in ('Admin', 'Superadmin', 'General Manager'):
+        area_managers = User.query.filter(User.role == 'Area Manager').order_by(User.full_name.asc()).all()
+    else:
+        return []
+
+    areas = []
+    for am in area_managers:
+        cids = [c.id for c in (am.assigned_clusters or []) if c.id is not None and c.id in by_cid]
+        if not cids:
+            continue
+        label = ((am.full_name or '').strip() or am.username or f"Area {am.id}")
+        areas.append({
+            'id': am.id,
+            'name': label,
+            'actual': round(sum(by_cid[cid]['actual'] for cid in cids), 2),
+            'sold_qty': sum(int(by_cid[cid]['sold_qty'] or 0) for cid in cids),
+            'best_estimate': round(sum(by_cid[cid]['best_estimate'] for cid in cids), 2),
+            'ei_peso': round(sum(by_cid[cid]['ei_peso'] for cid in cids), 2),
+            'next_day_tgt': round(sum(by_cid[cid]['next_day_tgt'] for cid in cids), 2),
+            'wastage_peso': round(sum(by_cid[cid]['wastage_peso'] for cid in cids), 2),
+        })
+    return areas
+
+
 @views.route('/cluster-manager/wow')
 @login_required
 def cluster_manager_wow():
@@ -16245,6 +16344,7 @@ def cluster_manager_wow():
 
     wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
     wow_data['cluster_comparison'] = _build_wow_cluster_comparison(selected_date)
+    wow_data['area_comparison'] = _build_wow_area_comparison(wow_data['cluster_comparison'])
     cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
     d2_dt = selected_date + _timedelta(days=2)
     d5_dt = selected_date + _timedelta(days=5)
@@ -16256,6 +16356,8 @@ def cluster_manager_wow():
         user=current_user,
         cluster=cluster,
         accessible_clusters=_get_accessible_wow_clusters(),
+        accessible_areas=_get_accessible_wow_areas(),
+        area_filter=request.args.get('area_id', type=int),
         team_name=_get_team_name(cluster),
         stores=stores,
         cluster_stores=cluster_sidebar_stores,
@@ -16295,6 +16397,7 @@ def admin_wow_page():
 
     wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
     wow_data['cluster_comparison'] = _build_wow_cluster_comparison(selected_date)
+    wow_data['area_comparison'] = _build_wow_area_comparison(wow_data['cluster_comparison'])
     cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
     d2_dt = selected_date + _timedelta(days=2)
     d5_dt = selected_date + _timedelta(days=5)
@@ -16306,6 +16409,8 @@ def admin_wow_page():
         user=current_user,
         cluster=cluster,
         accessible_clusters=_get_accessible_wow_clusters(),
+        accessible_areas=_get_accessible_wow_areas(),
+        area_filter=request.args.get('area_id', type=int),
         team_name=_get_team_name(cluster),
         stores=stores,
         cluster_stores=cluster_sidebar_stores,
@@ -16350,6 +16455,8 @@ def cluster_manager_wow_v2_page():
         user=current_user,
         cluster=cluster,
         accessible_clusters=_get_accessible_wow_clusters(),
+        accessible_areas=_get_accessible_wow_areas(),
+        area_filter=request.args.get('area_id', type=int),
         team_name=_get_team_name(cluster),
         stores=stores,
         selected_date=selected_date.strftime('%Y-%m-%d'),

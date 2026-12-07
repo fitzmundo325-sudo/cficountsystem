@@ -118,10 +118,24 @@
     <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
       <form id="wowFilterForm" class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-100">
         <div class="flex flex-wrap items-end gap-2">
+          {% if accessible_areas %}
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Area</label>
+            <select id="wowFilterArea" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+              <option value="">All Areas</option>
+              {% for ar in accessible_areas %}
+              <option value="{{ ar.id }}" {% if area_filter == ar.id %}selected{% endif %}>{{ ar.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
           {% if accessible_clusters %}
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
             <select id="wowFilterCluster" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+              {% if accessible_clusters|length > 1 %}
+              <option value="all" {% if cluster and cluster.id == 'all' %}selected{% endif %}>All Clusters</option>
+              {% endif %}
               {% for cl in accessible_clusters %}
               <option value="{{ cl.id }}" {% if cluster and cl.id == cluster.id %}selected{% endif %}>{{ cl.name }}</option>
               {% endfor %}
@@ -569,6 +583,7 @@
 <script>
 window.__WOW_V2_INIT = {
   clusterId: {{ cluster.id|tojson }},
+  areaId: {{ area_filter|tojson }},
   date: {{ selected_date|tojson }},
   storeId: {{ store_filter|tojson }},
   storeScope: {{ (request.args.get('store_scope') or '')|tojson }}
@@ -576,6 +591,6 @@ window.__WOW_V2_INIT = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-7"></script>
+<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-9"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
 {% endblock %}

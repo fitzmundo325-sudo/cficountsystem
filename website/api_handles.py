@@ -9953,44 +9953,74 @@ def is_admin(silent=False):
 def wow_v2_data():
     """JSON API for Cluster Manager WOW v2."""
     from datetime import date as _date, datetime as _dt, timedelta as _timedelta
-    from .models import Cluster, Store
+    from types import SimpleNamespace
+    from .models import Cluster, Store, User
     from .views import (
         _get_area_manager_cluster_ids,
         _apply_store_scope_filter,
         _get_team_name,
         _build_wow_data,
         _build_wow_cluster_comparison,
+        _build_wow_area_comparison,
     )
 
     role = (current_user.role or '').strip()
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
 
+    area_id = request.args.get('area_id', type=int)
+    raw_cluster_id = (request.args.get('cluster_id') or '').strip().lower()
     cluster_id = request.args.get('cluster_id', type=int)
+
     if role == 'Cluster Manager':
         cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         if not cluster:
             return jsonify({'type': 'error', 'message': 'You are not assigned to any cluster yet.'}), 404
-    elif role == 'Area Manager':
-        allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
-        if not cluster_id and allowed_ids:
-            cluster = Cluster.query.filter(Cluster.id.in_(list(allowed_ids))).order_by(Cluster.name.asc()).first()
-        elif not cluster_id:
-            return jsonify({'type': 'error', 'message': 'Please choose a cluster to view WOW.'}), 400
-        elif cluster_id not in allowed_ids:
-            return jsonify({'type': 'error', 'message': 'Access denied. You are not assigned to this cluster.'}), 403
-        else:
-            cluster = Cluster.query.get(cluster_id)
+        stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+        stores = _apply_store_scope_filter(stores, request)
     else:
-        if not cluster_id:
-            cluster = Cluster.query.order_by(Cluster.name.asc()).first()
-        else:
-            cluster = Cluster.query.get(cluster_id)
-    if not cluster:
-        return jsonify({'type': 'error', 'message': 'Cluster not found.'}), 404
+        allowed_ids = (_get_area_manager_cluster_ids(current_user) or set()) if role == 'Area Manager' else None
+        area_cids = None
+        area_name = None
+        if area_id:
+            am_user = User.query.filter_by(id=area_id, role='Area Manager').first()
+            if am_user:
+                area_cids = {int(c.id) for c in (am_user.assigned_clusters or []) if c.id is not None}
+                area_name = ((am_user.full_name or '').strip() or am_user.username or f"Area {am_user.id}")
 
-    stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
-    stores = _apply_store_scope_filter(stores, request)
+        effective_ids = allowed_ids
+        if area_cids is not None:
+            effective_ids = (effective_ids & area_cids) if effective_ids is not None else area_cids
+
+        if raw_cluster_id == 'all' or (area_id and not cluster_id):
+            q = Cluster.query
+            if effective_ids is not None:
+                if not effective_ids:
+                    return jsonify({'type': 'error', 'message': 'No clusters found for the selected area.'}), 404
+                q = q.filter(Cluster.id.in_(list(effective_ids)))
+            clusters_list = q.order_by(Cluster.name.asc()).all()
+            if not clusters_list:
+                return jsonify({'type': 'error', 'message': 'No clusters found.'}), 404
+            cids = [c.id for c in clusters_list]
+            cluster = SimpleNamespace(id='all', name=(area_name or 'All Clusters'))
+            stores = Store.query.filter(Store.cluster_id.in_(cids)).order_by(Store.name.asc()).all()
+            stores = _apply_store_scope_filter(stores, request)
+        else:
+            if not cluster_id:
+                q = Cluster.query
+                if effective_ids is not None:
+                    if not effective_ids:
+                        return jsonify({'type': 'error', 'message': 'No clusters found.'}), 404
+                    q = q.filter(Cluster.id.in_(list(effective_ids)))
+                cluster = q.order_by(Cluster.name.asc()).first()
+            elif effective_ids is not None and cluster_id not in effective_ids:
+                return jsonify({'type': 'error', 'message': 'Access denied. You are not assigned to this cluster.'}), 403
+            else:
+                cluster = Cluster.query.get(cluster_id)
+            if not cluster:
+                return jsonify({'type': 'error', 'message': 'Cluster not found.'}), 404
+            stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+            stores = _apply_store_scope_filter(stores, request)
 
     raw_date = (request.args.get('date') or '').strip()
     if raw_date:
@@ -10011,6 +10041,8 @@ def wow_v2_data():
     d4_dt = selected_date + _timedelta(days=4)
     d3_dt = selected_date + _timedelta(days=3)
 
+    from .views import _build_wow_area_comparison
+    cluster_comp = _build_wow_cluster_comparison(selected_date)
     return jsonify({
         'type': 'success',
         'cluster': {'id': cluster.id, 'name': cluster.name, 'team_name': _get_team_name(cluster)},
@@ -10036,7 +10068,8 @@ def wow_v2_data():
         ],
         'alerts': wow['alerts'],
         'trend_7d': wow['trend_7d'],
-        'cluster_comparison': _build_wow_cluster_comparison(selected_date),
+        'cluster_comparison': cluster_comp,
+        'area_comparison': _build_wow_area_comparison(cluster_comp),
     })
 
 

@@ -124,23 +124,37 @@
       <!-- Left: Controls & Cluster WOW KPIs -->
       <div class="xl:col-span-7 bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
         <form method="GET" class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-100">
-          {% if accessible_clusters %}
-          <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
-            <select name="cluster_id" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
-              {% for cl in accessible_clusters %}
-              <option value="{{ cl.id }}" {% if cluster and cl.id == cluster.id %}selected{% endif %}>{{ cl.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          {% elif cluster %}
-          <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
-          {% endif %}
-          {% if request.args.get('store_scope') %}
-          <input type="hidden" name="store_scope" value="{{ request.args.get('store_scope') }}">
-          {% endif %}
-
           <div class="flex flex-wrap items-end gap-2">
+            {% if accessible_areas %}
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Area</label>
+              <select name="area_id" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                <option value="">All Areas</option>
+                {% for ar in accessible_areas %}
+                <option value="{{ ar.id }}" {% if area_filter == ar.id %}selected{% endif %}>{{ ar.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            {% if accessible_clusters %}
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
+              <select name="cluster_id" onchange="this.form.submit()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                {% if accessible_clusters|length > 1 %}
+                <option value="all" {% if cluster and cluster.id == 'all' %}selected{% endif %}>All Clusters</option>
+                {% endif %}
+                {% for cl in accessible_clusters %}
+                <option value="{{ cl.id }}" {% if cluster and cluster.id == cl.id %}selected{% endif %}>{{ cl.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% elif cluster %}
+            <input type="hidden" name="cluster_id" value="{{ cluster.id }}">
+            {% endif %}
+            {% if request.args.get('store_scope') %}
+            <input type="hidden" name="store_scope" value="{{ request.args.get('store_scope') }}">
+            {% endif %}
+
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Report Date</label>
               <input type="date" name="date" value="{{ selected_date }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
@@ -698,7 +712,7 @@ function switchWowTab(tab) {
 let wowV1Charts = {};
 function renderWowV1ListsAndTables() {
   const allSkus = [];
-  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
+  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => ((Array.isArray(g) ? g[1] : g.items) || []).forEach(i => allSkus.push(i)));
   const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
   const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
   const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -803,26 +817,19 @@ function renderWowV1DashboardCharts() {
   const ageTotals = renderWowV1ListsAndTables();
   if (typeof Chart === 'undefined') return;
   const trend = {{ wow.trend_7d|tojson }};
-  const stores = {{ wow.store_summaries|tojson }};
-  const clusterComparison = {{ (wow.cluster_comparison or [])|tojson }};
-  const isMultiCluster = Array.isArray(clusterComparison) && clusterComparison.length > 0;
+  const stores = {{ wow.store_summaries|tojson }} || [];
+  const clusterComparison = {{ (wow.cluster_comparison or [])|tojson }} || [];
+  const isMultiCluster = {{ (cluster.id == 'all')|tojson }} && Array.isArray(clusterComparison) && clusterComparison.length > 0;
   const rows = isMultiCluster ? clusterComparison : stores;
+  const isStoreLevel = !isMultiCluster;
   const conso = {{ wow.cluster_conso|tojson }};
   const topWaste = {{ (wow.alerts|selectattr('wastage_amount', 'gt', 0)|list)[:10]|tojson }};
   const labels = { d5: {{ d5_label|tojson }}, d4: {{ d4_label|tojson }}, d3: {{ d3_label|tojson }} };
 
   const titleEl = document.getElementById('wowComparisonTitle');
-  if (titleEl) {
-    titleEl.textContent = isMultiCluster
-      ? 'Per-Cluster Sold, Best Estimate & Stock'
-      : 'Per-Store Sold, Best Estimate & Stock';
-  }
+  if (titleEl) titleEl.textContent = isMultiCluster ? 'Per-Cluster Sold, Best Estimate & Stock' : 'Per-Store Sold, Best Estimate & Stock';
   const subEl = document.getElementById('wowComparisonSub');
-  if (subEl) {
-    subEl.textContent = isMultiCluster
-      ? 'Sold (Net Sales), Best Estimate (7d Avg), EI Peso, Next Tgt & Wastage'
-      : 'Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt & Wastage';
-  }
+  if (subEl) subEl.textContent = isMultiCluster ? 'Sold (Net Sales), Best Estimate (7d Avg), EI Peso, Next Tgt & Wastage' : 'Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt & Wastage';
 
   Object.values(wowV1Charts).forEach(ch => ch && ch.destroy());
   wowV1Charts = {};
@@ -852,7 +859,7 @@ function renderWowV1DashboardCharts() {
         datasets: [
           { label: 'Sold (Sales)', data: rows.map(r => Math.round(r.actual || 0)), backgroundColor: 'rgba(16, 185, 129, 0.78)', borderRadius: 6 },
           { label: 'Best Estimate', data: rows.map(r => Math.round(r.best_estimate || 0)), backgroundColor: 'rgba(245, 158, 11, 0.78)', borderRadius: 6 },
-          { label: isMultiCluster ? 'EI Peso' : 'EI + Del Tom', data: rows.map(r => Math.round((r.ei_peso || 0) + (isMultiCluster ? 0 : (r.delivery_tom || 0)))), backgroundColor: 'rgba(14, 165, 233, 0.75)', borderRadius: 6 },
+          { label: isStoreLevel ? 'EI + Del Tom' : 'EI Peso', data: rows.map(r => Math.round((r.ei_peso || 0) + (isStoreLevel ? (r.delivery_tom || 0) : 0))), backgroundColor: 'rgba(14, 165, 233, 0.75)', borderRadius: 6 },
           { label: 'Next Day Tgt', data: rows.map(r => Math.round(r.next_day_tgt || 0)), backgroundColor: 'rgba(99, 102, 241, 0.72)', borderRadius: 6 },
           { label: 'Wastage', data: rows.map(r => Math.round(r.wastage_peso || 0)), backgroundColor: 'rgba(244, 63, 94, 0.8)', borderRadius: 6 },
         ],
