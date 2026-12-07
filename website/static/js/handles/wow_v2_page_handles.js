@@ -313,6 +313,7 @@
       renderMatrix(data);
       renderStores(data);
       renderAlerts(data);
+      renderWowDashboardListsAndTables(data);
       if (state.activeTab === 'dashboard') {
         renderWowDashboardCharts(data);
       }
@@ -340,9 +341,8 @@
     }
   }
 
-  function renderWowDashboardCharts(data) {
-    if (!data || typeof Chart === 'undefined') return;
-
+  function renderWowDashboardListsAndTables(data) {
+    if (!data) return;
     const kpis = data.cluster_kpis || {};
     const fmtInt = v => Math.round(Number(v || 0)).toLocaleString('en-US');
     if (byId('wowDashSoldQty')) byId('wowDashSoldQty').textContent = fmtInt(kpis.sold_qty);
@@ -350,6 +350,125 @@
     if (byId('wowDashBestEstimate')) byId('wowDashBestEstimate').textContent = fmtInt(kpis.best_estimate);
     if (byId('wowDashStockBalance')) byId('wowDashStockBalance').textContent = fmtInt((kpis.ei_peso || 0) + (kpis.delivery_tom || 0));
     if (byId('wowDashWastage')) byId('wowDashWastage').textContent = fmtInt(kpis.wastage_peso);
+
+    const allSkus = [];
+    (data.grouped_sku_rows || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
+    const labels = data.labels || {};
+
+    const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
+    const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
+    const renderTopRankedList = (containerId, items, metricKey, barColorClass, emptyLabel) => {
+      const container = byId(containerId);
+      if (!container) return;
+      const top = items
+        .filter(s => Number(s[metricKey] || 0) > 0)
+        .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
+        .slice(0, 10);
+      if (!top.length) {
+        container.innerHTML = `<div class="px-4 py-6 text-center text-xs text-slate-400">${emptyLabel}</div>`;
+        return;
+      }
+      const maxVal = Math.max(...top.map(s => Number(s[metricKey] || 0)), 1);
+      container.innerHTML = top.map((s, idx) => {
+        const val = Math.round(Number(s[metricKey] || 0));
+        const pct = Math.max(4, Math.round((val / maxVal) * 100));
+        return `
+          <div class="grid grid-cols-12 items-center px-3 py-2.5 hover:bg-slate-50/70 transition">
+            <div class="col-span-1 text-xs font-semibold text-slate-400 tabular-nums">${idx + 1}</div>
+            <div class="col-span-9 pr-3 min-w-0">
+              <div class="text-xs font-semibold text-slate-800 truncate" title="${esc(s.description)}">${esc(s.description)}</div>
+              <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full ${barColorClass}" style="width: ${pct}%"></div>
+              </div>
+            </div>
+            <div class="col-span-2 text-right text-xs font-bold text-slate-900 tabular-nums">${fmtInt(val)}</div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+    const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+    renderTopRankedList('wowTopGrpVolumeList', grpSkus, 'qty_sold', 'bg-blue-500', 'No GRP sales recorded');
+    renderTopRankedList('wowTopGrpVulnList', grpSkus, 'ending_d3_qty', 'bg-amber-500', 'No GRP Day 3 stock');
+    renderTopRankedList('wowTopPbdVolumeList', pbdSkus, 'qty_sold', 'bg-sky-500', 'No PBD sales recorded');
+    renderTopRankedList('wowTopPbdVulnList', pbdSkus, 'ending_d3_qty', 'bg-orange-500', 'No PBD Day 3 stock');
+
+    document.querySelectorAll('.wowAgeD5Label').forEach(el => { el.textContent = labels.d5 || 'Day 1'; });
+    document.querySelectorAll('.wowAgeD4Label').forEach(el => { el.textContent = labels.d4 || 'Day 2'; });
+    document.querySelectorAll('.wowAgeD3Label').forEach(el => { el.textContent = labels.d3 || 'Day 3'; });
+    document.querySelectorAll('.wowAgeD2Label').forEach(el => { el.textContent = labels.d2 || 'Day 4'; });
+
+    const sumSkus = list => list.reduce((acc, s) => {
+      const d5 = Number(s.ending_d5_qty || 0);
+      const d4 = Number(s.ending_d4_qty || 0);
+      const d3 = Number(s.ending_d3_qty || 0);
+      const tot = Number(s.total_ending_qty != null ? s.total_ending_qty : (d5 + d4 + d3));
+      acc.qty_sold += Number(s.qty_sold || 0);
+      acc.d5 += d5;
+      acc.d4 += d4;
+      acc.d3 += d3;
+      acc.d2 += Math.max(0, tot - (d5 + d4 + d3));
+      return acc;
+    }, { qty_sold: 0, d5: 0, d4: 0, d3: 0, d2: 0 });
+
+    const grpRows = [
+      { label: 'Greeting Cakes', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'GREETING CAKES')) },
+      { label: 'Rolls', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'ROLLS')) },
+      { label: 'Premium', ...sumSkus(allSkus.filter(s => ['PREMIUM', 'CREMA DE FRUTA'].includes(String(s.wow_group || '').trim().toUpperCase()))) },
+    ];
+    const grpTotal = {
+      label: 'TOTAL CAKES',
+      qty_sold: grpRows.reduce((s, r) => s + Number(r.qty_sold || 0), 0),
+      d5: grpRows.reduce((s, r) => s + Number(r.d5 || 0), 0),
+      d4: grpRows.reduce((s, r) => s + Number(r.d4 || 0), 0),
+      d3: grpRows.reduce((s, r) => s + Number(r.d3 || 0), 0),
+      d2: grpRows.reduce((s, r) => s + Number(r.d2 || 0), 0),
+      isTotal: true,
+    };
+
+    const breadsSum = sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'BREADS'));
+    const traySum = sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'TRAY PRODUCTS'));
+    const gmSum = sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'GM PRODUCTS'));
+    const pbdRows = [
+      { label: 'Breads', ...breadsSum },
+      { label: 'Tray', ...traySum },
+      { label: 'GM', ...gmSum },
+    ];
+    const pbdTotal = {
+      label: 'TOTAL PBD',
+      qty_sold: pbdRows.reduce((s, r) => s + Number(r.qty_sold || 0), 0),
+      d5: pbdRows.reduce((s, r) => s + Number(r.d5 || 0), 0),
+      d4: pbdRows.reduce((s, r) => s + Number(r.d4 || 0), 0),
+      d3: pbdRows.reduce((s, r) => s + Number(r.d3 || 0), 0),
+      d2: pbdRows.reduce((s, r) => s + Number(r.d2 || 0), 0),
+      isTotal: true,
+    };
+
+    const renderAgeTable = (tbodyId, rows, totalRow) => {
+      const tbody = byId(tbodyId);
+      if (!tbody) return;
+      tbody.innerHTML = [...rows, totalRow].map(r => `
+        <tr class="${r.isTotal ? 'bg-slate-100/80 font-extrabold text-slate-900 border-t border-slate-200' : 'hover:bg-slate-50/70 text-slate-700 font-medium'}">
+          <td class="py-2.5 px-3.5">${r.label}</td>
+          <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.qty_sold)}</td>
+          <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.d5)}</td>
+          <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.d4)}</td>
+          <td class="py-2.5 px-3.5 text-right tabular-nums ${r.d3 > 0 && !r.isTotal ? 'text-amber-700 font-semibold' : ''}">${fmtInt(r.d3)}</td>
+          <td class="py-2.5 px-3.5 text-right tabular-nums ${r.d2 > 0 && !r.isTotal ? 'text-rose-600 font-semibold' : ''}">${fmtInt(r.d2)}</td>
+        </tr>
+      `).join('');
+    };
+
+    renderAgeTable('wowGrpAgeBody', grpRows, grpTotal);
+    renderAgeTable('wowPbdAgeBody', pbdRows, pbdTotal);
+    return { grpTotal, pbdTotal };
+  }
+
+  function renderWowDashboardCharts(data) {
+    if (!data) return;
+    const ageTotals = renderWowDashboardListsAndTables(data);
+    if (typeof Chart === 'undefined') return;
 
     // 1. 7-Day Sold & Wastage Trend
     const trend = data.trend_7d || [];
@@ -520,44 +639,53 @@
       });
     }
 
-    // 5-8. Top 10 GRP & PBD (Volume + Vulnerable Day 3)
-    const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
-    const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
-    const renderTopHorizontalBar = (chartKey, canvasId, items, metricKey, label, color, emptyLabel) => {
-      const top = items
-        .filter(s => Number(s[metricKey] || 0) > 0)
-        .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
-        .slice(0, 10);
+    const grpTotal = ageTotals?.grpTotal || { d5: 0, d4: 0, d3: 0, d2: 0 };
+    const pbdTotal = ageTotals?.pbdTotal || { d5: 0, d4: 0, d3: 0, d2: 0 };
+
+    const renderAgeDonut = (chartKey, canvasId, titleLabel, totalRow) => {
       destroyWowChart(chartKey);
       const ctx = byId(canvasId)?.getContext('2d');
       if (!ctx) return;
+      const totalEi = Math.round(Number(totalRow.d5 || 0) + Number(totalRow.d4 || 0) + Number(totalRow.d3 || 0) + Number(totalRow.d2 || 0));
+      const values = totalEi > 0 ? [Math.round(totalRow.d5 || 0), Math.round(totalRow.d4 || 0), Math.round(totalRow.d3 || 0), Math.round(totalRow.d2 || 0)] : [1];
+      const colors = totalEi > 0 ? ['#10b981', '#0ea5e9', '#f59e0b', '#ef4444'] : ['#e2e8f0'];
+      const centerTextPlugin = {
+        id: 'wowDonutCenter_' + chartKey,
+        afterDraw(chart) {
+          const { ctx: c, chartArea: area } = chart;
+          if (!area) return;
+          const cx = (area.left + area.right) / 2;
+          const cy = (area.top + area.bottom) / 2;
+          c.save();
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillStyle = '#64748b';
+          c.font = '700 10px system-ui, -apple-system, sans-serif';
+          c.fillText(titleLabel, cx, cy - 11);
+          c.fillStyle = '#0f172a';
+          c.font = '800 22px system-ui, -apple-system, sans-serif';
+          c.fillText(totalEi.toLocaleString('en-US'), cx, cy + 10);
+          c.restore();
+        },
+      };
       wowCharts[chartKey] = new Chart(ctx, {
-        type: 'bar',
+        type: 'doughnut',
         data: {
-          labels: top.length ? top.map(s => s.description) : [emptyLabel],
-          datasets: [{
-            label,
-            data: top.length ? top.map(s => Math.round(Number(s[metricKey] || 0))) : [0],
-            backgroundColor: color,
-            borderRadius: 6,
-          }],
+          labels: totalEi > 0 ? ['Day 1 (Fresh)', 'Day 2', 'Day 3 (Vulnerable)', 'Day 4 (Critical)'] : ['No stock'],
+          datasets: [{ data: values, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }],
         },
         options: {
-          indexAxis: 'y',
           responsive: true,
           maintainAspectRatio: false,
+          cutout: '70%',
           plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true } },
         },
+        plugins: [centerTextPlugin],
       });
     };
 
-    const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
-    const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
-    renderTopHorizontalBar('topGrpVol', 'wowTopGrpVolumeChart', grpSkus, 'qty_sold', 'Qty Sold', 'rgba(16, 185, 129, 0.78)', 'No GRP sales recorded');
-    renderTopHorizontalBar('topGrpVuln', 'wowTopGrpVulnChart', grpSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(245, 158, 11, 0.85)', 'No GRP Day 3 stock');
-    renderTopHorizontalBar('topPbdVol', 'wowTopPbdVolumeChart', pbdSkus, 'qty_sold', 'Qty Sold', 'rgba(14, 165, 233, 0.78)', 'No PBD sales recorded');
-    renderTopHorizontalBar('topPbdVuln', 'wowTopPbdVulnChart', pbdSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(249, 115, 22, 0.85)', 'No PBD Day 3 stock');
+    renderAgeDonut('grpDonut', 'wowGrpDonutChart', 'TOTAL GRP', grpTotal);
+    renderAgeDonut('pbdDonut', 'wowPbdDonutChart', 'TOTAL PBD', pbdTotal);
   }
 
   window.switchWowTab = function (tab) {

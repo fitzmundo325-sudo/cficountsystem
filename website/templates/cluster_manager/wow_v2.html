@@ -322,6 +322,95 @@
         </div>
       </div>
 
+      <!-- Inventory by Age Cards (GRP & PBD) -->
+      <div class="space-y-4">
+        <!-- GRP Card -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+          <div class="flex items-center gap-2 mb-3.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Greeting Cakes (GRP) &mdash; Inventory by Age</h3>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
+              <table class="min-w-full text-xs">
+                <thead>
+                  <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
+                    <th class="py-2.5 px-3.5 text-left">Category</th>
+                    <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="wowAgeD5Label">Day 1</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span class="wowAgeD4Label">Day 2</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span class="wowAgeD3Label">Day 3</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="wowAgeD2Label">Day 4</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="wowGrpAgeBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <div class="lg:col-span-3 flex items-center justify-center">
+              <div class="relative w-44 h-44"><canvas id="wowGrpDonutChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PBD Card -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+          <div class="flex items-center gap-2 mb-3.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Pastries, Breads, Delicacies (PBD) &mdash; Inventory by Age</h3>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
+              <table class="min-w-full text-xs">
+                <thead>
+                  <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
+                    <th class="py-2.5 px-3.5 text-left">Category</th>
+                    <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="wowAgeD5Label">Day 1</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span class="wowAgeD4Label">Day 2</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span class="wowAgeD3Label">Day 3</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                    </th>
+                    <th class="py-2.5 px-3.5 text-right">
+                      <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="wowAgeD2Label">Day 4</span></span>
+                      <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="wowPbdAgeBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <div class="lg:col-span-3 flex items-center justify-center">
+              <div class="relative w-44 h-44"><canvas id="wowPbdDonutChart"></canvas></div>
+            </div>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Day 1 &middot; Fresh</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span>Day 2</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Day 3 &middot; Vulnerable</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Day 4 &middot; Critical</span>
+          </div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div class="flex items-center justify-between mb-3">
@@ -363,44 +452,64 @@
           <div class="h-64"><canvas id="wowAgingChart"></canvas></div>
         </div>
 
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Top 10 Products by GRP Volume</h3>
-              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest qty sold</p>
-            </div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 GRP Volume Inventory</h3>
+            <span class="text-[11px] font-semibold text-slate-400">Qty</span>
           </div>
-          <div class="h-64"><canvas id="wowTopGrpVolumeChart"></canvas></div>
+          <div class="rounded-xl border border-slate-100 overflow-hidden">
+            <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+              <div class="col-span-1">#</div>
+              <div class="col-span-9">Item</div>
+              <div class="col-span-2 text-right">Qty</div>
+            </div>
+            <div id="wowTopGrpVolumeList" class="divide-y divide-slate-100"></div>
+          </div>
         </div>
 
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Top 10 GRP Vulnerable (Day 3)</h3>
-              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest D+3 ending qty</p>
-            </div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 GRP Vulnerable (Day 3)</h3>
+            <span class="text-[11px] font-semibold text-slate-400">Qty</span>
           </div>
-          <div class="h-64"><canvas id="wowTopGrpVulnChart"></canvas></div>
+          <div class="rounded-xl border border-slate-100 overflow-hidden">
+            <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+              <div class="col-span-1">#</div>
+              <div class="col-span-9">Item</div>
+              <div class="col-span-2 text-right">Qty</div>
+            </div>
+            <div id="wowTopGrpVulnList" class="divide-y divide-slate-100"></div>
+          </div>
         </div>
 
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Top 10 PBD Volume</h3>
-              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest qty sold</p>
-            </div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 PBD Volume Inventory</h3>
+            <span class="text-[11px] font-semibold text-slate-400">Qty</span>
           </div>
-          <div class="h-64"><canvas id="wowTopPbdVolumeChart"></canvas></div>
+          <div class="rounded-xl border border-slate-100 overflow-hidden">
+            <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+              <div class="col-span-1">#</div>
+              <div class="col-span-9">Item</div>
+              <div class="col-span-2 text-right">Qty</div>
+            </div>
+            <div id="wowTopPbdVolumeList" class="divide-y divide-slate-100"></div>
+          </div>
         </div>
 
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">Top 10 Vulnerable PBD (Day 3)</h3>
-              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest D+3 ending qty</p>
-            </div>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 Vulnerable PBD (Day 3)</h3>
+            <span class="text-[11px] font-semibold text-slate-400">Qty</span>
           </div>
-          <div class="h-64"><canvas id="wowTopPbdVulnChart"></canvas></div>
+          <div class="rounded-xl border border-slate-100 overflow-hidden">
+            <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+              <div class="col-span-1">#</div>
+              <div class="col-span-9">Item</div>
+              <div class="col-span-2 text-right">Qty</div>
+            </div>
+            <div id="wowTopPbdVulnList" class="divide-y divide-slate-100"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -467,6 +576,6 @@ window.__WOW_V2_INIT = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-4"></script>
+<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-7"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
 {% endblock %}

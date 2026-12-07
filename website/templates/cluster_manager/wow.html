@@ -408,6 +408,93 @@
           </div>
         </div>
 
+        <!-- Inventory by Age Cards (GRP & PBD) -->
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center gap-2 mb-3.5">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Greeting Cakes (GRP) &mdash; Inventory by Age</h3>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
+                <table class="min-w-full text-xs">
+                  <thead>
+                    <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
+                      <th class="py-2.5 px-3.5 text-left">Category</th>
+                      <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>{{ d5_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span>{{ d4_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span>{{ d3_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span>{{ d2_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="wowGrpAgeBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+              <div class="lg:col-span-3 flex items-center justify-center">
+                <div class="relative w-44 h-44"><canvas id="wowGrpDonutChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center gap-2 mb-3.5">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Pastries, Breads, Delicacies (PBD) &mdash; Inventory by Age</h3>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
+                <table class="min-w-full text-xs">
+                  <thead>
+                    <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
+                      <th class="py-2.5 px-3.5 text-left">Category</th>
+                      <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>{{ d5_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span>{{ d4_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span>{{ d3_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                      </th>
+                      <th class="py-2.5 px-3.5 text-right">
+                        <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span>{{ d2_label }}</span></span>
+                        <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="wowPbdAgeBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+              <div class="lg:col-span-3 flex items-center justify-center">
+                <div class="relative w-44 h-44"><canvas id="wowPbdDonutChart"></canvas></div>
+              </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Day 1 &middot; Fresh</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span>Day 2</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Day 3 &middot; Vulnerable</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Day 4 &middot; Critical</span>
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <div class="mb-3">
@@ -437,33 +524,61 @@
             </div>
             <div class="h-64"><canvas id="wowAgingChart"></canvas></div>
           </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="mb-3">
-              <h3 class="text-sm font-bold text-slate-900">Top 10 Products by GRP Volume</h3>
-              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest qty sold</p>
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 GRP Volume Inventory</h3>
+              <span class="text-[11px] font-semibold text-slate-400">Qty</span>
             </div>
-            <div class="h-64"><canvas id="wowTopGrpVolumeChart"></canvas></div>
+            <div class="rounded-xl border border-slate-100 overflow-hidden">
+              <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                <div class="col-span-1">#</div>
+                <div class="col-span-9">Item</div>
+                <div class="col-span-2 text-right">Qty</div>
+              </div>
+              <div id="wowTopGrpVolumeList" class="divide-y divide-slate-100"></div>
+            </div>
           </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="mb-3">
-              <h3 class="text-sm font-bold text-slate-900">Top 10 GRP Vulnerable (Day 3)</h3>
-              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest D+3 ending qty</p>
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 GRP Vulnerable (Day 3)</h3>
+              <span class="text-[11px] font-semibold text-slate-400">Qty</span>
             </div>
-            <div class="h-64"><canvas id="wowTopGrpVulnChart"></canvas></div>
+            <div class="rounded-xl border border-slate-100 overflow-hidden">
+              <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                <div class="col-span-1">#</div>
+                <div class="col-span-9">Item</div>
+                <div class="col-span-2 text-right">Qty</div>
+              </div>
+              <div id="wowTopGrpVulnList" class="divide-y divide-slate-100"></div>
+            </div>
           </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="mb-3">
-              <h3 class="text-sm font-bold text-slate-900">Top 10 PBD Volume</h3>
-              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest qty sold</p>
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 PBD Volume Inventory</h3>
+              <span class="text-[11px] font-semibold text-slate-400">Qty</span>
             </div>
-            <div class="h-64"><canvas id="wowTopPbdVolumeChart"></canvas></div>
+            <div class="rounded-xl border border-slate-100 overflow-hidden">
+              <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                <div class="col-span-1">#</div>
+                <div class="col-span-9">Item</div>
+                <div class="col-span-2 text-right">Qty</div>
+              </div>
+              <div id="wowTopPbdVolumeList" class="divide-y divide-slate-100"></div>
+            </div>
           </div>
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="mb-3">
-              <h3 class="text-sm font-bold text-slate-900">Top 10 Vulnerable PBD (Day 3)</h3>
-              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest D+3 ending qty</p>
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Top 10 Vulnerable PBD (Day 3)</h3>
+              <span class="text-[11px] font-semibold text-slate-400">Qty</span>
             </div>
-            <div class="h-64"><canvas id="wowTopPbdVulnChart"></canvas></div>
+            <div class="rounded-xl border border-slate-100 overflow-hidden">
+              <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                <div class="col-span-1">#</div>
+                <div class="col-span-9">Item</div>
+                <div class="col-span-2 text-right">Qty</div>
+              </div>
+              <div id="wowTopPbdVulnList" class="divide-y divide-slate-100"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -581,7 +696,111 @@ function switchWowTab(tab) {
 }
 
 let wowV1Charts = {};
+function renderWowV1ListsAndTables() {
+  const allSkus = [];
+  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
+  const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
+  const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
+  const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const renderV1TopList = (containerId, items, metricKey, barColorClass, emptyLabel) => {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const top = items
+      .filter(s => Number(s[metricKey] || 0) > 0)
+      .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
+      .slice(0, 10);
+    if (!top.length) {
+      container.innerHTML = `<div class="px-4 py-6 text-center text-xs text-slate-400">${emptyLabel}</div>`;
+      return;
+    }
+    const maxVal = Math.max(...top.map(s => Number(s[metricKey] || 0)), 1);
+    container.innerHTML = top.map((s, idx) => {
+      const val = Math.round(Number(s[metricKey] || 0));
+      const pct = Math.max(4, Math.round((val / maxVal) * 100));
+      return `
+        <div class="grid grid-cols-12 items-center px-3 py-2.5 hover:bg-slate-50/70 transition">
+          <div class="col-span-1 text-xs font-semibold text-slate-400 tabular-nums">${idx + 1}</div>
+          <div class="col-span-9 pr-3 min-w-0">
+            <div class="text-xs font-semibold text-slate-800 truncate" title="${escHtml(s.description)}">${escHtml(s.description)}</div>
+            <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div class="h-full rounded-full ${barColorClass}" style="width: ${pct}%"></div>
+            </div>
+          </div>
+          <div class="col-span-2 text-right text-xs font-bold text-slate-900 tabular-nums">${val.toLocaleString('en-US')}</div>
+        </div>
+      `;
+    }).join('');
+  };
+  const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+  const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+  renderV1TopList('wowTopGrpVolumeList', grpSkus, 'qty_sold', 'bg-blue-500', 'No GRP sales recorded');
+  renderV1TopList('wowTopGrpVulnList', grpSkus, 'ending_d3_qty', 'bg-amber-500', 'No GRP Day 3 stock');
+  renderV1TopList('wowTopPbdVolumeList', pbdSkus, 'qty_sold', 'bg-sky-500', 'No PBD sales recorded');
+  renderV1TopList('wowTopPbdVulnList', pbdSkus, 'ending_d3_qty', 'bg-orange-500', 'No PBD Day 3 stock');
+
+  const fmtInt = v => Math.round(Number(v || 0)).toLocaleString('en-US');
+  const sumSkus = list => list.reduce((acc, s) => {
+    const d5 = Number(s.ending_d5_qty || 0);
+    const d4 = Number(s.ending_d4_qty || 0);
+    const d3 = Number(s.ending_d3_qty || 0);
+    const tot = Number(s.total_ending_qty != null ? s.total_ending_qty : (d5 + d4 + d3));
+    acc.qty_sold += Number(s.qty_sold || 0);
+    acc.d5 += d5;
+    acc.d4 += d4;
+    acc.d3 += d3;
+    acc.d2 += Math.max(0, tot - (d5 + d4 + d3));
+    return acc;
+  }, { qty_sold: 0, d5: 0, d4: 0, d3: 0, d2: 0 });
+  const grpRows = [
+    { label: 'Greeting Cakes', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'GREETING CAKES')) },
+    { label: 'Rolls', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'ROLLS')) },
+    { label: 'Premium', ...sumSkus(allSkus.filter(s => ['PREMIUM', 'CREMA DE FRUTA'].includes(String(s.wow_group || '').trim().toUpperCase()))) },
+  ];
+  const grpTotal = {
+    label: 'TOTAL CAKES',
+    qty_sold: grpRows.reduce((s, r) => s + Number(r.qty_sold || 0), 0),
+    d5: grpRows.reduce((s, r) => s + Number(r.d5 || 0), 0),
+    d4: grpRows.reduce((s, r) => s + Number(r.d4 || 0), 0),
+    d3: grpRows.reduce((s, r) => s + Number(r.d3 || 0), 0),
+    d2: grpRows.reduce((s, r) => s + Number(r.d2 || 0), 0),
+    isTotal: true,
+  };
+  const pbdRows = [
+    { label: 'Breads', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'BREADS')) },
+    { label: 'Tray', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'TRAY PRODUCTS')) },
+    { label: 'GM', ...sumSkus(allSkus.filter(s => String(s.wow_group || '').trim().toUpperCase() === 'GM PRODUCTS')) },
+  ];
+  const pbdTotal = {
+    label: 'TOTAL PBD',
+    qty_sold: pbdRows.reduce((s, r) => s + Number(r.qty_sold || 0), 0),
+    d5: pbdRows.reduce((s, r) => s + Number(r.d5 || 0), 0),
+    d4: pbdRows.reduce((s, r) => s + Number(r.d4 || 0), 0),
+    d3: pbdRows.reduce((s, r) => s + Number(r.d3 || 0), 0),
+    d2: pbdRows.reduce((s, r) => s + Number(r.d2 || 0), 0),
+    isTotal: true,
+  };
+  const renderAgeTable = (tbodyId, rows, totalRow) => {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
+    tbody.innerHTML = [...rows, totalRow].map(r => `
+      <tr class="${r.isTotal ? 'bg-slate-100/80 font-extrabold text-slate-900 border-t border-slate-200' : 'hover:bg-slate-50/70 text-slate-700 font-medium'}">
+        <td class="py-2.5 px-3.5">${r.label}</td>
+        <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.qty_sold)}</td>
+        <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.d5)}</td>
+        <td class="py-2.5 px-3.5 text-right tabular-nums">${fmtInt(r.d4)}</td>
+        <td class="py-2.5 px-3.5 text-right tabular-nums ${r.d3 > 0 && !r.isTotal ? 'text-amber-700 font-semibold' : ''}">${fmtInt(r.d3)}</td>
+        <td class="py-2.5 px-3.5 text-right tabular-nums ${r.d2 > 0 && !r.isTotal ? 'text-rose-600 font-semibold' : ''}">${fmtInt(r.d2)}</td>
+      </tr>
+    `).join('');
+  };
+  renderAgeTable('wowGrpAgeBody', grpRows, grpTotal);
+  renderAgeTable('wowPbdAgeBody', pbdRows, pbdTotal);
+  return { grpTotal, pbdTotal };
+}
+document.addEventListener('DOMContentLoaded', renderWowV1ListsAndTables);
+
 function renderWowV1DashboardCharts() {
+  const ageTotals = renderWowV1ListsAndTables();
   if (typeof Chart === 'undefined') return;
   const trend = {{ wow.trend_7d|tojson }};
   const stores = {{ wow.store_summaries|tojson }};
@@ -671,43 +890,45 @@ function renderWowV1DashboardCharts() {
     });
   }
 
-  const allSkus = [];
-  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
-  const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
-  const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
-  const renderV1TopBar = (chartKey, canvasId, items, metricKey, label, color, emptyLabel) => {
-    const top = items
-      .filter(s => Number(s[metricKey] || 0) > 0)
-      .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
-      .slice(0, 10);
+  const grpTotal = ageTotals?.grpTotal || { d5: 0, d4: 0, d3: 0, d2: 0 };
+  const pbdTotal = ageTotals?.pbdTotal || { d5: 0, d4: 0, d3: 0, d2: 0 };
+  const renderAgeDonut = (chartKey, canvasId, titleLabel, totalRow) => {
     const ctx = document.getElementById(canvasId)?.getContext('2d');
     if (!ctx) return;
+    const totalEi = Math.round(Number(totalRow.d5 || 0) + Number(totalRow.d4 || 0) + Number(totalRow.d3 || 0) + Number(totalRow.d2 || 0));
+    const values = totalEi > 0 ? [Math.round(totalRow.d5 || 0), Math.round(totalRow.d4 || 0), Math.round(totalRow.d3 || 0), Math.round(totalRow.d2 || 0)] : [1];
+    const colors = totalEi > 0 ? ['#10b981', '#0ea5e9', '#f59e0b', '#ef4444'] : ['#e2e8f0'];
+    const centerTextPlugin = {
+      id: 'wowV1DonutCenter_' + chartKey,
+      afterDraw(chart) {
+        const { ctx: c, chartArea: area } = chart;
+        if (!area) return;
+        const cx = (area.left + area.right) / 2;
+        const cy = (area.top + area.bottom) / 2;
+        c.save();
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = '#64748b';
+        c.font = '700 10px system-ui, -apple-system, sans-serif';
+        c.fillText(titleLabel, cx, cy - 11);
+        c.fillStyle = '#0f172a';
+        c.font = '800 22px system-ui, -apple-system, sans-serif';
+        c.fillText(totalEi.toLocaleString('en-US'), cx, cy + 10);
+        c.restore();
+      },
+    };
     wowV1Charts[chartKey] = new Chart(ctx, {
-      type: 'bar',
+      type: 'doughnut',
       data: {
-        labels: top.length ? top.map(s => s.description) : [emptyLabel],
-        datasets: [{
-          label,
-          data: top.length ? top.map(s => Math.round(Number(s[metricKey] || 0))) : [0],
-          backgroundColor: color,
-          borderRadius: 6,
-        }],
+        labels: totalEi > 0 ? ['Day 1 (Fresh)', 'Day 2', 'Day 3 (Vulnerable)', 'Day 4 (Critical)'] : ['No stock'],
+        datasets: [{ data: values, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }],
       },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { beginAtZero: true } },
-      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } },
+      plugins: [centerTextPlugin],
     });
   };
-  const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
-  const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
-  renderV1TopBar('topGrpVol', 'wowTopGrpVolumeChart', grpSkus, 'qty_sold', 'Qty Sold', 'rgba(16, 185, 129, 0.78)', 'No GRP sales recorded');
-  renderV1TopBar('topGrpVuln', 'wowTopGrpVulnChart', grpSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(245, 158, 11, 0.85)', 'No GRP Day 3 stock');
-  renderV1TopBar('topPbdVol', 'wowTopPbdVolumeChart', pbdSkus, 'qty_sold', 'Qty Sold', 'rgba(14, 165, 233, 0.78)', 'No PBD sales recorded');
-  renderV1TopBar('topPbdVuln', 'wowTopPbdVulnChart', pbdSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(249, 115, 22, 0.85)', 'No PBD Day 3 stock');
+  renderAgeDonut('grpDonut', 'wowGrpDonutChart', 'TOTAL GRP', grpTotal);
+  renderAgeDonut('pbdDonut', 'wowPbdDonutChart', 'TOTAL PBD', pbdTotal);
 }
 
 function selectWowCategory(btn) {
