@@ -2727,6 +2727,12 @@ function updateInventoryRow(input) {
 
   // Re-apply variance cells (includes swap adjustments, if any)
   refreshVarianceDisplays();
+
+  if (typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot) {
+    if (typeof saveInventoryDraft === 'function') saveInventoryDraft();
+    if (typeof refreshBeginningSaveMode === 'function') refreshBeginningSaveMode();
+    if (typeof refreshSaveButtonState === 'function') refreshSaveButtonState();
+  }
 }
 
 // Compute a row's base variance. Prefers the displayed cells (kept in sync
@@ -4555,7 +4561,7 @@ function closeInvensyncExportModal() {
 </script>
 {% endif %}
 
-<script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
+<script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261207-1"></script>
 
 {% endblock %}
 

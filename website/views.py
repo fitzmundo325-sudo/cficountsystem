@@ -12734,6 +12734,12 @@ def save_daily_ending_inventory():
             _lock_global_invensync_column('beginning_qty')
 
         if finalize_beginning:
+            if inventory.is_beginning_finalized and not force_beginning_entry:
+                db.session.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': 'Beginning was already finalized by another session.'
+                }), 409
             inventory.is_beginning_finalized = True
             inventory.beginning_finalized_at = datetime.now()
             inventory.beginning_finalized_by = current_user.id
@@ -12755,14 +12761,6 @@ def save_daily_ending_inventory():
             inventory.finalized_at = datetime.now()
             inventory.finalized_by = current_user.id
             _carry_finalized_ending_to_next_day(inventory)
-
-        if finalize_beginning:
-            if inventory.is_beginning_finalized:
-                db.session.rollback()
-                return jsonify({
-                    'success': False,
-                    'error': 'Beginning was already finalized by another session.'
-                }), 409
         
         db.session.commit()
         

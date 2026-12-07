@@ -2556,6 +2556,12 @@ function updateInventoryRow(input) {
 
 	// Re-apply variance cells (includes swap adjustments, if any)
 	refreshVarianceDisplays();
+
+	if (typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot) {
+		if (typeof saveInventoryDraft === 'function') saveInventoryDraft();
+		if (typeof refreshBeginningSaveMode === 'function') refreshBeginningSaveMode();
+		if (typeof refreshSaveButtonState === 'function') refreshSaveButtonState();
+	}
 }
 
 // Compute a row's base variance. Prefers the displayed cells (kept in sync
