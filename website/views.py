@@ -11213,7 +11213,16 @@ def cluster_manager_invensync():
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
-
+        
+        
+    #redirect Admin Accounts to the new v2 of the inv_sync
+    q = (request.args.get('q') or '').strip()
+    params = {'m': 'invensync_v2'}
+    if q:
+        params['q'] = q
+    return redirect(url_for('views.v2_base_3', **params))
+    
+    
     from .models import Cluster, Store
     from .views import _get_area_manager_cluster_ids
     cluster = None
@@ -14933,10 +14942,20 @@ def v2_main():
         
 
 
-#v2 of the base admin base 2 page 
+#v2 of the base Store base 2 page 
 @views.route('/store-manager/v2')
 @login_required
 def v2_base_2():
+    
+    
+    return render_template("base_2.html", user=current_user, page='main')
+        
+
+
+#v2 of the base Cluster base 2 page 
+@views.route('/cluster-manager/v2')
+@login_required
+def v2_base_3():
     
     
     return render_template("base_2.html", user=current_user, page='main')
@@ -15056,7 +15075,7 @@ def invensync_v2():
 @views.route('/store-manager/invensync_details_v2', methods=['GET'])
 @login_required
 def invensync_details_v2():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager','Store Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager','Store Manager', 'Cluster Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
