@@ -212,6 +212,10 @@
         <button type="button" onclick="switchWowTab('matrix')" id="wow-tab-matrix" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
           WOW Sheet (<span id="wowSkuCount">0</span> SKUs)
         </button>
+        <button type="button" onclick="switchWowTab('dashboard')" id="wow-tab-dashboard" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition inline-flex items-center gap-1.5">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          WOW Dashboard
+        </button>
         <button type="button" onclick="switchWowTab('stores')" id="wow-tab-stores" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
           Per-Store (<span id="wowStoreCount">0</span>)
         </button>
@@ -292,6 +296,115 @@
       </div>
     </div>
 
+    <!-- Tab: WOW Dashboard (Charts & Analytics) -->
+    <div id="wow-panel-dashboard" class="wow-panel hidden p-5 space-y-5 bg-slate-50/40">
+      <!-- WOW Dashboard Summary Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold Qty</div>
+          <div id="wowDashSoldQty" class="text-base font-extrabold text-indigo-700 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold (Net Sales)</div>
+          <div id="wowDashSoldSales" class="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best Estimate (7d Avg)</div>
+          <div id="wowDashBestEstimate" class="text-base font-extrabold text-amber-600 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">EI + Del Tom</div>
+          <div id="wowDashStockBalance" class="text-base font-extrabold text-sky-700 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wastage</div>
+          <div id="wowDashWastage" class="text-base font-extrabold text-rose-600 tabular-nums mt-0.5">0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">7-Day Sold &amp; Wastage Trend</h3>
+              <p class="text-[11px] text-slate-500">Daily Sold (Net Sales), Wastage Amount &amp; % to Net Sales</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTrendChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 id="wowComparisonTitle" class="text-sm font-bold text-slate-900">Per-Store Sold, Best Estimate &amp; Stock</h3>
+              <p id="wowComparisonSub" class="text-[11px] text-slate-500">Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt &amp; Wastage</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowStoreChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Wastage SKUs</h3>
+              <p class="text-[11px] text-slate-500">Highest wastage amount for selected date</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTopWasteChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Category Expiry Aging</h3>
+              <p class="text-[11px] text-slate-500">Ending Inventory split by expiry bucket</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowAgingChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Products by GRP Volume</h3>
+              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest qty sold</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTopGrpVolumeChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Top 10 GRP Vulnerable (Day 3)</h3>
+              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest D+3 ending qty</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTopGrpVulnChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Top 10 PBD Volume</h3>
+              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest qty sold</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTopPbdVolumeChart"></canvas></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Vulnerable PBD (Day 3)</h3>
+              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest D+3 ending qty</p>
+            </div>
+          </div>
+          <div class="h-64"><canvas id="wowTopPbdVulnChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Tab 2: Per-Store -->
     <div id="wow-panel-stores" class="wow-panel hidden p-5">
       <div id="wowStoresGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
@@ -352,7 +465,8 @@ window.__WOW_V2_INIT = {
   storeScope: {{ (request.args.get('store_scope') or '')|tojson }}
 };
 </script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-1"></script>
+<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261207-4"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
 {% endblock %}

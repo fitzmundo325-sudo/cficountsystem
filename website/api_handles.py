@@ -9448,6 +9448,7 @@ def wow_v2_data():
         _apply_store_scope_filter,
         _get_team_name,
         _build_wow_data,
+        _build_wow_cluster_comparison,
     )
 
     role = (current_user.role or '').strip()
@@ -9523,6 +9524,8 @@ def wow_v2_data():
             for grp, items in wow['grouped_sku_rows']
         ],
         'alerts': wow['alerts'],
+        'trend_7d': wow['trend_7d'],
+        'cluster_comparison': _build_wow_cluster_comparison(selected_date),
     })
 
 

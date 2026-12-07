@@ -239,6 +239,10 @@
           <button type="button" onclick="switchWowTab('matrix')" id="wow-tab-matrix" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">
             WOW Sheet ({{ wow.sku_rows|length }} SKUs)
           </button>
+          <button type="button" onclick="switchWowTab('dashboard')" id="wow-tab-dashboard" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition inline-flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+            WOW Dashboard
+          </button>
           <button type="button" onclick="switchWowTab('stores')" id="wow-tab-stores" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
             Per-Store ({{ wow.store_summaries|length }})
           </button>
@@ -378,6 +382,92 @@
         </div>
       </div>
 
+      <!-- Tab: WOW Dashboard (Charts & Analytics) -->
+      <div id="wow-panel-dashboard" class="wow-panel hidden p-5 space-y-5 bg-slate-50/40">
+        <!-- WOW Dashboard Summary Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold Qty</div>
+            <div id="wowDashSoldQty" class="text-base font-extrabold text-indigo-700 tabular-nums mt-0.5">{{ "{:,.0f}".format(wow.cluster_kpis.sold_qty or 0) }}</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold (Net Sales)</div>
+            <div id="wowDashSoldSales" class="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">{{ "{:,.0f}".format(wow.cluster_kpis.actual or 0) }}</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best Estimate (7d Avg)</div>
+            <div id="wowDashBestEstimate" class="text-base font-extrabold text-amber-600 tabular-nums mt-0.5">{{ "{:,.0f}".format(wow.cluster_kpis.best_estimate or 0) }}</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">EI + Del Tom</div>
+            <div id="wowDashStockBalance" class="text-base font-extrabold text-sky-700 tabular-nums mt-0.5">{{ "{:,.0f}".format((wow.cluster_kpis.ei_peso or 0) + (wow.cluster_kpis.delivery_tom or 0)) }}</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wastage</div>
+            <div id="wowDashWastage" class="text-base font-extrabold text-rose-600 tabular-nums mt-0.5">{{ "{:,.0f}".format(wow.cluster_kpis.wastage_peso or 0) }}</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">7-Day Sold &amp; Wastage Trend</h3>
+              <p class="text-[11px] text-slate-500">Daily Sold (Net Sales), Wastage Amount &amp; % to Net Sales</p>
+            </div>
+            <div class="h-64"><canvas id="wowTrendChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 id="wowComparisonTitle" class="text-sm font-bold text-slate-900">Per-Store Sold, Best Estimate &amp; Stock</h3>
+              <p id="wowComparisonSub" class="text-[11px] text-slate-500">Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt &amp; Wastage</p>
+            </div>
+            <div class="h-64"><canvas id="wowStoreChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Wastage SKUs</h3>
+              <p class="text-[11px] text-slate-500">Highest wastage amount for selected date</p>
+            </div>
+            <div class="h-64"><canvas id="wowTopWasteChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Category Expiry Aging</h3>
+              <p class="text-[11px] text-slate-500">Ending Inventory split by expiry bucket</p>
+            </div>
+            <div class="h-64"><canvas id="wowAgingChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Products by GRP Volume</h3>
+              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest qty sold</p>
+            </div>
+            <div class="h-64"><canvas id="wowTopGrpVolumeChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Top 10 GRP Vulnerable (Day 3)</h3>
+              <p class="text-[11px] text-slate-500">Greeting Cakes, Rolls &amp; Premium — highest D+3 ending qty</p>
+            </div>
+            <div class="h-64"><canvas id="wowTopGrpVulnChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Top 10 PBD Volume</h3>
+              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest qty sold</p>
+            </div>
+            <div class="h-64"><canvas id="wowTopPbdVolumeChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Top 10 Vulnerable PBD (Day 3)</h3>
+              <p class="text-[11px] text-slate-500">Breads &amp; Tray Products — highest D+3 ending qty</p>
+            </div>
+            <div class="h-64"><canvas id="wowTopPbdVulnChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Tab 2: Per-Store Breakdown -->
       <div id="wow-panel-stores" class="wow-panel hidden p-5">
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -485,6 +575,139 @@ function switchWowTab(tab) {
   }
   const filterBar = document.getElementById('wowFilterBar');
   if (filterBar) filterBar.classList.toggle('hidden', tab !== 'matrix');
+  if (tab === 'dashboard') {
+    renderWowV1DashboardCharts();
+  }
+}
+
+let wowV1Charts = {};
+function renderWowV1DashboardCharts() {
+  if (typeof Chart === 'undefined') return;
+  const trend = {{ wow.trend_7d|tojson }};
+  const stores = {{ wow.store_summaries|tojson }};
+  const clusterComparison = {{ (wow.cluster_comparison or [])|tojson }};
+  const isMultiCluster = Array.isArray(clusterComparison) && clusterComparison.length > 0;
+  const rows = isMultiCluster ? clusterComparison : stores;
+  const conso = {{ wow.cluster_conso|tojson }};
+  const topWaste = {{ (wow.alerts|selectattr('wastage_amount', 'gt', 0)|list)[:10]|tojson }};
+  const labels = { d5: {{ d5_label|tojson }}, d4: {{ d4_label|tojson }}, d3: {{ d3_label|tojson }} };
+
+  const titleEl = document.getElementById('wowComparisonTitle');
+  if (titleEl) {
+    titleEl.textContent = isMultiCluster
+      ? 'Per-Cluster Sold, Best Estimate & Stock'
+      : 'Per-Store Sold, Best Estimate & Stock';
+  }
+  const subEl = document.getElementById('wowComparisonSub');
+  if (subEl) {
+    subEl.textContent = isMultiCluster
+      ? 'Sold (Net Sales), Best Estimate (7d Avg), EI Peso, Next Tgt & Wastage'
+      : 'Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt & Wastage';
+  }
+
+  Object.values(wowV1Charts).forEach(ch => ch && ch.destroy());
+  wowV1Charts = {};
+
+  const trendCtx = document.getElementById('wowTrendChart')?.getContext('2d');
+  if (trendCtx) {
+    wowV1Charts.trend = new Chart(trendCtx, {
+      type: 'bar',
+      data: {
+        labels: trend.map(t => t.label),
+        datasets: [
+          { label: 'Sold (Sales)', data: trend.map(t => Math.round(t.sales_peso || 0)), backgroundColor: 'rgba(16, 185, 129, 0.72)', borderRadius: 6, yAxisID: 'y' },
+          { label: 'Wastage Amt', data: trend.map(t => t.wastage_peso), backgroundColor: 'rgba(244, 63, 94, 0.72)', borderRadius: 6, yAxisID: 'y' },
+          { type: 'line', label: 'Wastage % to Sales', data: trend.map(t => t.wastage_pct), borderColor: 'rgb(217, 119, 6)', tension: 0.3, yAxisID: 'y1' },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true }, y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } },
+    });
+  }
+
+  const storeCtx = document.getElementById('wowStoreChart')?.getContext('2d');
+  if (storeCtx) {
+    wowV1Charts.store = new Chart(storeCtx, {
+      type: 'bar',
+      data: {
+        labels: rows.map(r => r.name),
+        datasets: [
+          { label: 'Sold (Sales)', data: rows.map(r => Math.round(r.actual || 0)), backgroundColor: 'rgba(16, 185, 129, 0.78)', borderRadius: 6 },
+          { label: 'Best Estimate', data: rows.map(r => Math.round(r.best_estimate || 0)), backgroundColor: 'rgba(245, 158, 11, 0.78)', borderRadius: 6 },
+          { label: isMultiCluster ? 'EI Peso' : 'EI + Del Tom', data: rows.map(r => Math.round((r.ei_peso || 0) + (isMultiCluster ? 0 : (r.delivery_tom || 0)))), backgroundColor: 'rgba(14, 165, 233, 0.75)', borderRadius: 6 },
+          { label: 'Next Day Tgt', data: rows.map(r => Math.round(r.next_day_tgt || 0)), backgroundColor: 'rgba(99, 102, 241, 0.72)', borderRadius: 6 },
+          { label: 'Wastage', data: rows.map(r => Math.round(r.wastage_peso || 0)), backgroundColor: 'rgba(244, 63, 94, 0.8)', borderRadius: 6 },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+    });
+  }
+
+  const topCtx = document.getElementById('wowTopWasteChart')?.getContext('2d');
+  if (topCtx) {
+    wowV1Charts.top = new Chart(topCtx, {
+      type: 'bar',
+      data: {
+        labels: topWaste.length ? topWaste.map(s => s.description) : ['No wastage recorded'],
+        datasets: [{ label: 'Wastage Amt', data: topWaste.length ? topWaste.map(s => Math.round(s.wastage_amount || 0)) : [0], backgroundColor: 'rgba(244, 63, 94, 0.78)', borderRadius: 6 }],
+      },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } },
+    });
+  }
+
+  const cats = ['GREETING CAKES', 'ROLLS', 'PREMIUM', 'PBD'];
+  const agingCtx = document.getElementById('wowAgingChart')?.getContext('2d');
+  if (agingCtx) {
+    wowV1Charts.aging = new Chart(agingCtx, {
+      type: 'bar',
+      data: {
+        labels: cats,
+        datasets: [
+          { label: labels.d5, data: cats.map(c => Number(conso[c]?.d5 || 0)), backgroundColor: 'rgba(16, 185, 129, 0.78)' },
+          { label: labels.d4, data: cats.map(c => Number(conso[c]?.d4 || 0)), backgroundColor: 'rgba(14, 165, 233, 0.78)' },
+          { label: labels.d3, data: cats.map(c => Number(conso[c]?.d3 || 0)), backgroundColor: 'rgba(245, 158, 11, 0.85)' },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } },
+    });
+  }
+
+  const allSkus = [];
+  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
+  const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
+  const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
+  const renderV1TopBar = (chartKey, canvasId, items, metricKey, label, color, emptyLabel) => {
+    const top = items
+      .filter(s => Number(s[metricKey] || 0) > 0)
+      .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
+      .slice(0, 10);
+    const ctx = document.getElementById(canvasId)?.getContext('2d');
+    if (!ctx) return;
+    wowV1Charts[chartKey] = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: top.length ? top.map(s => s.description) : [emptyLabel],
+        datasets: [{
+          label,
+          data: top.length ? top.map(s => Math.round(Number(s[metricKey] || 0))) : [0],
+          backgroundColor: color,
+          borderRadius: 6,
+        }],
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true } },
+      },
+    });
+  };
+  const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+  const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+  renderV1TopBar('topGrpVol', 'wowTopGrpVolumeChart', grpSkus, 'qty_sold', 'Qty Sold', 'rgba(16, 185, 129, 0.78)', 'No GRP sales recorded');
+  renderV1TopBar('topGrpVuln', 'wowTopGrpVulnChart', grpSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(245, 158, 11, 0.85)', 'No GRP Day 3 stock');
+  renderV1TopBar('topPbdVol', 'wowTopPbdVolumeChart', pbdSkus, 'qty_sold', 'Qty Sold', 'rgba(14, 165, 233, 0.78)', 'No PBD sales recorded');
+  renderV1TopBar('topPbdVuln', 'wowTopPbdVulnChart', pbdSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(249, 115, 22, 0.85)', 'No PBD Day 3 stock');
 }
 
 function selectWowCategory(btn) {
@@ -693,5 +916,6 @@ window.updateInventoryRow = function (inp) {
   }
 };
 </script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
 {% endblock %}

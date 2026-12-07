@@ -15518,7 +15518,12 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 targets_next[t.store_id] = float(t.target_net or 0.0)
                 ly_next[t.store_id] = float(t.last_year_net or 0.0)
 
-    # 3. Oracle Orders for Delivery Tomorrow (next_date) + WOW manual Delivery Tomorrow overrides
+    # 3. ProductMaster lookup (needed for resolving Delivery Tomorrow across Oracle, InvenSync, RSO, and WOW)
+    products = ProductMaster.query.order_by(ProductMaster.category.asc(), ProductMaster.description.asc()).all()
+    product_by_id = {p.id: p for p in products}
+    product_by_code = {str(p.code).strip(): p for p in products if p.code is not None}
+
+    # 3b. Oracle Orders for Delivery Tomorrow (next_date) + InvenSync/RSO next_date delivery + WOW manual overrides
     from .models import WowDeliveryTomorrow
     WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
     oracle_qty_map = {}  # (store_id, product_id) -> qty
@@ -15531,6 +15536,92 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
         for o in oracle_rows:
             key = (o.store_id, o.product_id)
             oracle_qty_map[key] = oracle_qty_map.get(key, 0) + int(o.quantity or 0)
+
+        # Fallback 1: Actual InvenSync delivery_qty saved on next_date (e.g., viewing Dec 1 when Dec 2 already has inputs)
+        next_inv_items = (
+            db.session.query(DailyEndingInventory.store_id, DailyEndingInventoryItem)
+            .join(DailyEndingInventory, DailyEndingInventory.id == DailyEndingInventoryItem.inventory_id)
+            .filter(
+                DailyEndingInventory.store_id.in_(active_store_ids),
+                DailyEndingInventory.inventory_date == next_date,
+                DailyEndingInventoryItem.delivery_qty > 0,
+            )
+            .all()
+        )
+        inv_next_del_map = {}
+        for inv_sid, item in next_inv_items:
+            pid = item.product_master_id
+            if not pid and item.product_code is not None:
+                pm_match = product_by_code.get(str(item.product_code).strip())
+                pid = pm_match.id if pm_match else None
+            if pid:
+                k = (inv_sid, pid)
+                inv_next_del_map[k] = inv_next_del_map.get(k, 0) + int(item.delivery_qty or 0)
+        for k, qty in inv_next_del_map.items():
+            if oracle_qty_map.get(k, 0) == 0 and qty > 0:
+                oracle_qty_map[k] = qty
+
+        # Fallback 2: RsoDelivery uploaded for next_date (regular delivery, reviewed or pending tomorrow delivery)
+        next_rso_rows = RsoDelivery.query.filter(
+            RsoDelivery.store_id.in_(active_store_ids),
+            RsoDelivery.report_date == next_date,
+            db.or_(
+                RsoDelivery.upload_source != 'bulk',
+                RsoDelivery.upload_source.is_(None),
+            ),
+        ).all()
+        if next_rso_rows:
+            rso_alias_lookup = {
+                str(norm_alias or '').strip(): int(pm_id)
+                for norm_alias, pm_id in db.session.query(
+                    ProductAlias.normalized_alias, ProductAlias.product_master_id
+                ).all()
+                if str(norm_alias or '').strip() and pm_id is not None
+            }
+            norm_name_lookup = {
+                _normalize_product_name(p.description): p.id
+                for p in products
+                if _normalize_product_name(p.description)
+            }
+            norm_text_lookup = {
+                _normalize_product_text(p.description): p.id
+                for p in products
+                if _normalize_product_text(p.description)
+            }
+            rso_next_del_map = {}
+            for rso_item in next_rso_rows:
+                raw_name = str(rso_item.product_name or '').strip()
+                if not raw_name:
+                    continue
+                alias_key = _normalize_product_text(raw_name)
+                pid = rso_alias_lookup.get(alias_key) if alias_key else None
+                if not pid:
+                    code_match = re.match(r'^(\d+)\s*[-–—]?\s*(.+)$', raw_name)
+                    if code_match:
+                        pm_by_code = product_by_code.get(code_match.group(1).strip())
+                        if pm_by_code:
+                            pid = pm_by_code.id
+                if not pid:
+                    pm_exact = product_by_code.get(raw_name)
+                    if pm_exact:
+                        pid = pm_exact.id
+                if not pid:
+                    pid = norm_name_lookup.get(_normalize_product_name(raw_name))
+                if not pid and alias_key:
+                    pid = norm_text_lookup.get(alias_key)
+                if not pid:
+                    continue
+                qty = int(
+                    rso_item.received_quantity
+                    if rso_item.received_quantity is not None
+                    else (rso_item.quantity or 0)
+                )
+                if qty > 0:
+                    k = (rso_item.store_id, pid)
+                    rso_next_del_map[k] = rso_next_del_map.get(k, 0) + qty
+            for k, qty in rso_next_del_map.items():
+                if oracle_qty_map.get(k, 0) == 0 and qty > 0:
+                    oracle_qty_map[k] = qty
 
     wow_store_del_map = {}
     wow_cluster_del_map = {}
@@ -15565,11 +15656,6 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 sid = inv_id_to_store.get(item.inventory_id)
                 if sid:
                     inv_items_by_store[sid].append(item)
-
-    # 5. ProductMaster lookup
-    products = ProductMaster.query.order_by(ProductMaster.category.asc(), ProductMaster.description.asc()).all()
-    product_by_id = {p.id: p for p in products}
-    product_by_code = {str(p.code): p for p in products if p.code is not None}
 
     # Build SKU map keyed by product_master_id (or synthetic key for unlinked items)
     sku_rows_map = {}
@@ -15733,7 +15819,36 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             }
             store_del_tom_peso[sid] += del_tom_peso
 
-    # Build per-store summary cards
+    # Build per-store summary cards (with sold_qty and 7-day Best Estimate)
+    trend_start = selected_date - _timedelta(days=6)
+    store_sales_7d = {}
+    if active_store_ids:
+        s7_rows = (
+            db.session.query(
+                DailyReport.store_id,
+                DailyReport.report_date,
+                func.sum(DailyReport.pos_net_sales + DailyReport.ci_regular_net_sales),
+            )
+            .filter(
+                DailyReport.store_id.in_(active_store_ids),
+                DailyReport.report_date >= trend_start,
+                DailyReport.report_date <= selected_date,
+                DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+            )
+            .group_by(DailyReport.store_id, DailyReport.report_date)
+            .all()
+        )
+        for sid, dt_val, s_sum in s7_rows:
+            val = float(s_sum or 0.0)
+            if val > 0:
+                store_sales_7d.setdefault(sid, []).append(val)
+
+    store_sold_qty = {sid: 0 for sid in active_store_ids}
+    for entry in sku_rows_map.values():
+        for sid, sdata in entry.get('by_store', {}).items():
+            if sid in store_sold_qty:
+                store_sold_qty[sid] += int(sdata.get('qty_sold') or 0)
+
     store_summaries = []
     for s in active_stores:
         act = actual_by_store.get(s.id, 0.0)
@@ -15745,11 +15860,15 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
         nly = ly_next.get(s.id, 0.0)
         var = ei_p + dtom - ntgt
         w_p = store_wastage_peso.get(s.id, 0.0)
+        s_days = store_sales_7d.get(s.id, [])
+        best_est = (sum(s_days) / len(s_days)) if s_days else ntgt
         inv_obj = inv_by_store.get(s.id)
         store_summaries.append({
             'id': s.id,
             'name': s.name,
             'actual': act,
+            'sold_qty': store_sold_qty.get(s.id, 0),
+            'best_estimate': round(best_est, 2),
             'target': tgt,
             'ly': ly,
             'vs_tgt_pct': ((act / tgt - 1) * 100.0) if tgt > 0 else None,
@@ -15786,6 +15905,8 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
     cluster_kpis = {
         'actual': c_actual,
+        'sold_qty': sum(x['sold_qty'] for x in store_summaries),
+        'best_estimate': round(sum(x['best_estimate'] for x in store_summaries), 2),
         'target': c_target,
         'ly': c_ly,
         'vs_tgt_pct': ((c_actual / c_target - 1) * 100.0) if c_target > 0 else None,
@@ -15840,6 +15961,58 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     ]
     alerts.sort(key=lambda r: (-(r['wastage_amount']), -(r['ending_d3_qty'] * r['srp'])))
 
+    # 7-day Wastage & Sales trend for WOW Dashboard
+    trend_start = selected_date - _timedelta(days=6)
+    trend_wastage_by_date = {}
+    trend_sales_by_date = {}
+    if active_store_ids:
+        w_rows = (
+            db.session.query(
+                DailyEndingInventory.inventory_date,
+                func.sum(DailyEndingInventoryItem.wastage_amount),
+            )
+            .join(DailyEndingInventoryItem, DailyEndingInventoryItem.inventory_id == DailyEndingInventory.id)
+            .filter(
+                DailyEndingInventory.store_id.in_(active_store_ids),
+                DailyEndingInventory.inventory_date >= trend_start,
+                DailyEndingInventory.inventory_date <= selected_date,
+            )
+            .group_by(DailyEndingInventory.inventory_date)
+            .all()
+        )
+        for dt_val, w_sum in w_rows:
+            trend_wastage_by_date[dt_val] = float(w_sum or 0.0)
+
+        s_rows = (
+            db.session.query(
+                DailyReport.report_date,
+                func.sum(DailyReport.pos_net_sales + DailyReport.ci_regular_net_sales),
+            )
+            .filter(
+                DailyReport.store_id.in_(active_store_ids),
+                DailyReport.report_date >= trend_start,
+                DailyReport.report_date <= selected_date,
+                DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+            )
+            .group_by(DailyReport.report_date)
+            .all()
+        )
+        for dt_val, s_sum in s_rows:
+            trend_sales_by_date[dt_val] = float(s_sum or 0.0)
+
+    trend_7d = []
+    for offset in range(7):
+        d = trend_start + _timedelta(days=offset)
+        w_val = trend_wastage_by_date.get(d, 0.0)
+        s_val = trend_sales_by_date.get(d, 0.0)
+        trend_7d.append({
+            'date': d.strftime('%Y-%m-%d'),
+            'label': f"{d.month}/{d.day}",
+            'wastage_peso': round(w_val, 2),
+            'sales_peso': round(s_val, 2),
+            'wastage_pct': round((w_val / s_val * 100.0), 2) if s_val > 0 else 0.0,
+        })
+
     return {
         'selected_date': selected_date,
         'next_date': next_date,
@@ -15849,7 +16022,100 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
         'sku_rows': sku_rows,
         'grouped_sku_rows': grouped_sku_rows,
         'alerts': alerts,
+        'trend_7d': trend_7d,
     }
+
+
+def _build_wow_cluster_comparison(selected_date):
+    """Build per-cluster WOW comparison for Admin / Superadmin / GM / Area Manager."""
+    from datetime import timedelta as _timedelta
+    from .models import Store, DailyReport, StoreTarget, DailyEndingInventory, DailyEndingInventoryItem
+
+    clusters = _get_accessible_wow_clusters()
+    if not clusters:
+        return []
+
+    next_date = selected_date + _timedelta(days=1)
+    trend_start = selected_date - _timedelta(days=6)
+    cluster_ids = [c.id for c in clusters]
+    all_stores = Store.query.filter(Store.cluster_id.in_(cluster_ids)).all()
+    all_stores = _apply_store_scope_filter(all_stores, request)
+    store_to_cluster = {s.id: s.cluster_id for s in all_stores}
+    store_ids = list(store_to_cluster.keys())
+
+    actual_by_c = {cid: 0.0 for cid in cluster_ids}
+    next_tgt_by_c = {cid: 0.0 for cid in cluster_ids}
+    ei_by_c = {cid: 0.0 for cid in cluster_ids}
+    wastage_by_c = {cid: 0.0 for cid in cluster_ids}
+    sold_qty_by_c = {cid: 0 for cid in cluster_ids}
+    sales_7d_by_c = {cid: {} for cid in cluster_ids}
+
+    if store_ids:
+        for sid, r_date, s_sum in (
+            db.session.query(
+                DailyReport.store_id,
+                DailyReport.report_date,
+                func.sum(DailyReport.pos_net_sales + DailyReport.ci_regular_net_sales),
+            )
+            .filter(
+                DailyReport.store_id.in_(store_ids),
+                DailyReport.report_date >= trend_start,
+                DailyReport.report_date <= selected_date,
+                DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+            )
+            .group_by(DailyReport.store_id, DailyReport.report_date)
+            .all()
+        ):
+            cid = store_to_cluster.get(sid)
+            if not cid:
+                continue
+            val = float(s_sum or 0.0)
+            if r_date == selected_date:
+                actual_by_c[cid] += val
+            if val > 0:
+                sales_7d_by_c[cid][r_date] = sales_7d_by_c[cid].get(r_date, 0.0) + val
+
+        for t in StoreTarget.query.filter(StoreTarget.store_id.in_(store_ids), StoreTarget.target_date == next_date).all():
+            cid = store_to_cluster.get(t.store_id)
+            if cid:
+                next_tgt_by_c[cid] += float(t.target_net or 0.0)
+
+        for sid, ei_sum, w_sum, q_sum in (
+            db.session.query(
+                DailyEndingInventory.store_id,
+                func.sum(DailyEndingInventoryItem.total_peso_srp),
+                func.sum(DailyEndingInventoryItem.wastage_amount),
+                func.sum(DailyEndingInventoryItem.quantity_sold),
+            )
+            .join(DailyEndingInventoryItem, DailyEndingInventoryItem.inventory_id == DailyEndingInventory.id)
+            .filter(
+                DailyEndingInventory.store_id.in_(store_ids),
+                DailyEndingInventory.inventory_date == selected_date,
+            )
+            .group_by(DailyEndingInventory.store_id)
+            .all()
+        ):
+            cid = store_to_cluster.get(sid)
+            if cid:
+                ei_by_c[cid] += float(ei_sum or 0.0)
+                wastage_by_c[cid] += float(w_sum or 0.0)
+                sold_qty_by_c[cid] += int(q_sum or 0)
+
+    result = []
+    for c in clusters:
+        days_map = sales_7d_by_c.get(c.id, {})
+        best_est = (sum(days_map.values()) / len(days_map)) if days_map else next_tgt_by_c[c.id]
+        result.append({
+            'id': c.id,
+            'name': c.name,
+            'actual': round(actual_by_c[c.id], 2),
+            'sold_qty': sold_qty_by_c[c.id],
+            'best_estimate': round(best_est, 2),
+            'ei_peso': round(ei_by_c[c.id], 2),
+            'next_day_tgt': round(next_tgt_by_c[c.id], 2),
+            'wastage_peso': round(wastage_by_c[c.id], 2),
+        })
+    return result
 
 
 @views.route('/cluster-manager/wow')
@@ -15875,6 +16141,7 @@ def cluster_manager_wow():
         store_filter = None
 
     wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    wow_data['cluster_comparison'] = _build_wow_cluster_comparison(selected_date)
     cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
     d2_dt = selected_date + _timedelta(days=2)
     d5_dt = selected_date + _timedelta(days=5)
@@ -15924,6 +16191,7 @@ def admin_wow_page():
         store_filter = None
 
     wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
+    wow_data['cluster_comparison'] = _build_wow_cluster_comparison(selected_date)
     cluster_sidebar_stores = _build_cluster_sidebar_stores(stores)
     d2_dt = selected_date + _timedelta(days=2)
     d5_dt = selected_date + _timedelta(days=5)

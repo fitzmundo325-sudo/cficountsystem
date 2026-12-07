@@ -313,6 +313,9 @@
       renderMatrix(data);
       renderStores(data);
       renderAlerts(data);
+      if (state.activeTab === 'dashboard') {
+        renderWowDashboardCharts(data);
+      }
       if (pushHistory) {
         const url = new URL(window.location.href);
         if (state.clusterId) url.searchParams.set('cluster_id', state.clusterId);
@@ -326,6 +329,235 @@
     } finally {
       setLoading(false);
     }
+  }
+
+  let wowCharts = {};
+
+  function destroyWowChart(key) {
+    if (wowCharts[key]) {
+      wowCharts[key].destroy();
+      wowCharts[key] = null;
+    }
+  }
+
+  function renderWowDashboardCharts(data) {
+    if (!data || typeof Chart === 'undefined') return;
+
+    const kpis = data.cluster_kpis || {};
+    const fmtInt = v => Math.round(Number(v || 0)).toLocaleString('en-US');
+    if (byId('wowDashSoldQty')) byId('wowDashSoldQty').textContent = fmtInt(kpis.sold_qty);
+    if (byId('wowDashSoldSales')) byId('wowDashSoldSales').textContent = fmtInt(kpis.actual);
+    if (byId('wowDashBestEstimate')) byId('wowDashBestEstimate').textContent = fmtInt(kpis.best_estimate);
+    if (byId('wowDashStockBalance')) byId('wowDashStockBalance').textContent = fmtInt((kpis.ei_peso || 0) + (kpis.delivery_tom || 0));
+    if (byId('wowDashWastage')) byId('wowDashWastage').textContent = fmtInt(kpis.wastage_peso);
+
+    // 1. 7-Day Sold & Wastage Trend
+    const trend = data.trend_7d || [];
+    destroyWowChart('trend');
+    const trendCtx = byId('wowTrendChart')?.getContext('2d');
+    if (trendCtx) {
+      wowCharts.trend = new Chart(trendCtx, {
+        type: 'bar',
+        data: {
+          labels: trend.map(t => t.label),
+          datasets: [
+            {
+              label: 'Sold (Sales)',
+              data: trend.map(t => Math.round(t.sales_peso || 0)),
+              backgroundColor: 'rgba(16, 185, 129, 0.72)',
+              borderColor: 'rgb(5, 150, 105)',
+              borderWidth: 1,
+              borderRadius: 6,
+              yAxisID: 'y',
+            },
+            {
+              label: 'Wastage Amt',
+              data: trend.map(t => t.wastage_peso),
+              backgroundColor: 'rgba(244, 63, 94, 0.72)',
+              borderColor: 'rgb(225, 29, 72)',
+              borderWidth: 1,
+              borderRadius: 6,
+              yAxisID: 'y',
+            },
+            {
+              type: 'line',
+              label: 'Wastage % to Sales',
+              data: trend.map(t => t.wastage_pct),
+              borderColor: 'rgb(217, 119, 6)',
+              backgroundColor: 'rgba(245, 158, 11, 0.15)',
+              tension: 0.3,
+              fill: false,
+              yAxisID: 'y1',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, title: { display: true, text: 'Amount' } },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '%' } },
+          },
+        },
+      });
+    }
+
+    // 2. Per-Cluster (Admin/GM/Area) or Per-Store (Cluster Manager) Comparison
+    const clusterComparison = data.cluster_comparison || [];
+    const isMultiCluster = Array.isArray(clusterComparison) && clusterComparison.length > 0;
+    const rows = isMultiCluster ? clusterComparison : (data.store_summaries || []);
+    if (byId('wowComparisonTitle')) {
+      byId('wowComparisonTitle').textContent = isMultiCluster
+        ? 'Per-Cluster Sold, Best Estimate & Stock'
+        : 'Per-Store Sold, Best Estimate & Stock';
+    }
+    if (byId('wowComparisonSub')) {
+      byId('wowComparisonSub').textContent = isMultiCluster
+        ? 'Sold (Net Sales), Best Estimate (7d Avg), EI Peso, Next Tgt & Wastage'
+        : 'Sold (Net Sales), Best Estimate (7d Avg), EI + Del Tom, Next Tgt & Wastage';
+    }
+    destroyWowChart('store');
+    const storeCtx = byId('wowStoreChart')?.getContext('2d');
+    if (storeCtx) {
+      wowCharts.store = new Chart(storeCtx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.name),
+          datasets: [
+            {
+              label: 'Sold (Sales)',
+              data: rows.map(r => Math.round(r.actual || 0)),
+              backgroundColor: 'rgba(16, 185, 129, 0.78)',
+              borderRadius: 6,
+            },
+            {
+              label: 'Best Estimate',
+              data: rows.map(r => Math.round(r.best_estimate || 0)),
+              backgroundColor: 'rgba(245, 158, 11, 0.78)',
+              borderRadius: 6,
+            },
+            {
+              label: isMultiCluster ? 'EI Peso' : 'EI + Del Tom',
+              data: rows.map(r => Math.round((r.ei_peso || 0) + (isMultiCluster ? 0 : (r.delivery_tom || 0)))),
+              backgroundColor: 'rgba(14, 165, 233, 0.75)',
+              borderRadius: 6,
+            },
+            {
+              label: 'Next Day Tgt',
+              data: rows.map(r => Math.round(r.next_day_tgt || 0)),
+              backgroundColor: 'rgba(99, 102, 241, 0.72)',
+              borderRadius: 6,
+            },
+            {
+              label: 'Wastage',
+              data: rows.map(r => Math.round(r.wastage_peso || 0)),
+              backgroundColor: 'rgba(244, 63, 94, 0.8)',
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true } },
+        },
+      });
+    }
+
+    // 3. Top 10 Wastage SKUs
+    const allSkus = [];
+    (data.grouped_sku_rows || []).forEach(g => (g.items || []).forEach(i => allSkus.push(i)));
+    const topWaste = allSkus
+      .filter(s => Number(s.wastage_amount || 0) > 0)
+      .sort((a, b) => Number(b.wastage_amount || 0) - Number(a.wastage_amount || 0))
+      .slice(0, 10);
+    destroyWowChart('topWaste');
+    const topCtx = byId('wowTopWasteChart')?.getContext('2d');
+    if (topCtx) {
+      wowCharts.topWaste = new Chart(topCtx, {
+        type: 'bar',
+        data: {
+          labels: topWaste.length ? topWaste.map(s => s.description) : ['No wastage recorded'],
+          datasets: [{
+            label: 'Wastage Amt',
+            data: topWaste.length ? topWaste.map(s => Math.round(s.wastage_amount || 0)) : [0],
+            backgroundColor: 'rgba(244, 63, 94, 0.78)',
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true } },
+        },
+      });
+    }
+
+    // 4. Category Expiry Aging
+    const conso = data.cluster_conso || {};
+    const labels = data.labels || {};
+    const cats = ['GREETING CAKES', 'ROLLS', 'PREMIUM', 'PBD'];
+    destroyWowChart('aging');
+    const agingCtx = byId('wowAgingChart')?.getContext('2d');
+    if (agingCtx) {
+      wowCharts.aging = new Chart(agingCtx, {
+        type: 'bar',
+        data: {
+          labels: cats,
+          datasets: [
+            { label: labels.d5 || 'D+5', data: cats.map(c => Number(conso[c]?.d5 || 0)), backgroundColor: 'rgba(16, 185, 129, 0.78)' },
+            { label: labels.d4 || 'D+4', data: cats.map(c => Number(conso[c]?.d4 || 0)), backgroundColor: 'rgba(14, 165, 233, 0.78)' },
+            { label: labels.d3 || 'D+3', data: cats.map(c => Number(conso[c]?.d3 || 0)), backgroundColor: 'rgba(245, 158, 11, 0.85)' },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+        },
+      });
+    }
+
+    // 5-8. Top 10 GRP & PBD (Volume + Vulnerable Day 3)
+    const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
+    const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
+    const renderTopHorizontalBar = (chartKey, canvasId, items, metricKey, label, color, emptyLabel) => {
+      const top = items
+        .filter(s => Number(s[metricKey] || 0) > 0)
+        .sort((a, b) => Number(b[metricKey] || 0) - Number(a[metricKey] || 0))
+        .slice(0, 10);
+      destroyWowChart(chartKey);
+      const ctx = byId(canvasId)?.getContext('2d');
+      if (!ctx) return;
+      wowCharts[chartKey] = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: top.length ? top.map(s => s.description) : [emptyLabel],
+          datasets: [{
+            label,
+            data: top.length ? top.map(s => Math.round(Number(s[metricKey] || 0))) : [0],
+            backgroundColor: color,
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true } },
+        },
+      });
+    };
+
+    const grpSkus = allSkus.filter(s => grpGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+    const pbdSkus = allSkus.filter(s => pbdGroups.has(String(s.wow_group || '').trim().toUpperCase()));
+    renderTopHorizontalBar('topGrpVol', 'wowTopGrpVolumeChart', grpSkus, 'qty_sold', 'Qty Sold', 'rgba(16, 185, 129, 0.78)', 'No GRP sales recorded');
+    renderTopHorizontalBar('topGrpVuln', 'wowTopGrpVulnChart', grpSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(245, 158, 11, 0.85)', 'No GRP Day 3 stock');
+    renderTopHorizontalBar('topPbdVol', 'wowTopPbdVolumeChart', pbdSkus, 'qty_sold', 'Qty Sold', 'rgba(14, 165, 233, 0.78)', 'No PBD sales recorded');
+    renderTopHorizontalBar('topPbdVuln', 'wowTopPbdVulnChart', pbdSkus, 'ending_d3_qty', (labels.d3 || 'Day 3') + ' Qty', 'rgba(249, 115, 22, 0.85)', 'No PBD Day 3 stock');
   }
 
   window.switchWowTab = function (tab) {
@@ -344,6 +576,9 @@
     }
     const filterBar = byId('wowFilterBar');
     if (filterBar) filterBar.classList.toggle('hidden', tab !== 'matrix');
+    if (tab === 'dashboard' && state.data) {
+      renderWowDashboardCharts(state.data);
+    }
   };
 
   window.selectWowCategory = function (btn) {

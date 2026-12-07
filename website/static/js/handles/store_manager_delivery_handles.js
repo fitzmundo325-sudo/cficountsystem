@@ -175,7 +175,30 @@ function renderHeader() {
 	setText('finalized-date', dateValue);
 	document.title = 'Delivery - ' + storeName;
 
-	if(reportDateInput) reportDateInput.value = dateValue;
+	if(reportDateInput) {
+		reportDateInput.value = dateValue;
+		if(DELIVERY_STATE.today) {
+			let tmr = new Date(DELIVERY_STATE.today + 'T00:00:00');
+			tmr.setDate(tmr.getDate() + 1);
+			let tmrIso = [
+				tmr.getFullYear(),
+				String(tmr.getMonth() + 1).padStart(2, '0'),
+				String(tmr.getDate()).padStart(2, '0')
+			].join('-');
+			reportDateInput.max = tmrIso;
+			let tmrBtn = byId('delivery-tomorrow-toggle-btn');
+			if(tmrBtn) {
+				tmrBtn.classList.remove('hidden');
+				let isTomorrow = dateValue === tmrIso;
+				tmrBtn.dataset.targetDate = isTomorrow ? DELIVERY_STATE.today : tmrIso;
+				tmrBtn.textContent = isTomorrow ? 'Viewing Del Tomorrow · Back to Today' : 'Del Tomorrow (' + tmrIso + ')';
+				tmrBtn.classList.toggle('bg-amber-600', isTomorrow);
+				tmrBtn.classList.toggle('hover:bg-amber-700', isTomorrow);
+				tmrBtn.classList.toggle('bg-sky-600', !isTomorrow);
+				tmrBtn.classList.toggle('hover:bg-sky-700', !isTomorrow);
+			}
+		}
+	}
 
 	document.querySelectorAll('.rso-report-date-field').forEach(function(field) {
 		field.value = dateValue;
@@ -1224,6 +1247,15 @@ function handleWindowScroll() {
 if(reportDateInput) {
 	reportDateInput.addEventListener('change', handleReportDateChange);
 	reportDateInput.addEventListener('input', syncRsoDateFields);
+}
+let tmrToggleBtn = byId('delivery-tomorrow-toggle-btn');
+if(tmrToggleBtn) {
+	tmrToggleBtn.addEventListener('click', function() {
+		let targetDate = tmrToggleBtn.dataset.targetDate;
+		if(targetDate) {
+			window.location.href = DELIVERY_ROUTES.page + '?date=' + encodeURIComponent(targetDate);
+		}
+	});
 }
 if(deliveryBody) {
 	deliveryBody.addEventListener('click', handleBodyClick);
