@@ -9122,6 +9122,303 @@ def store_manager_delivery_data():
 
 
 
+# Store Manager - TAF Charge SL ===========================
+
+
+def _taf_form_guard():
+    if current_user.role != 'Store Manager':
+        return None, {'type': 'error', 'message': 'Access denied. Only Store Managers can access this page.'}
+    store = Store.query.filter_by(manager_id=current_user.id).first()
+    if not store:
+        return None, {'type': 'error', 'message': 'You are not assigned to any store yet.'}
+    return store, None
+
+
+@api_handles.route('/store_manager_taf_form', methods=['GET', 'POST'])
+@login_required
+def store_manager_taf_form_data():
+    store, error = _taf_form_guard()
+    if error:
+        return error
+
+    today_date = date.today()
+    selected_date = _parse_iso_date(request.form.get('date') or request.args.get('date')) or today_date
+    if selected_date > today_date:
+        selected_date = today_date
+
+    product_rows = (
+        ProductMaster.query
+        .with_entities(ProductMaster.description, ProductMaster.tp)
+        .order_by(ProductMaster.description.asc())
+        .all()
+    )
+    product_names = []
+    product_price_map = {}
+    for row in product_rows:
+        product_name = str(getattr(row, 'description', '') or '').strip()
+        if not product_name:
+            continue
+        product_names.append(product_name)
+        tp_value = getattr(row, 'tp', None)
+        if tp_value is not None:
+            product_price_map[product_name] = float(tp_value)
+
+    all_stores = Store.query.order_by(Store.name.asc()).all()
+    force_taf_guide = str(request.form.get('guide') or request.args.get('guide') or '').strip() == '1'
+    show_taf_guide = force_taf_guide or TafTransfer.query.filter_by(store_id=store.id).first() is None
+
+    supply_categories = (
+        db.session.query(SupplyItem.category)
+        .filter(SupplyItem.category.isnot(None), SupplyItem.category != '')
+        .distinct()
+        .order_by(SupplyItem.category.asc())
+        .all()
+    )
+    supply_items = SupplyItem.query.order_by(SupplyItem.category.asc(), SupplyItem.item_name.asc()).all()
+    supply_requests = (
+        SupplyRequest.query
+        .options(db.selectinload(SupplyRequest.items))
+        .filter(SupplyRequest.store_id == store.id)
+        .order_by(SupplyRequest.created_at.desc(), SupplyRequest.id.desc())
+        .all()
+    )
+
+    supply_requests_payload = []
+    for supply_request in supply_requests:
+        requester = getattr(supply_request, 'requester', None)
+        approver = getattr(supply_request, 'approver', None)
+        rejecter = getattr(supply_request, 'rejecter', None)
+        supply_requests_payload.append({
+            'id': int(supply_request.id),
+            'request_no': supply_request.request_no,
+            'created_at_label': supply_request.created_at.strftime('%b %d, %Y %I:%M %p') if supply_request.created_at else '',
+            'status': supply_request.status or '',
+            'requester_name': requester.username if requester else '-',
+            'remarks': supply_request.remarks or '',
+            'approver_name': approver.username if approver else '',
+            'rejecter_name': rejecter.username if rejecter else '',
+            'items': [
+                {
+                    'item_name': line.item_name,
+                    'category': line.category or '-',
+                    'quantity': int(line.quantity or 0),
+                }
+                for line in supply_request.items
+            ],
+        })
+
+    return {
+        'type': 'success',
+        'store': {'id': int(store.id), 'name': store.name},
+        'today': today_date.strftime('%Y-%m-%d'),
+        'selected_date': selected_date.strftime('%Y-%m-%d'),
+        'taf_date_finalized': bool(_is_operational_day_finalized(store.id, selected_date)),
+        'product_names': product_names,
+        'product_price_map': product_price_map,
+        'stores': [store_option.name for store_option in all_stores],
+        'show_taf_guide': show_taf_guide,
+        'supply_categories': [row[0] for row in supply_categories],
+        'supply_items': [
+            {
+                'id': int(item.id),
+                'item_name': item.item_name,
+                'category': item.category or '',
+                'available_stock': int(item.available_stock or 0),
+            }
+            for item in supply_items
+        ],
+        'supply_requests': supply_requests_payload,
+    }
+
+
+@api_handles.route('/store_manager_taf_submit', methods=['POST'])
+@login_required
+def store_manager_taf_submit():
+    store, error = _taf_form_guard()
+    if error:
+        return error
+
+    today_date = date.today()
+    transaction_type = str(request.form.get('transaction_type', '') or '').strip()
+    allowed_transaction_types = {'Product Transfer', 'Wastage Transfer', 'EGI Plant Transfer', 'Supplies Transfer'}
+    if transaction_type not in allowed_transaction_types:
+        return {'type': 'error', 'message': 'Only Product Transfer, Wastage Transfer, EGI Plant Transfer, and Supplies Transfer submission are enabled for now.'}
+    is_egi_plant_transfer = transaction_type == 'EGI Plant Transfer'
+
+    taf_date = _parse_iso_date(request.form.get('taf_date')) or today_date
+    if taf_date > today_date:
+        return {'type': 'error', 'message': 'Transaction date cannot be in the future.'}
+
+    if transaction_type == 'Wastage Transfer' and _is_operational_day_finalized(store.id, taf_date):
+        return {
+            'type': 'error',
+            'message': (
+                f'End of Day is already done for {taf_date.strftime("%B %d, %Y")}. '
+                'Wastage can no longer be entered or edited for this date. Contact an Admin to unfinalize the day.'
+            ),
+        }
+
+    transfer_from = str(request.form.get('transfer_from', '') or '').strip() or str(store.name or '').strip()
+    transfer_to = str(request.form.get('transfer_to', '') or '').strip()
+    prepared_by_name = str(request.form.get('prepared_by_name', '') or '').strip()
+    received_by_name = str(request.form.get('received_by_name', '') or '').strip()
+
+    if not transfer_to:
+        return {'type': 'error', 'message': f'Transfer To is required for {transaction_type}.'}
+    if not prepared_by_name:
+        return {'type': 'error', 'message': 'Prepared By (Name) is required.'}
+
+    item_names = request.form.getlist('item_name[]')
+    unit_costs = request.form.getlist('unit_cost[]')
+    quantities = request.form.getlist('qty[]')
+    remarks_list = request.form.getlist('remarks[]')
+    row_count = max(len(item_names), len(unit_costs), len(quantities), len(remarks_list))
+
+    product_master_name_map = {
+        _normalize_product_name(description): str(description or '').strip()
+        for (description,) in (
+            db.session.query(ProductMaster.description)
+            .filter(ProductMaster.description.isnot(None))
+            .all()
+        )
+        if _normalize_product_name(description)
+    }
+
+    parsed_items = []
+    for idx in range(row_count):
+        raw_item_name = item_names[idx] if idx < len(item_names) else ''
+        raw_unit_cost = unit_costs[idx] if idx < len(unit_costs) else ''
+        raw_quantity = quantities[idx] if idx < len(quantities) else ''
+        raw_remarks = remarks_list[idx] if idx < len(remarks_list) else ''
+
+        item_name = str(raw_item_name or '').strip()
+        remarks = str(raw_remarks or '').strip()
+        unit_cost = _parse_float(raw_unit_cost, default=0.0)
+        quantity = _parse_int(raw_quantity, default=0)
+
+        row_is_empty = (
+            not item_name
+            and not str(raw_unit_cost or '').strip()
+            and not str(raw_quantity or '').strip()
+            and not remarks
+        )
+        if row_is_empty:
+            continue
+        if not item_name:
+            return {'type': 'error', 'message': f'Item Name is required on row {idx + 1}.'}
+        canonical_item_name = product_master_name_map.get(_normalize_product_name(item_name))
+        if not canonical_item_name:
+            return {'type': 'error', 'message': f'Please select a valid Product Master item on row {idx + 1}.'}
+        item_name = canonical_item_name
+        if quantity <= 0:
+            return {'type': 'error', 'message': f'Qty must be greater than 0 on row {idx + 1}.'}
+        if unit_cost < 0:
+            return {'type': 'error', 'message': f'Unit Cost cannot be negative on row {idx + 1}.'}
+
+        line_total = float(unit_cost * quantity)
+        parsed_items.append({
+            'item_name': item_name,
+            'unit_cost': float(unit_cost),
+            'quantity': int(quantity),
+            'line_total': line_total,
+            'remarks': remarks or None,
+        })
+
+    if not parsed_items:
+        return {'type': 'error', 'message': f'Please add at least one {transaction_type} item before submitting.'}
+
+    control_no = str(request.form.get('control_no', '') or '').strip()
+    if not control_no:
+        return {'type': 'error', 'message': 'Control Number is required.'}
+
+    existing_transfer = TafTransfer.query.filter_by(control_no=control_no).first()
+    if existing_transfer:
+        return {'type': 'error', 'message': f'Control Number "{control_no}" already exists. Please use a unique control number.'}
+
+    grand_total = float(sum(item['line_total'] for item in parsed_items))
+
+    try:
+        transfer_record = TafTransfer(
+            store_id=store.id,
+            transaction_date=taf_date,
+            control_no=control_no,
+            transaction_type=transaction_type,
+            transfer_from=transfer_from,
+            transfer_to=transfer_to,
+            prepared_by_name=prepared_by_name,
+            received_by_name=(received_by_name or 'EGI Plant') if is_egi_plant_transfer else (received_by_name or None),
+            status='Received' if is_egi_plant_transfer else 'Pending',
+            grand_total=grand_total,
+            submitted_by=current_user.id,
+        )
+        db.session.add(transfer_record)
+        db.session.flush()
+
+        for item in parsed_items:
+            db.session.add(
+                TafTransferItem(
+                    transfer_id=transfer_record.id,
+                    item_name=item['item_name'],
+                    unit_cost=item['unit_cost'],
+                    quantity=item['quantity'],
+                    received_quantity=item['quantity'] if is_egi_plant_transfer else None,
+                    short_over_qty=0,
+                    line_total=item['line_total'],
+                    remarks=item['remarks'],
+                )
+            )
+
+        if transaction_type == 'Wastage Transfer':
+            db.session.flush()
+            _update_inventory_wastage_on_receive(transfer_record, [])
+        elif is_egi_plant_transfer:
+            db.session.flush()
+            _update_inventory_trans_quantities(transfer_record, parsed_items)
+
+        try:
+            log_audit_event(
+                action={
+                    'Product Transfer': 'taf.product_transfer.submit',
+                    'Wastage Transfer': 'taf.wastage_transfer.submit',
+                    'EGI Plant Transfer': 'taf.egi_plant_transfer.submit',
+                }.get(transaction_type, 'taf.transfer.submit'),
+                entity_type='TafTransfer',
+                entity_id=transfer_record.id,
+                reason=f'Store manager submitted {transaction_type} TAF.',
+                details={
+                    'store_id': store.id,
+                    'transaction_date': taf_date.strftime('%Y-%m-%d'),
+                    'control_no': control_no,
+                    'transaction_type': transaction_type,
+                    'status': transfer_record.status,
+                    'item_count': len(parsed_items),
+                    'grand_total': round(grand_total, 2),
+                },
+            )
+        except Exception:
+            current_app.logger.exception('TAF audit log failed for %s %s', transaction_type, control_no)
+
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Control Number "{control_no}" was already submitted. Please refresh the form and try again with the next control number.'}
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception('TAF submit database error for %s %s', transaction_type, control_no)
+        return {'type': 'error', 'message': 'Unable to submit this TAF due to a database issue. Please refresh the form and try again.'}
+
+    return {
+        'type': 'success',
+        'message': f'{transaction_type} submitted successfully. Control No: {control_no}',
+        'taf_date': taf_date.strftime('%Y-%m-%d'),
+        'control_no': control_no,
+    }
+
+
+
+
+
+
 # ================================
 # Store Manager Section End
 # ================================
