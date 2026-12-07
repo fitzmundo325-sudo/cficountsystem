@@ -1,4 +1,10 @@
 let POS_STATE = null;
+let scanInProgress = false;
+let clearInProgress = false;
+let saveInProgress = false;
+let saveButtonLabel = null;
+let deleteAllInProgress = false;
+let zUploadInProgress = false;
 let motifChargePayload = null;
 let motifProductOptions = [];
 let motifBreakdownKey = '';
@@ -168,8 +174,18 @@ function handlePosSoldLoadError() {
   notifyPos('Unable to load POS Sold data. Please refresh the page.', 'error');
 }
 
-function loadPosSold() {
-  fetch(POS_SOLD_ROUTES.data + window.location.search, { headers: { 'Accept': 'application/json' } })
+function buildPosSoldDataUrl(extraParams) {
+  let params = new URLSearchParams(window.location.search);
+  let extra = extraParams || {};
+  Object.keys(extra).forEach(function(key) {
+    params.set(key, extra[key]);
+  });
+  let query = params.toString();
+  return POS_SOLD_ROUTES.data + (query ? '?' + query : '');
+}
+
+function loadPosSold(extraParams) {
+  fetch(buildPosSoldDataUrl(extraParams), { headers: { 'Accept': 'application/json' } })
     .then(readJsonResponse)
     .then(handlePosSoldLoaded)
     .catch(handlePosSoldLoadError);
@@ -210,12 +226,44 @@ function handleScanSuccessNotice() {
   removeUrlParams(['pos_scan_success', 'pos_scan_rows']);
 }
 
-function applyFormActions() {
-  if (scanForm) scanForm.action = POS_SOLD_ROUTES.scan;
-  if (posSaveForm) posSaveForm.action = POS_SOLD_ROUTES.save;
-  if (clearPosInlineForm) clearPosInlineForm.action = POS_SOLD_ROUTES.clear;
-  if (deleteAllForm) deleteAllForm.action = POS_SOLD_ROUTES.deleteAll;
-  if (zLateForm) zLateForm.action = POS_SOLD_ROUTES.zReadingUpload;
+function setScanBusy(busy) {
+  let scanButton = byId('pos-scan-guide-target');
+  if (!scanButton) return;
+  scanButton.disabled = busy;
+  scanButton.textContent = busy ? 'Scanning...' : 'Scan Data';
+  scanButton.classList.toggle('cursor-not-allowed', busy);
+  scanButton.classList.toggle('opacity-70', busy);
+}
+
+function finishScan() {
+  scanInProgress = false;
+  setScanBusy(false);
+}
+
+function handleScanError() {
+  finishScan();
+  notifyPos('Error uploading POS sold file.', 'error');
+}
+
+function handleScanResponse(data) {
+  finishScan();
+  if (!data || data.type !== 'success') {
+    notifyPos((data && data.message) || 'Error uploading POS sold file.', 'error');
+    return;
+  }
+  window.history.replaceState({}, '', POS_SOLD_ROUTES.page + '?date=' + encodeURIComponent(data.report_date));
+  loadPosSold({ date: data.report_date, pos_scan_success: '1', pos_scan_rows: data.rows_extracted });
+}
+
+function handleScanSubmit(event) {
+  event.preventDefault();
+  if (scanInProgress) return;
+  scanInProgress = true;
+  setScanBusy(true);
+  fetch(POS_SOLD_ROUTES.scan, { method: 'POST', body: new FormData(scanForm), headers: { 'Accept': 'application/json' } })
+    .then(readJsonResponse)
+    .then(handleScanResponse)
+    .catch(handleScanError);
 }
 
 
@@ -484,12 +532,50 @@ function shouldPromptForMotifBreakdown() {
   return Boolean(motifChargePayload && motifChargePayload.detected && !hasCompleteMotifBreakdown());
 }
 
+function setSaveBusy(busy) {
+  if (!goDailySummaryBtn) return;
+  if (busy) {
+    saveButtonLabel = goDailySummaryBtn.textContent;
+    goDailySummaryBtn.textContent = 'Saving...';
+  } else if (saveButtonLabel !== null) {
+    goDailySummaryBtn.textContent = saveButtonLabel;
+  }
+  goDailySummaryBtn.disabled = busy;
+  goDailySummaryBtn.classList.toggle('cursor-not-allowed', busy);
+  goDailySummaryBtn.classList.toggle('opacity-70', busy);
+}
+
+function handleSaveError() {
+  saveInProgress = false;
+  setSaveBusy(false);
+  notifyPos('Error saving POS Sold.', 'error');
+}
+
+function handleSaveResponse(data) {
+  saveInProgress = false;
+  if (!data || data.type !== 'success') {
+    setSaveBusy(false);
+    notifyPos((data && data.message) || 'Error saving POS Sold.', 'error');
+    return;
+  }
+  notifyPos(data.message, data.level || 'success');
+  if (data.redirect_to === 'pos_sold') {
+    setSaveBusy(false);
+    window.history.replaceState({}, '', POS_SOLD_ROUTES.page + '?date=' + encodeURIComponent(data.report_date));
+    loadPosSold({ date: data.report_date });
+    return;
+  }
+  window.location.href = POS_SOLD_ROUTES.dailyReport + '?date=' + encodeURIComponent(data.report_date);
+}
+
 function submitPosSave() {
-  if (!posSaveForm || !goDailySummaryBtn || goDailySummaryBtn.disabled) return;
-  goDailySummaryBtn.disabled = true;
-  goDailySummaryBtn.textContent = 'Saving...';
-  goDailySummaryBtn.classList.add('cursor-not-allowed', 'opacity-70');
-  posSaveForm.submit();
+  if (!posSaveForm || !goDailySummaryBtn || goDailySummaryBtn.disabled || saveInProgress) return;
+  saveInProgress = true;
+  setSaveBusy(true);
+  fetch(POS_SOLD_ROUTES.save, { method: 'POST', body: new FormData(posSaveForm), headers: { 'Accept': 'application/json' } })
+    .then(readJsonResponse)
+    .then(handleSaveResponse)
+    .catch(handleSaveError);
 }
 
 function handleGoDailySummary(event) {
@@ -525,13 +611,79 @@ function handleGoDailySummary(event) {
   }
 }
 
+function handleClearError() {
+  clearInProgress = false;
+  notifyPos('Error clearing extracted data.', 'error');
+}
+
+function handleClearResponse(data) {
+  clearInProgress = false;
+  if (!data || data.type !== 'success') {
+    notifyPos((data && data.message) || 'Error clearing extracted data.', 'error');
+    return;
+  }
+  notifyPos(data.message, data.cleared ? 'success' : 'info');
+  loadPosSold({ date: data.report_date });
+}
+
 function handleClearPosInline() {
+  if (clearInProgress) return;
+  clearInProgress = true;
   storageRemove(motifBreakdownKey);
-  if (clearPosInlineForm) clearPosInlineForm.submit();
+  fetch(POS_SOLD_ROUTES.clear, { method: 'POST', body: new FormData(clearPosInlineForm), headers: { 'Accept': 'application/json' } })
+    .then(readJsonResponse)
+    .then(handleClearResponse)
+    .catch(handleClearError);
+}
+
+function handleDeleteAllError() {
+  deleteAllInProgress = false;
+  notifyPos('Error deleting POS Sold data.', 'error');
+}
+
+function handleDeleteAllResponse(data) {
+  deleteAllInProgress = false;
+  if (!data || data.type !== 'success') {
+    notifyPos((data && data.message) || 'Error deleting POS Sold data.', 'error');
+    return;
+  }
+  notifyPos(data.message, data.deleted ? 'success' : 'info');
+  loadPosSold({ date: data.report_date });
 }
 
 function submitDeleteAll() {
-  if (deleteAllForm) deleteAllForm.submit();
+  if (!deleteAllForm || deleteAllInProgress) return;
+  deleteAllInProgress = true;
+  fetch(POS_SOLD_ROUTES.deleteAll, { method: 'POST', body: new FormData(deleteAllForm), headers: { 'Accept': 'application/json' } })
+    .then(readJsonResponse)
+    .then(handleDeleteAllResponse)
+    .catch(handleDeleteAllError);
+}
+
+function handleZLateError() {
+  zUploadInProgress = false;
+  notifyPos('Error uploading Z Reading image.', 'error');
+}
+
+function handleZLateResponse(data) {
+  zUploadInProgress = false;
+  if (!data || data.type !== 'success') {
+    notifyPos((data && data.message) || 'Error uploading Z Reading image.', 'error');
+    return;
+  }
+  notifyPos(data.message, 'success');
+  if (zLateForm) zLateForm.reset();
+  loadPosSold({ date: data.report_date });
+}
+
+function handleZLateSubmit(event) {
+  event.preventDefault();
+  if (zUploadInProgress) return;
+  zUploadInProgress = true;
+  fetch(POS_SOLD_ROUTES.zReadingUpload, { method: 'POST', body: new FormData(zLateForm), headers: { 'Accept': 'application/json' } })
+    .then(readJsonResponse)
+    .then(handleZLateResponse)
+    .catch(handleZLateError);
 }
 
 function handleDeleteAll() {
@@ -1366,6 +1518,7 @@ if (reportDateInput) {
   reportDateInput.addEventListener('input', syncPosDateFields);
 }
 if (posFileInput) posFileInput.addEventListener('change', updatePosFileLabel);
+if (scanForm) scanForm.addEventListener('submit', handleScanSubmit);
 if (zReadingRequiredInput) zReadingRequiredInput.addEventListener('change', handleZReadingChange);
 if (clearPosInlineBtn) clearPosInlineBtn.addEventListener('click', handleClearPosInline);
 if (deleteAllBtn) deleteAllBtn.addEventListener('click', handleDeleteAll);
@@ -1395,5 +1548,6 @@ window.addEventListener('scroll', handleWindowScroll, { passive: true });
 window.addEventListener('popstate', handlePopState);
 document.addEventListener('scroll', handleDocumentScroll, true);
 
-applyFormActions();
+if (zLateForm) zLateForm.addEventListener('submit', handleZLateSubmit);
+
 loadPosSold();

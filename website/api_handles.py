@@ -57,13 +57,26 @@ from .views import (
     _rso_source_filter,
     _split_rso_meta_and_items,
     _enrich_rso_items_with_product_code,
-    _is_operational_day_finalized,
+
     
     
     _extract_pos_sold_items_from_excel,
     _set_pos_sold_draft,
     
-    
+    _get_pos_sold_staging,
+    _get_staged_pos_sold_items,
+    _build_motif_charge_payload_from_pos_items,
+
+    _pop_pos_sold_draft,
+    _validate_saved_motif_rows,
+    _is_allowed_image_filename,
+    _upload_z_reading_to_google_drive,
+    _upload_z_reading_bytes_to_google_drive,
+    _build_complete_pos_quantities,
+    _ensure_invensync_inventory_for_pos_save,
+    _reconcile_pos_sold_quantities_to_inventory,
+    _ensure_daily_report_exists,
+    _commit_pos_sold_from_staging_items,
     
     _get_team_name,
     _build_cluster_sidebar_stores,
@@ -8916,6 +8929,348 @@ def store_manager_pos_sold_scan():
         db.session.rollback()
         return {'type': 'error', 'message': f'Error uploading POS sold file: {str(exc)}'}
 
+
+
+@api_handles.route('/store_manager_pos_sold_clear', methods=['POST'])
+@login_required
+def store_manager_pos_sold_clear():
+    if current_user.role != 'Store Manager':
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return {'type': 'error', 'message': 'You are not assigned to any store.'}
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+
+        cleared_items = _pop_pos_sold_draft(store.id, report_date)
+        db.session.commit()
+
+        return {
+            'type': 'success',
+            'cleared': bool(cleared_items),
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'message': 'Extracted POS sold review data cleared.' if cleared_items else 'No extracted POS sold review data found to clear.',
+        }
+
+    except Exception as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Error clearing extracted data: {str(exc)}'}
+
+
+
+
+@api_handles.route('/store_manager_pos_sold_delete_all', methods=['POST'])
+@login_required
+def store_manager_pos_sold_delete_all():
+    """Delete all saved POS Sold data and clear reflected inventory sold data"""
+    if current_user.role != 'Store Manager':
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return {'type': 'error', 'message': 'You are not assigned to any store.'}
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+
+        if _is_operational_day_finalized(store.id, report_date):
+            return {
+                'type': 'error',
+                'message': (
+                    f'End of Day is already done for {report_date.strftime("%B %d, %Y")}. '
+                    'POS Sold can no longer be deleted. Contact an Admin to unfinalize the day.'
+                ),
+            }
+
+        report = DailyReport.query.filter_by(
+            store_id=store.id,
+            report_date=report_date
+        ).first()
+        pos_items = (
+            PosSold.query.filter_by(daily_report_id=report.id).all()
+            if report else []
+        )
+        staging = _get_pos_sold_staging(store.id, report_date)
+        draft_items = _get_pos_sold_draft(store.id, report_date)
+
+        if not pos_items and not staging and not draft_items:
+            return {
+                'type': 'success',
+                'deleted': False,
+                'report_date': report_date.strftime('%Y-%m-%d'),
+                'message': 'No POS Sold data found to delete for this date.',
+            }
+
+        deleted_count = len(pos_items)
+        total_quantity = sum(int(item.quantity or 0) for item in pos_items)
+
+        for item in pos_items:
+            db.session.delete(item)
+
+        if report:
+            report.pos_gross_sales = 0.0
+            report.pos_net_sales = 0.0
+            report.pos_tc = 0
+            report.pos_motif_breakdown_json = '[]'
+
+        if staging:
+            db.session.delete(staging)
+        if draft_items:
+            _pop_pos_sold_draft(store.id, report_date)
+
+        _reconcile_pos_sold_quantities_to_inventory(store.id, report_date, {})
+
+        if report:
+            from .admin import _delete_empty_pending_report
+            _delete_empty_pending_report(report)
+
+        try:
+            log_audit_event(
+                action='report.pos_sold.delete_all',
+                entity_type='Store',
+                entity_id=store.id,
+                reason='Store manager deleted all POS Sold records and cleared reflected inventory data.',
+                details={
+                    'store_id': store.id,
+                    'report_date': report_date.strftime('%Y-%m-%d'),
+                    'pos_records_deleted': deleted_count,
+                    'total_quantity': total_quantity,
+                },
+            )
+        except Exception:
+            pass
+
+        db.session.commit()
+        return {
+            'type': 'success',
+            'deleted': True,
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'message': f'✓ Deleted {deleted_count} POS Sold record(s). Cleared Sold data from InvenSync.',
+        }
+    except Exception as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Error deleting POS Sold data: {str(exc)}'}
+
+
+@api_handles.route('/store_manager_pos_sold_save', methods=['POST'])
+@login_required
+def store_manager_pos_sold_save():
+    if current_user.role != 'Store Manager':
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return {'type': 'error', 'message': 'You are not assigned to any store.'}
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+        redirect_to = (request.form.get('redirect_to') or '').strip().lower()
+        if report_date > date.today():
+            return {'type': 'error', 'message': 'Report date cannot be in the future.'}
+
+        existing_report = DailyReport.query.filter_by(store_id=store.id, report_date=report_date).first()
+        if existing_report and PosSold.query.filter_by(daily_report_id=existing_report.id).first():
+            return {'type': 'error', 'message': 'POS sold for this report date has already been uploaded. Submission is allowed once only.'}
+        if _get_pos_sold_staging(store.id, report_date):
+            return {'type': 'error', 'message': 'POS Sold is already saved for this date.'}
+
+        draft_pos_sold_items = _get_pos_sold_draft(store.id, report_date)
+        if not draft_pos_sold_items:
+            return {
+                'type': 'error',
+                'message': (
+                    f'POS Sold is not yet scanned for {report_date.strftime("%B %d, %Y")}. '
+                    f'Please attach the POS Sold file and click Scan Data before saving.'
+                ),
+            }
+
+        motif_breakdown_raw = (request.form.get('motif_breakdown_json') or '').strip()
+        try:
+            motif_breakdown = json.loads(motif_breakdown_raw) if motif_breakdown_raw else {}
+        except (TypeError, ValueError):
+            motif_breakdown = {}
+        motif_rows = _validate_saved_motif_rows(draft_pos_sold_items, motif_breakdown)
+
+        z_reading_image_file = request.files.get('z_reading_image')
+        z_reading_base64 = (request.form.get('z_reading_image_base64') or '').strip()
+        z_reading_name = (request.form.get('z_reading_image_name') or '').strip()
+        z_reading_mime = (request.form.get('z_reading_image_mime') or '').strip()
+
+        has_uploaded_file = bool(z_reading_image_file and (z_reading_image_file.filename or '').strip())
+        has_base64_image = bool(z_reading_base64)
+
+        drive_file = None
+        if has_uploaded_file:
+            if not _is_allowed_image_filename(z_reading_image_file.filename):
+                return {'type': 'error', 'message': 'Please upload an image file (.png, .jpg, .jpeg, .webp).'}
+            drive_file = _upload_z_reading_to_google_drive(z_reading_image_file, store, report_date)
+        elif has_base64_image:
+            if ',' in z_reading_base64 and z_reading_base64.lower().startswith('data:'):
+                z_reading_base64 = z_reading_base64.split(',', 1)[1].strip()
+
+            fallback_name = z_reading_name or 'z_reading_image.jpg'
+            if not _is_allowed_image_filename(fallback_name):
+                return {'type': 'error', 'message': 'Stored image is invalid. Please attach a valid image again.'}
+
+            try:
+                decoded_bytes = base64.b64decode(z_reading_base64, validate=True)
+            except (ValueError, binascii.Error):
+                return {'type': 'error', 'message': 'Stored image is invalid or corrupted. Please attach the image again.'}
+
+            drive_file = _upload_z_reading_bytes_to_google_drive(
+                file_bytes=decoded_bytes,
+                original_name=fallback_name,
+                mime_type=(z_reading_mime or 'application/octet-stream'),
+                store=store,
+                report_date=report_date,
+            )
+
+        drive_link = (drive_file.get('web_view_link') or drive_file.get('web_content_link') or '').strip() if drive_file else ''
+
+        staging = PosSoldStaging(
+            store_id=store.id,
+            report_date=report_date,
+            items_json=json.dumps(draft_pos_sold_items),
+            motif_breakdown_json=json.dumps(motif_rows),
+            z_reading_image_path=drive_link or None,
+            saved_by=current_user.id,
+        )
+        db.session.add(staging)
+        saved_quantities = _build_complete_pos_quantities(draft_pos_sold_items, motif_rows)
+        _ensure_invensync_inventory_for_pos_save(store, report_date, current_user.id)
+        reflected_in_inventory = _reconcile_pos_sold_quantities_to_inventory(
+            store.id,
+            report_date,
+            saved_quantities,
+        )
+        if not reflected_in_inventory:
+            raise RuntimeError('InvenSync could not be initialized for this report date.')
+        _pop_pos_sold_draft(store.id, report_date)
+        report = _ensure_daily_report_exists(store.id, report_date, current_user.id)
+        has_existing_pos = PosSold.query.filter_by(daily_report_id=report.id).first() is not None
+        if not has_existing_pos:
+            _commit_pos_sold_from_staging_items(
+                report,
+                draft_pos_sold_items,
+                z_reading_path=drive_link or None,
+                motif_json=json.dumps(motif_rows),
+            )
+
+        try:
+            log_audit_event(
+                action='report.pos_sold.save',
+                entity_type='PosSoldStaging',
+                entity_id=staging.id,
+                reason='Store manager saved reviewed POS sold rows.',
+                details={
+                    'store_id': store.id,
+                    'report_date': report_date.strftime('%Y-%m-%d'),
+                    'rows_saved': len(draft_pos_sold_items),
+                    'z_reading_drive_file_id': drive_file.get('file_id', '') if drive_file else '',
+                    'z_reading_drive_link': drive_link,
+                },
+            )
+        except Exception:
+            pass
+        db.session.delete(staging)
+        db.session.flush()
+        db.session.commit()
+
+        session['login_selected_date'] = report_date.strftime('%Y-%m-%d')
+        if motif_rows:
+            level = 'success'
+            message = f'POS Sold for {report_date.strftime("%B %d, %Y")} saved and reflected in InvenSync.'
+        else:
+            level = 'info'
+            message = (
+                f'POS Sold for {report_date.strftime("%B %d, %Y")} saved and reflected in InvenSync. '
+                'If Additional Charge for Motif was detected, you can complete the breakdown later from InvenSync.'
+            )
+        return {
+            'type': 'success',
+            'level': level,
+            'message': message,
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'redirect_to': redirect_to,
+        }
+
+    except Exception as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Error saving POS Sold: {str(exc)}'}
+
+
+@api_handles.route('/store_manager_pos_sold_upload_z_reading', methods=['POST'])
+@login_required
+def store_manager_pos_sold_upload_z_reading():
+    if current_user.role != 'Store Manager':
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return {'type': 'error', 'message': 'You are not assigned to any store.'}
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+
+        staging = _get_pos_sold_staging(store.id, report_date)
+        report = DailyReport.query.filter_by(store_id=store.id, report_date=report_date).first()
+        pos_items = (
+            PosSold.query
+            .filter_by(daily_report_id=report.id)
+            .order_by(PosSold.id.asc())
+            .all()
+        ) if report else []
+        if not staging and not pos_items:
+            return {'type': 'error', 'message': 'No saved POS Sold data was found for this date.'}
+
+        z_reading_image_file = request.files.get('z_reading_image')
+        if not z_reading_image_file or not (z_reading_image_file.filename or '').strip():
+            return {'type': 'error', 'message': 'Please choose an image file to upload.'}
+        if not _is_allowed_image_filename(z_reading_image_file.filename):
+            return {'type': 'error', 'message': 'Please upload an image file (.png, .jpg, .jpeg, .webp).'}
+
+        drive_file = _upload_z_reading_to_google_drive(z_reading_image_file, store, report_date)
+        drive_link = (drive_file.get('web_view_link') or drive_file.get('web_content_link') or '').strip()
+        if not drive_link:
+            return {'type': 'error', 'message': 'Uploaded image link is missing. Please try again.'}
+
+        if staging:
+            staging.z_reading_image_path = drive_link
+        else:
+            for item in pos_items:
+                item.z_reading_image_path = drive_link
+
+        try:
+            log_audit_event(
+                action='report.pos_sold.upload_z_reading',
+                entity_type='PosSoldStaging' if staging else 'DailyReport',
+                entity_id=staging.id if staging else report.id,
+                reason='Store manager uploaded Z reading image for saved POS Sold data.',
+                details={
+                    'store_id': store.id,
+                    'report_date': report_date.strftime('%Y-%m-%d'),
+                    'rows_updated': len(_get_staged_pos_sold_items(staging)) if staging else len(pos_items),
+                    'z_reading_drive_file_id': drive_file.get('file_id', ''),
+                    'z_reading_drive_link': drive_link,
+                },
+            )
+        except Exception:
+            pass
+        db.session.commit()
+        return {
+            'type': 'success',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'message': 'Z Reading image uploaded successfully.',
+        }
+    except Exception as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Error uploading Z Reading image: {str(exc)}'}
 
 
 

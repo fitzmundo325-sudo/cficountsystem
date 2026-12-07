@@ -547,10 +547,10 @@
     page: {{ url_for('views.pos_sold_v2_page')|tojson }},
     dailyReport: {{ url_for('views.daily_report_v2_page')|tojson }},
     scan: {{ url_for('api_handles.store_manager_pos_sold_scan')|tojson }},
-    save: {{ url_for('views.submit_pos_sold_report')|tojson }},
-    clear: {{ url_for('views.clear_pos_sold_review_data')|tojson }},
-    deleteAll: {{ url_for('views.delete_all_pos_sold_data')|tojson }},
-    zReadingUpload: {{ url_for('views.upload_pos_sold_z_reading')|tojson }},
+    save: {{ url_for('api_handles.store_manager_pos_sold_save')|tojson }},
+    clear: {{ url_for('api_handles.store_manager_pos_sold_clear')|tojson }},
+    deleteAll: {{ url_for('api_handles.store_manager_pos_sold_delete_all')|tojson }},
+    zReadingUpload: {{ url_for('api_handles.store_manager_pos_sold_upload_z_reading')|tojson }},
     home: {{ url_for('views.home')|tojson }}
   };
 </script>
