@@ -60,6 +60,15 @@ from .views import (
     _is_operational_day_finalized,
     
     
+    _extract_pos_sold_items_from_excel,
+    _set_pos_sold_draft,
+    
+    
+    
+    _get_team_name,
+    _build_cluster_sidebar_stores,
+    
+    
 )
 
 from .admin import (
@@ -8842,6 +8851,75 @@ def store_manager_pos_sold_data():
 
 
 
+
+@api_handles.route('/store_manager_pos_sold_scan', methods=['POST'])
+@login_required
+def store_manager_pos_sold_scan():
+    if current_user.role != 'Store Manager':
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return {'type': 'error', 'message': 'You are not assigned to any store.'}
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+        if report_date > date.today():
+            return {'type': 'error', 'message': 'Report date cannot be in the future.'}
+
+        upload_file = request.files.get('pos_file')
+        if not upload_file or upload_file.filename == '':
+            return {'type': 'error', 'message': 'Please select a POS Excel file to upload.'}
+
+        filename = (upload_file.filename or '').lower()
+        if not filename.endswith(('.xls', '.xlsx')):
+            return {'type': 'error', 'message': 'Please upload an Excel file (.xls or .xlsx).'}
+
+        parsed_items = _extract_pos_sold_items_from_excel(upload_file, store=store, expected_report_date=report_date)
+
+        report = DailyReport.query.filter_by(store_id=store.id, report_date=report_date).first()
+        if report and PosSold.query.filter_by(daily_report_id=report.id).first():
+            return {'type': 'error', 'message': 'POS sold for this report date has already been uploaded. Upload is allowed once only.'}
+        if _get_pos_sold_staging(store.id, report_date):
+            return {'type': 'error', 'message': 'POS Sold is already saved for this date.'}
+
+        _set_pos_sold_draft(store.id, report_date, parsed_items)
+
+        try:
+            log_audit_event(
+                action='report.pos_sold.review',
+                entity_type='Store',
+                entity_id=store.id,
+                reason='Store manager extracted POS sold items from Excel for review.',
+                details={
+                    'store_id': store.id,
+                    'report_date': report_date.strftime('%Y-%m-%d'),
+                    'filename': upload_file.filename,
+                    'rows_extracted': len(parsed_items),
+                },
+            )
+        except Exception:
+            pass
+        db.session.commit()
+
+        return {
+            'type': 'success',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'rows_extracted': len(parsed_items),
+        }
+
+    except ValueError as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': str(exc)}
+    except Exception as exc:
+        db.session.rollback()
+        return {'type': 'error', 'message': f'Error uploading POS sold file: {str(exc)}'}
+
+
+
+
+
 # Store Data v2 ==================
 
 SD_REPORT_FIELDS = (
@@ -9422,6 +9500,84 @@ def store_manager_taf_submit():
 # ================================
 # Store Manager Section End
 # ================================
+
+
+# ================================
+# Cluster Manager Section Start
+# ================================
+
+
+@api_handles.route('/get_cluster_invensync_data', methods=['GET', 'POST'])
+@login_required
+def get_cluster_invensync_data():
+    from datetime import date as _date
+    from .models import Store
+    from .views import (
+        _resolve_cluster_for_invensync,
+        _serialize_cluster_invensync_status,
+        _status_value,
+        _apply_store_scope_filter,
+        _get_latest_meaningful_invensync_by_store,
+        _get_invensync_data_state,
+        _build_cluster_invensync_update_status,
+        _get_user_presence_states,
+    )
+
+    try:
+        cluster_id = request.args.get('cluster_id', type=int) or request.form.get('cluster_id', type=int)
+        cluster, error = _resolve_cluster_for_invensync(current_user, cluster_id)
+        if error:
+            return {'type': 'error', 'message': error['message']}
+
+        selected_date = _date.today()
+        month_start = selected_date.replace(day=1)
+
+        stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+        stores = _apply_store_scope_filter(stores, request)
+        store_ids = [s.id for s in stores]
+        inventory_by_store = _get_latest_meaningful_invensync_by_store(store_ids)
+        manager_presence = _get_user_presence_states(store.manager_id for store in stores)
+
+        store_summaries = []
+        for store in stores:
+            inventory = inventory_by_store.get(store.id)
+            data_state = _get_invensync_data_state(inventory)
+            update_status = _build_cluster_invensync_update_status(store.id, month_start, selected_date)
+
+            inventory_payload = None
+            if inventory:
+                inventory_date = inventory.inventory_date
+                inventory_payload = {
+                    'inventory_date': inventory_date.strftime('%b %d, %Y') if inventory_date else None,
+                    'inventory_date_iso': inventory_date.strftime('%Y-%m-%d') if inventory_date else None,
+                }
+
+            store_summaries.append({
+                'store': {'id': store.id, 'name': store.name},
+                'inventory': inventory_payload,
+                'has_data': data_state != 'empty',
+                'data_state': data_state,
+                'presence_state': manager_presence.get(store.manager_id, 'offline'),
+                'update_status': {
+                    'inventory': _serialize_cluster_invensync_status(_status_value(update_status, 'inventory')),
+                    'pos_sold': _serialize_cluster_invensync_status(_status_value(update_status, 'pos_sold')),
+                    'delivery': _serialize_cluster_invensync_status(_status_value(update_status, 'delivery')),
+                },
+            })
+
+        return {
+            'type': 'success',
+            'cluster': {'id': cluster.id, 'name': cluster.name},
+            'store_summaries': store_summaries,
+        }
+    except Exception as e:
+        return {'type': 'error', 'message': str(e)}
+
+
+# ================================
+# Cluster Manager Section End
+# ================================
+
 
 # ================================
 # Other Section

@@ -89,6 +89,8 @@ MODEL_BUCKET = [
         
     {"id": "~recursive/flint-latest:free", "label": "Recursive: Flint (free)", "tools": True},
     
+    {"id": "stealth/tinsel-alpha", "label": "Tinsel Alpha", "tools": True, "attachment": ['images']},
+    
     {"id": "nvidia/nemotron-3.5-lightning:free", "label": "NVIDIA: Nemotron 3.5 Lightning (free)", "tools": True},
     
     {"id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "label": "NVIDIA: Nemotron 3 Nano Omni (free)", "tools": True, "attachment": ['images']},   
