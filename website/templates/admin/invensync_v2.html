@@ -472,6 +472,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
       </section>
     </div>
   </div>
+
 </div>
 
 <!-- Templates -->
@@ -520,9 +521,11 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
     </div>
 
     <div class="shrink-0 px-6 py-3 bg-slate-50 border-t border-slate-200 space-y-3">
+      <p class="text-[11px] font-semibold text-slate-500">Select the store selling price markup</p>
       <div class="flex gap-2">
-        <button type="button" class="flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition" data-cell="tier-none-btn">NONE</button>
-        <button type="button" class="flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition" data-cell="tier-premium-btn">PREMIUM</button>
+        <button type="button" title="Keep the current SP_NP price as the 5% selling price." aria-label="Set the store to the 5% selling price, using the current SP_NP price" class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition" data-cell="tier-5-btn"><span class="block font-bold">5%</span><span class="block text-[9px] font-normal opacity-80">Keep 5% price</span></button>
+        <button type="button" title="Set the 10% selling price: SP_NP divided by 1.05, multiplied by 1.10, then rounded to the nearest PHP 5." aria-label="Set the store to the 10% selling price, 110% of base rounded to the nearest PHP 5" class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition" data-cell="tier-10-btn"><span class="block font-bold">10%</span><span class="block text-[9px] font-normal opacity-80">Set 10% price</span></button>
+        <button type="button" title="Set the 30% selling price: SP_NP divided by 1.05, multiplied by 1.30, then rounded to the nearest PHP 5." aria-label="Set the store to the 30% selling price, 130% of base rounded to the nearest PHP 5" class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition" data-cell="tier-30-btn"><span class="block font-bold">30%</span><span class="block text-[9px] font-normal opacity-80">Set 30% price</span></button>
       </div>
     </div>
   </div>

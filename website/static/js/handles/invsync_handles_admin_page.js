@@ -105,7 +105,7 @@ function loadInvenSyncData() {
 // --- Tab switching ---
 
 function initTabsFromRole() {
-    const restrictedRoles = ('General Manager', 'Auditor', 'Area Manager');
+    let restrictedRoles = ('General Manager', 'Auditor', 'Area Manager');
     if (!restrictedRoles.includes(currentUserRole)) {
         document.getElementById('configTabBtn').style.display = '';
         document.getElementById('storeConfigTabBtn').style.display = '';
@@ -113,7 +113,7 @@ function initTabsFromRole() {
 }
 
 function switchInvenSyncTab(tab, pushState) {
-    const restrictedRoles = ['General Manager', 'Auditor', 'Area Manager'];
+    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager'];
     if (restrictedRoles.includes(currentUserRole) && (tab === 'config' || tab === 'store_config')) {
         tab = 'summary';
     }
@@ -137,7 +137,7 @@ function switchInvenSyncTab(tab, pushState) {
     });
 
     if (pushState) {
-        const params = new URLSearchParams(window.location.search);
+        let params = new URLSearchParams(window.location.search);
         params.set('tab', tab);
         history.pushState({ tab }, '', `${window.location.pathname}?${params.toString()}`);
     }
@@ -148,15 +148,15 @@ function handleConfigTabClick() { switchInvenSyncTab('config', true); }
 function handleStoreConfigTabClick() { switchInvenSyncTab('store_config', true); }
 
 window.addEventListener('popstate', (event) => {
-    const tab = (event.state && event.state.tab) || 'summary';
+    let tab = (event.state && event.state.tab) || 'summary';
     switchInvenSyncTab(tab, false);
 });
 
 // --- Store card rendering ---
 
 function getStoreNameSizeClass(name) {
-    const storeScope = localStorage.getItem('storeScope') || 'official';
-    const length = (name || '').length;
+    let storeScope = localStorage.getItem('storeScope') || 'official';
+    let length = (name || '').length;
     if (storeScope === 'starlink' && length > 32) return 'text-xs';
     if (storeScope === 'starlink' && length > 22) return 'text-sm';
     return 'text-base';
@@ -177,15 +177,15 @@ function getPresenceTitle(state) {
 }
 
 function fillStatusPill(container, status, label) {
-    const template = document.getElementById('statusPillTemplate');
-    const node = template.content.cloneNode(true);
-    const wrapper = node.querySelector('[data-cell="wrapper"]');
-    const titleText = node.querySelector('[data-cell="title-text"]');
-    const dot = node.querySelector('[data-cell="dot"]');
-    const copy = node.querySelector('[data-cell="copy"]');
-    const pills = node.querySelector('[data-cell="pills"]');
+    let template = document.getElementById('statusPillTemplate');
+    let node = template.content.cloneNode(true);
+    let wrapper = node.querySelector('[data-cell="wrapper"]');
+    let titleText = node.querySelector('[data-cell="title-text"]');
+    let dot = node.querySelector('[data-cell="dot"]');
+    let copy = node.querySelector('[data-cell="copy"]');
+    let pills = node.querySelector('[data-cell="pills"]');
 
-    const isUpToDate = status ? status.is_up_to_date : false;
+    let isUpToDate = status ? status.is_up_to_date : false;
 
     if (isUpToDate) {
         wrapper.classList.add('is-current', 'border-emerald-200', 'bg-emerald-50');
@@ -198,13 +198,13 @@ function fillStatusPill(container, status, label) {
         dot.classList.add('bg-amber-500');
         titleText.textContent = `${label} not up to date`;
 
-        const missingCount = status ? status.missing_count : 0;
+        let missingCount = status ? status.missing_count : 0;
         copy.textContent = `${missingCount} missing date${missingCount === 1 ? '' : 's'} this month.`;
         copy.classList.add('text-amber-800/80');
         copy.style.display = '';
 
-        const missingDates = (status && status.missing_dates) || [];
-        const missingRanges = (status && status.missing_ranges) || [];
+        let missingDates = (status && status.missing_dates) || [];
+        let missingRanges = (status && status.missing_ranges) || [];
         let pillItems = [];
         if (missingDates.length && missingDates.length <= 3) {
             pillItems = missingDates.slice(0, 3).map(d => d.label);
@@ -216,7 +216,7 @@ function fillStatusPill(container, status, label) {
         }
         if (pillItems.length) {
             pillItems.forEach(text => {
-                const pillSpan = document.createElement('span');
+                let pillSpan = document.createElement('span');
                 pillSpan.className = 'status-pill rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200';
                 pillSpan.textContent = text;
                 pills.appendChild(pillSpan);
@@ -229,38 +229,38 @@ function fillStatusPill(container, status, label) {
 }
 
 function renderStoreCards(storeSummaries) {
-    const grid = document.getElementById('invensyncStoreGrid');
+    let grid = document.getElementById('invensyncStoreGrid');
     grid.innerHTML = '';
-    const template = document.getElementById('storeCardTemplate');
+    let template = document.getElementById('storeCardTemplate');
 
     storeSummaries.forEach(summary => {
-        const node = template.content.cloneNode(true);
-        const card = node.querySelector('[data-cell="card"]');
-        const store = summary.store;
+        let node = template.content.cloneNode(true);
+        let card = node.querySelector('[data-cell="card"]');
+        let store = summary.store;
 
         card.dataset.storeSearch = `${store.name} ${store.id}`.toLowerCase();
 
-        const presenceIcon = node.querySelector('[data-cell="presence-icon"]');
+        let presenceIcon = node.querySelector('[data-cell="presence-icon"]');
         presenceIcon.dataset.storeId = store.id;
         presenceIcon.classList.add(...getPresenceClasses(summary.presence_state));
         presenceIcon.title = getPresenceTitle(summary.presence_state);
         presenceIcon.classList.add('invensync-presence-icon');
 
-        const nameEl = node.querySelector('[data-cell="store-name"]');
+        let nameEl = node.querySelector('[data-cell="store-name"]');
         nameEl.textContent = store.name;
         nameEl.classList.add(getStoreNameSizeClass(store.name));
 
         node.querySelector('[data-cell="store-id"]').textContent = `Store ID: ${store.id}`;
 
         if (summary.has_data && summary.inventory) {
-            const link = node.querySelector('[data-cell="view-details-link"]');
-            const params = new URLSearchParams();
+            let link = node.querySelector('[data-cell="view-details-link"]');
+            let params = new URLSearchParams();
             if (summary.inventory.inventory_date_iso) params.set('date', summary.inventory.inventory_date_iso);
             params.set('store_id', store.id);
             link.href = `${invenSyncDetailBaseUrl}?${params.toString()}`;
             link.style.display = '';
 
-            const dateWrap = node.querySelector('[data-cell="inventory-date-wrap"]');
+            let dateWrap = node.querySelector('[data-cell="inventory-date-wrap"]');
             node.querySelector('[data-cell="inventory-date"]').textContent = summary.inventory.inventory_date || 'N/A';
             dateWrap.style.display = '';
         } else {
@@ -268,19 +268,22 @@ function renderStoreCards(storeSummaries) {
             node.querySelector('[data-cell="no-records"]').style.display = '';
         }
 
-        const statusScroll = node.querySelector('[data-cell="status-scroll"]');
+        let statusScroll = node.querySelector('[data-cell="status-scroll"]');
         statusScroll.setAttribute('aria-label', `Update status for ${store.name}`);
         fillStatusPill(statusScroll, summary.update_status.inventory, 'Inventory');
         fillStatusPill(statusScroll, summary.update_status.pos_sold, 'POS Sold');
         fillStatusPill(statusScroll, summary.update_status.delivery, 'Delivery');
 
-        const tierNoneBtn = node.querySelector('[data-cell="tier-none-btn"]');
-        const tierPremiumBtn = node.querySelector('[data-cell="tier-premium-btn"]');
-        tierNoneBtn.id = `tier-none-${store.id}`;
-        tierPremiumBtn.id = `tier-premium-${store.id}`;
-        applyTierButtonClasses(tierNoneBtn, tierPremiumBtn, store.store_group);
-        tierNoneBtn.addEventListener('click', () => changePricingTier(store.id, 'non_premium'));
-        tierPremiumBtn.addEventListener('click', () => changePricingTier(store.id, 'premium'));
+        let tierButtons = {
+            '5_percent': node.querySelector('[data-cell="tier-5-btn"]'),
+            '10_percent': node.querySelector('[data-cell="tier-10-btn"]'),
+            '30_percent': node.querySelector('[data-cell="tier-30-btn"]'),
+        };
+        Object.entries(tierButtons).forEach(([tier, button]) => {
+            button.id = `tier-${tier}-${store.id}`;
+            button.addEventListener('click', () => changePricingTier(store.id, tier));
+        });
+        applyTierButtonClasses(tierButtons, store.store_group);
 
         grid.appendChild(node);
     });
@@ -288,41 +291,48 @@ function renderStoreCards(storeSummaries) {
     initializeInvensyncCardScrolling();
 }
 
-function applyTierButtonClasses(noneBtn, premiumBtn, storeGroup) {
-    const base = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition';
-    noneBtn.className = storeGroup === 'non_premium'
-        ? `${base} bg-amber-600 text-white`
-        : `${base} bg-slate-200 text-slate-700 hover:bg-slate-300`;
-    premiumBtn.className = storeGroup === 'premium'
-        ? `${base} bg-indigo-600 text-white`
-        : `${base} bg-slate-200 text-slate-700 hover:bg-slate-300`;
+function applyTierButtonClasses(buttons, storeGroup) {
+    let base = 'flex-1 text-center px-2 py-2 text-xs font-medium rounded-lg transition';
+    let selectedTier = storeGroup === 'non_premium' ? '5_percent'
+        : storeGroup === 'premium' ? '10_percent'
+        : storeGroup;
+    let activeClasses = {
+        '5_percent': 'bg-amber-600 text-white',
+        '10_percent': 'bg-indigo-600 text-white',
+        '30_percent': 'bg-emerald-600 text-white',
+    };
+    Object.entries(buttons).forEach(([tier, button]) => {
+        button.className = `${base} ${tier === selectedTier
+            ? activeClasses[tier]
+            : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`;
+    });
 }
 
 // --- Search filter ---
 
 function filterInvensyncStores() {
-    const searchInput = document.getElementById('invensyncStoreSearch');
-    const query = String(searchInput?.value || '').trim().toLowerCase();
-    const cards = Array.from(document.querySelectorAll('.invensync-store-card'));
+    let searchInput = document.getElementById('invensyncStoreSearch');
+    let query = String(searchInput?.value || '').trim().toLowerCase();
+    let cards = Array.from(document.querySelectorAll('.invensync-store-card'));
     let visibleCount = 0;
 
     cards.forEach((card) => {
-        const haystack = `${card.dataset.storeSearch || ''} ${card.textContent || ''}`.toLowerCase();
-        const isMatch = !query || haystack.includes(query);
+        let haystack = `${card.dataset.storeSearch || ''} ${card.textContent || ''}`.toLowerCase();
+        let isMatch = !query || haystack.includes(query);
         card.classList.toggle('hidden', !isMatch);
         if (isMatch) visibleCount += 1;
     });
 
-    const noResults = document.getElementById('invensyncStoreNoResults');
+    let noResults = document.getElementById('invensyncStoreNoResults');
     if (noResults) noResults.classList.toggle('hidden', visibleCount !== 0 || cards.length === 0);
 }
 
 // --- Card scroll activation ---
 
 function initializeInvensyncCardScrolling() {
-    const cards = Array.from(document.querySelectorAll('.invensync-store-card'));
+    let cards = Array.from(document.querySelectorAll('.invensync-store-card'));
 
-    const deactivateCards = (exceptCard = null) => {
+    let deactivateCards = (exceptCard = null) => {
         cards.forEach((card) => {
             if (card === exceptCard) return;
             card.classList.remove('is-scroll-active');
@@ -332,7 +342,7 @@ function initializeInvensyncCardScrolling() {
 
     cards.forEach((card) => {
         card.addEventListener('click', () => {
-            const statusList = card.querySelector('.invensync-card-status-scroll');
+            let statusList = card.querySelector('.invensync-card-status-scroll');
             if (!statusList) return;
             deactivateCards(card);
             card.classList.add('is-scroll-active');
@@ -361,10 +371,13 @@ function changePricingTier(storeId, tier) {
         .then(response => response.json())
         .then(data => {
             if (data.type === 'success') {
-                const noneBtn = document.getElementById(`tier-none-${storeId}`);
-                const premiumBtn = document.getElementById(`tier-premium-${storeId}`);
-                applyTierButtonClasses(noneBtn, premiumBtn, tier === 'premium' ? 'premium' : 'non_premium');
-                toast.success(`Pricing tier updated to ${tier === 'premium' ? 'PREMIUM' : 'NONE'}.`);
+                let buttons = {
+                    '5_percent': document.getElementById(`tier-5_percent-${storeId}`),
+                    '10_percent': document.getElementById(`tier-10_percent-${storeId}`),
+                    '30_percent': document.getElementById(`tier-30_percent-${storeId}`),
+                };
+                applyTierButtonClasses(buttons, tier);
+                toast.success(`Pricing tier updated to ${tier.replace('_percent', '%')}.`);
             } else {
                 toast.error(data.message || 'Error updating pricing tier');
             }
@@ -375,10 +388,10 @@ function changePricingTier(storeId, tier) {
 // --- Global config tab ---
 
 function populateForceBeginningSelect(stores) {
-    const select = document.getElementById('forceBeginningStore');
+    let select = document.getElementById('forceBeginningStore');
     select.innerHTML = '<option value="">Select affected store</option>';
     stores.forEach(store => {
-        const option = document.createElement('option');
+        let option = document.createElement('option');
         option.value = store.id;
         option.textContent = store.name;
         select.appendChild(option);
@@ -386,18 +399,18 @@ function populateForceBeginningSelect(stores) {
 }
 
 function renderForceBeginningWaiting(stores, config) {
-    const forcedIds = new Set((config.force_beginning_store_ids || []).map(String));
-    const waitingWrap = document.getElementById('forceBeginningWaiting');
-    const waitingList = document.getElementById('forceBeginningWaitingList');
+    let forcedIds = new Set((config.force_beginning_store_ids || []).map(String));
+    let waitingWrap = document.getElementById('forceBeginningWaiting');
+    let waitingList = document.getElementById('forceBeginningWaitingList');
     waitingList.innerHTML = '';
 
-    const waitingStores = stores.filter(store => forcedIds.has(String(store.id)));
+    let waitingStores = stores.filter(store => forcedIds.has(String(store.id)));
     if (!waitingStores.length) {
         waitingWrap.style.display = 'none';
         return;
     }
     waitingStores.forEach(store => {
-        const badge = document.createElement('span');
+        let badge = document.createElement('span');
         badge.className = 'ml-1 inline-flex rounded-full bg-amber-200 px-2 py-1 font-semibold';
         badge.textContent = store.name;
         waitingList.appendChild(badge);
@@ -406,8 +419,8 @@ function renderForceBeginningWaiting(stores, config) {
 }
 
 function forceBeginningEntry() {
-    const storeId = document.getElementById('forceBeginningStore').value;
-    const button = document.getElementById('forceBeginningBtn');
+    let storeId = document.getElementById('forceBeginningStore').value;
+    let button = document.getElementById('forceBeginningBtn');
     if (!storeId) {
         toast.warn('Please select a store.');
         return;
@@ -434,7 +447,7 @@ function forceBeginningEntry() {
 }
 
 function backfillPosSold() {
-    const button = document.getElementById('backfillPosSoldBtn');
+    let button = document.getElementById('backfillPosSoldBtn');
     button.disabled = true;
     button.classList.add('opacity-50', 'cursor-not-allowed');
     button.textContent = 'Running backfill...';
@@ -460,26 +473,26 @@ function backfillPosSold() {
 }
 
 function toggleSelectAll(cls, btn) {
-    const checkboxes = document.querySelectorAll('.' + cls);
-    const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+    let checkboxes = document.querySelectorAll('.' + cls);
+    let allChecked = Array.from(checkboxes).every(cb => cb.checked);
     checkboxes.forEach(cb => cb.checked = !allChecked);
     btn.textContent = allChecked ? 'Select All' : 'Deselect All';
 }
 
 function renderGlobalConfigFields(configFields, globalConfig) {
-    const tbody = document.getElementById('globalConfigFieldsBody');
+    let tbody = document.getElementById('globalConfigFieldsBody');
     tbody.innerHTML = '';
-    const template = document.getElementById('configFieldRowTemplate');
-    const hidden = new Set(globalConfig.hidden_columns || []);
-    const locked = new Set(globalConfig.locked_columns || []);
-    const editable = new Set(globalConfig.editable_columns || []);
+    let template = document.getElementById('configFieldRowTemplate');
+    let hidden = new Set(globalConfig.hidden_columns || []);
+    let locked = new Set(globalConfig.locked_columns || []);
+    let editable = new Set(globalConfig.editable_columns || []);
 
     configFields.forEach(field => {
-        const node = template.content.cloneNode(true);
+        let node = template.content.cloneNode(true);
         node.querySelector('[data-cell="label"]').textContent = field.label;
-        const hiddenCb = node.querySelector('[data-cell="hidden-checkbox"]');
-        const lockedCb = node.querySelector('[data-cell="locked-checkbox"]');
-        const editableCb = node.querySelector('[data-cell="editable-checkbox"]');
+        let hiddenCb = node.querySelector('[data-cell="hidden-checkbox"]');
+        let lockedCb = node.querySelector('[data-cell="locked-checkbox"]');
+        let editableCb = node.querySelector('[data-cell="editable-checkbox"]');
         hiddenCb.value = field.value;
         lockedCb.value = field.value;
         editableCb.value = field.value;
@@ -491,12 +504,12 @@ function renderGlobalConfigFields(configFields, globalConfig) {
 }
 
 function saveInvensyncConfig() {
-    const hiddenColumns = Array.from(document.querySelectorAll('.hidden-column-checkbox:checked')).map(el => el.value);
-    const lockedColumns = Array.from(document.querySelectorAll('.locked-column-checkbox:checked')).map(el => el.value);
-    const editableColumns = Array.from(document.querySelectorAll('.editable-column-checkbox:checked')).map(el => el.value);
-    const globalConfig = invenSyncData.global_invensync_config;
+    let hiddenColumns = Array.from(document.querySelectorAll('.hidden-column-checkbox:checked')).map(el => el.value);
+    let lockedColumns = Array.from(document.querySelectorAll('.locked-column-checkbox:checked')).map(el => el.value);
+    let editableColumns = Array.from(document.querySelectorAll('.editable-column-checkbox:checked')).map(el => el.value);
+    let globalConfig = invenSyncData.global_invensync_config;
 
-    const saveBtn = document.getElementById('saveConfigBtn');
+    let saveBtn = document.getElementById('saveConfigBtn');
     saveBtn.disabled = true;
     saveBtn.classList.add('opacity-50', 'cursor-not-allowed');
     saveBtn.textContent = 'Saving...';
@@ -533,10 +546,10 @@ function saveInvensyncConfig() {
 // --- Store config tab ---
 
 function populateStoreConfigSelect(stores) {
-    const select = document.getElementById('storeConfigSelect');
+    let select = document.getElementById('storeConfigSelect');
     select.innerHTML = '<option value="">Select store</option>';
     stores.forEach(store => {
-        const option = document.createElement('option');
+        let option = document.createElement('option');
         option.value = store.id;
         option.textContent = store.name;
         select.appendChild(option);
@@ -544,12 +557,12 @@ function populateStoreConfigSelect(stores) {
 }
 
 function renderStoreConfigFields(configFields) {
-    const tbody = document.getElementById('storeConfigFieldsBody');
+    let tbody = document.getElementById('storeConfigFieldsBody');
     tbody.innerHTML = '';
-    const template = document.getElementById('storeConfigFieldRowTemplate');
+    let template = document.getElementById('storeConfigFieldRowTemplate');
 
     configFields.forEach(field => {
-        const node = template.content.cloneNode(true);
+        let node = template.content.cloneNode(true);
         node.querySelector('[data-cell="label"]').textContent = field.label;
         node.querySelector('[data-cell="hidden-checkbox"]').value = field.value;
         node.querySelector('[data-cell="locked-checkbox"]').value = field.value;
@@ -559,7 +572,7 @@ function renderStoreConfigFields(configFields) {
 }
 
 function setCheckboxGroupValues(cls, values) {
-    const valueSet = new Set((values || []).map(value => String(value)));
+    let valueSet = new Set((values || []).map(value => String(value)));
     document.querySelectorAll('.' + cls).forEach((checkbox) => {
         checkbox.checked = valueSet.has(String(checkbox.value));
     });
@@ -570,13 +583,13 @@ function getCheckboxGroupValues(cls) {
 }
 
 function loadStoreInvensyncConfig() {
-    const storeSelect = document.getElementById('storeConfigSelect');
-    const storeId = storeSelect.value;
-    const saveBtn = document.getElementById('saveStoreConfigBtn');
-    const storeConfigs = invenSyncData.store_invensync_configs || {};
-    const globalColumnConfig = invenSyncData.global_invensync_config;
+    let storeSelect = document.getElementById('storeConfigSelect');
+    let storeId = storeSelect.value;
+    let saveBtn = document.getElementById('saveStoreConfigBtn');
+    let storeConfigs = invenSyncData.store_invensync_configs || {};
+    let globalColumnConfig = invenSyncData.global_invensync_config;
 
-    const storeConfig = storeId && storeConfigs[String(storeId)]
+    let storeConfig = storeId && storeConfigs[String(storeId)]
         ? storeConfigs[String(storeId)]
         : globalColumnConfig;
 
@@ -590,9 +603,9 @@ function loadStoreInvensyncConfig() {
 }
 
 function saveStoreInvensyncConfig() {
-    const storeSelect = document.getElementById('storeConfigSelect');
-    const storeId = storeSelect.value;
-    const saveBtn = document.getElementById('saveStoreConfigBtn');
+    let storeSelect = document.getElementById('storeConfigSelect');
+    let storeId = storeSelect.value;
+    let saveBtn = document.getElementById('saveStoreConfigBtn');
 
     if (!storeId) {
         toast.warn('Please select a store.');
@@ -640,9 +653,9 @@ function refreshInvensyncPresence() {
     fetch(storePresenceUrl, { credentials: 'same-origin', cache: 'no-store' })
         .then(response => response.ok ? response.json() : Promise.reject(new Error('Presence unavailable')))
         .then(data => {
-            const statuses = data.stores || {};
+            let statuses = data.stores || {};
             document.querySelectorAll('.invensync-presence-icon').forEach(icon => {
-                const state = statuses[String(icon.dataset.storeId)] || 'offline';
+                let state = statuses[String(icon.dataset.storeId)] || 'offline';
                 icon.classList.remove(
                     'shadow-[0_0_20px_6px_rgba(52,211,153,0.45)]', 'ring-emerald-400/50',
                     'shadow-[0_0_20px_6px_rgba(56,189,248,0.45)]', 'ring-sky-400/50',
@@ -661,14 +674,14 @@ function refreshInvensyncPresence() {
 
 initTabsFromRole();
 
-const initialTab = new URLSearchParams(window.location.search).get('tab') || 'summary';
+let initialTab = new URLSearchParams(window.location.search).get('tab') || 'summary';
 switchInvenSyncTab(initialTab, false);
 
 document.getElementById('summaryTabBtn').addEventListener('click', handleSummaryTabClick);
 document.getElementById('configTabBtn').addEventListener('click', handleConfigTabClick);
 document.getElementById('storeConfigTabBtn').addEventListener('click', handleStoreConfigTabClick);
 
-const invensyncStoreSearch = document.getElementById('invensyncStoreSearch');
+let invensyncStoreSearch = document.getElementById('invensyncStoreSearch');
 invensyncStoreSearch?.addEventListener('input', filterInvensyncStores);
 invensyncStoreSearch?.addEventListener('search', filterInvensyncStores);
 

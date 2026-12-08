@@ -37,6 +37,38 @@ function loadAllItems(dataOnly=false){
 
 loadAllItems();
 
+function roundToNearestFive(value) {
+  return Math.round(value / 5) * 5;
+}
+
+function calculateTierPrices(currentFivePercentPrice) {
+  let fivePercentPrice = Number.parseFloat(currentFivePercentPrice) || 0;
+  let basePrice = fivePercentPrice / 1.05;
+  return {
+    '5_percent': fivePercentPrice,
+    '10_percent': roundToNearestFive(basePrice * 1.10),
+    '30_percent': roundToNearestFive(basePrice * 1.30),
+  };
+}
+
+function refreshProductPricePreview(prefix) {
+  let fivePercentInput = document.getElementById(`${prefix}product-sp-np`);
+  let tenPercentInput = document.getElementById(`${prefix}product-sp-p`);
+  if (!fivePercentInput) return;
+
+  let prices = calculateTierPrices(fivePercentInput.value);
+  if (tenPercentInput) tenPercentInput.value = prices['10_percent'].toFixed(2);
+  [['5_percent', '5'], ['10_percent', '10'], ['30_percent', '30']].forEach(([tier, suffix]) => {
+    let output = document.getElementById(`${prefix}product-price-${suffix}`);
+    if (output) output.textContent = `PHP ${prices[tier].toFixed(2)}`;
+  });
+}
+
+document.getElementById('product-sp-np')?.addEventListener('input', () => refreshProductPricePreview(''));
+document.getElementById('edit-product-sp-np')?.addEventListener('input', () => refreshProductPricePreview('edit-'));
+refreshProductPricePreview('');
+refreshProductPricePreview('edit-');
+
 function tableLoader(data) {
   let resData = JSON.parse(data.responseText);
   let products = resData.products;
@@ -76,8 +108,9 @@ function tableLoader(data) {
     clone.querySelector('[data-cell="category"]').textContent     = p.category ?? '-';
     clone.querySelector('[data-cell="sub_category"]').textContent = p.sub_category || '-';
     clone.querySelector('[data-cell="tp"]').textContent           = p.tp    != null ? parseFloat(p.tp).toFixed(2)    : '-';
-    clone.querySelector('[data-cell="sp_p"]').textContent         = p.sp_p  != null ? parseFloat(p.sp_p).toFixed(2)  : '-';
     clone.querySelector('[data-cell="sp_np"]').textContent        = p.sp_np != null ? parseFloat(p.sp_np).toFixed(2) : '-';
+    clone.querySelector('[data-cell="price_10_percent"]').textContent = p.price_10_percent != null ? parseFloat(p.price_10_percent).toFixed(2) : '-';
+    clone.querySelector('[data-cell="price_30_percent"]').textContent = p.price_30_percent != null ? parseFloat(p.price_30_percent).toFixed(2) : '-';
     clone.querySelector('[data-cell="shelf_life"]').textContent   = p.shelf_life || '-';
     clone.querySelector('[data-cell="updated_at"]').textContent   = p.updated_at ?? '-';
 
@@ -145,9 +178,9 @@ function clearTableSpinner() {
 
 
 function initAliasDropdowns() {
-  const tbody     = _('product-table-body');
-  const triggers  = Array.from(tbody.querySelectorAll('.alias-dropdown-trigger'));
-  const dropdowns = Array.from(tbody.querySelectorAll('.alias-dropdown'));
+  let tbody     = _('product-table-body');
+  let triggers  = Array.from(tbody.querySelectorAll('.alias-dropdown-trigger'));
+  let dropdowns = Array.from(tbody.querySelectorAll('.alias-dropdown'));
 
   function closeAll() {
     dropdowns.forEach(d => d.classList.add('hidden'));
@@ -158,9 +191,9 @@ function initAliasDropdowns() {
     trigger.addEventListener('click', e => {
       e.preventDefault();
       e.stopPropagation();
-      const dropdown = trigger.closest('td').querySelector('.alias-dropdown');
+      let dropdown = trigger.closest('td').querySelector('.alias-dropdown');
       if (!dropdown) return;
-      const isOpen = !dropdown.classList.contains('hidden');
+      let isOpen = !dropdown.classList.contains('hidden');
       closeAll();
       if (!isOpen) {
         dropdown.classList.remove('hidden');
@@ -299,7 +332,7 @@ document.getElementById('addProductForm').addEventListener('submit', function (e
     category:     category.value.trim(),
     sub_category: document.getElementById('product-sub-category').value.trim(),
     tp:           parseFloat(document.getElementById('product-tp').value)    || 0,
-    sp_p:         parseFloat(document.getElementById('product-sp-p').value)  || 0,
+    sp_p:         calculateTierPrices(document.getElementById('product-sp-np').value)['10_percent'],
     sp_np:        parseFloat(document.getElementById('product-sp-np').value) || 0,
     shelf_life:   document.getElementById('product-shelf-life').value.trim(),
   };
@@ -373,13 +406,13 @@ document.addEventListener('click', function (e) {
 
 
 document.addEventListener('click', function (e) {
-  const editBtn = e.target.closest('.edit-product-btn');
+  let editBtn = e.target.closest('.edit-product-btn');
   if (!editBtn) return;
 
-  const row = editBtn.closest('tr');
+  let row = editBtn.closest('tr');
   if (!row || !row.dataset.productData) return;
 
-  const p = JSON.parse(row.dataset.productData);
+  let p = JSON.parse(row.dataset.productData);
 
   document.getElementById('edit-product-id').value           = p.id        ?? '';
   document.getElementById('edit-product-code').value         = p.code      ?? '';
@@ -389,6 +422,7 @@ document.addEventListener('click', function (e) {
   document.getElementById('edit-product-tp').value           = p.tp        ?? '';
   document.getElementById('edit-product-sp-p').value         = p.sp_p      ?? '';
   document.getElementById('edit-product-sp-np').value        = p.sp_np     ?? '';
+  refreshProductPricePreview('edit-');
   document.getElementById('edit-product-shelf-life').value   = p.shelf_life ?? '';
 
   // Populate aliases list
@@ -398,7 +432,7 @@ document.addEventListener('click', function (e) {
 });
 
 function renderAliasesInEditModal(aliases) {
-  const container = document.getElementById('edit-product-aliases-container');
+  let container = document.getElementById('edit-product-aliases-container');
   if (!container) return;
   
   container.innerHTML = '';
@@ -409,7 +443,7 @@ function renderAliasesInEditModal(aliases) {
   }
   
   aliases.forEach(alias => {
-    const div = document.createElement('div');
+    let div = document.createElement('div');
     div.className = 'flex items-center gap-2 p-2 bg-slate-50 rounded-lg';
     div.innerHTML = `
       <input type="text" value="${alias.alias_name}" class="flex-1 px-2 py-1 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500" data-alias-id="${alias.id}" data-original-name="${alias.alias_name}" />
@@ -421,9 +455,9 @@ function renderAliasesInEditModal(aliases) {
 }
 
 function updateAlias(aliasId, btn) {
-  const input = btn.parentElement.querySelector('input');
-  const newName = input.value.trim();
-  const originalName = input.dataset.originalName;
+  let input = btn.parentElement.querySelector('input');
+  let newName = input.value.trim();
+  let originalName = input.dataset.originalName;
   
   if (!newName || newName === originalName) return;
   
@@ -449,7 +483,7 @@ function updateAlias(aliasId, btn) {
   });
 }
 
-const editProductModal = new Modal('editProductModal');
+let editProductModal = new Modal('editProductModal');
 
 
 
@@ -485,7 +519,7 @@ document.getElementById('editProductForm').addEventListener('submit', function (
     category:    category.value.trim(),
     sub_category:document.getElementById('edit-product-sub-category').value.trim(),
     tp:          parseFloat(document.getElementById('edit-product-tp').value)    || 0,
-    sp_p:        parseFloat(document.getElementById('edit-product-sp-p').value)  || 0,
+    sp_p:        calculateTierPrices(document.getElementById('edit-product-sp-np').value)['10_percent'],
     sp_np:       parseFloat(document.getElementById('edit-product-sp-np').value) || 0,
     shelf_life:  document.getElementById('edit-product-shelf-life').value.trim(),
   };

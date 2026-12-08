@@ -3973,7 +3973,7 @@ def _ensure_invensync_inventory_for_pos_save(store, report_date, created_by):
         beginning_qty = previous_finalized_totals.get(product.id, 0)
         item = existing_items.get(int(product.id))
         if not item:
-            srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+            srp = Store.price_for_product(product, store.store_group)
             item = DailyEndingInventoryItem(
                 inventory=inventory,
                 product_master_id=product.id,
@@ -8348,7 +8348,7 @@ def store_manager_charge_slip():
         .order_by(ProductMaster.description.asc())
         .all()
     )
-    store_group = Store.determine_store_group(store.name)
+    store_group = store.store_group
     product_names = []
     product_price_map = {}
     for row in product_rows:
@@ -8356,7 +8356,7 @@ def store_manager_charge_slip():
         if not p_name:
             continue
         product_names.append(p_name)
-        price_val = getattr(row, 'sp_np' if store_group == 'non_premium' else 'sp_p', None)
+        price_val = Store.price_for_product(row, store_group)
         if price_val is None or price_val == 0.0:
             price_val = getattr(row, 'tp', 0.0)
         product_price_map[p_name] = float(price_val or 0.0)
@@ -8474,7 +8474,7 @@ def store_manager_charge_slip_history():
         finalized_dates_map[slip.id] = _is_operational_day_finalized(slip.store_id, slip.transaction_date)
 
     product_rows = ProductMaster.query.order_by(ProductMaster.description.asc()).all()
-    store_group = Store.determine_store_group(store.name)
+    store_group = store.store_group
     product_names = []
     product_price_map = {}
     for row in product_rows:
@@ -8482,7 +8482,7 @@ def store_manager_charge_slip_history():
         if not p_name:
             continue
         product_names.append(p_name)
-        price_val = getattr(row, 'sp_np' if store_group == 'non_premium' else 'sp_p', None)
+        price_val = Store.price_for_product(row, store_group)
         if price_val is None or price_val == 0.0:
             price_val = getattr(row, 'tp', 0.0)
         product_price_map[p_name] = float(price_val or 0.0)
@@ -13166,7 +13166,7 @@ def invensync():
 
         beginning_qty = finalized_prev_totals.get(product.id, 0)
         if not item:
-            srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+            srp = Store.price_for_product(product, store.store_group)
             item = DailyEndingInventoryItem(
                 inventory_id=inventory.id,
                 product_master_id=product.id,
@@ -13189,7 +13189,7 @@ def invensync():
     # non-premium stores, sp_p for premium). Frozen/finalized days keep history.
     if not inventory.is_finalized:
         tier_srp_by_product = {
-            p.id: float((p.sp_p if store.store_group == 'premium' else (p.sp_np or p.sp_p)) or 0.0)
+            p.id: Store.price_for_product(p, store.store_group)
             for p in products
         }
         price_dirty = False
@@ -13437,7 +13437,7 @@ def invensync():
                 'id': int(p.id),
                 'description': p.description,
                 'code': str(p.code or ''),
-                'price': float((p.sp_p if store.store_group == 'premium' else (p.sp_np or p.sp_p)) or 0.0),
+                'price': Store.price_for_product(p, store.store_group),
             }
             for p in sorted(products, key=lambda x: (x.description or '').lower())
             if (p.description or '').strip()
@@ -14454,7 +14454,7 @@ def sync_invensync_products():
         prev_date = sync_date - timedelta(days=1)
         
         for product in products:
-            srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+            srp = Store.price_for_product(product, store.store_group)
 
             # Sync to Daily Ending Inventory
             inv_item = DailyEndingInventoryItem.query.filter_by(
@@ -14635,7 +14635,7 @@ def sync_products_from_master():
                     item = existing_item_ids[product.id]
                     item.product_code = str(product.code) if product.code else item.product_code
                     item.product_description = product.description
-                    srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+                    srp = Store.price_for_product(product, store.store_group)
                     item.srp_price = srp or 0
                     _recalculate_inventory_item(item)
                 else:
@@ -14649,7 +14649,7 @@ def sync_products_from_master():
                         if prev_item:
                             beginning_qty = prev_item.total_ending_qty
                     
-                    srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+                    srp = Store.price_for_product(product, store.store_group)
                     
                     item = DailyEndingInventoryItem(
                         inventory_id=inventory.id,

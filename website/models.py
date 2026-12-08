@@ -2,6 +2,7 @@ from . import db
 from flask_login import UserMixin
 from sqlalchemy.sql import func
 from sqlalchemy import event
+from decimal import Decimal, ROUND_HALF_UP
 
 inventory_staff_store = db.Table(
     'inventory_staff_store',
@@ -59,7 +60,7 @@ class Store(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100))
     address = db.Column(db.String(200))
-    store_group = db.Column(db.String(20), nullable=False, default='premium')
+    store_group = db.Column(db.String(20), nullable=False, default='10_percent')
     is_one_year_already = db.Column(db.Boolean, default=False, nullable=False)
     cluster_id = db.Column(db.Integer, db.ForeignKey('cluster.id'), nullable=True)
     manager_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
@@ -91,8 +92,37 @@ class Store(db.Model):
     def determine_store_group(cls, name):
         normalized_name = cls._normalize_store_name(name)
         if normalized_name in cls.NON_PREMIUM_STORE_NAMES:
-            return 'non_premium'
-        return 'premium'
+            return '5_percent'
+        return '10_percent'
+
+    @staticmethod
+    def pricing_rate(store_group):
+        return {
+            'non_premium': 0.05,
+            'premium': 0.10,
+            '5_percent': 0.05,
+            '10_percent': 0.10,
+            '30_percent': 0.30,
+        }.get(str(store_group or '').lower(), 0.10)
+
+    @classmethod
+    def calculate_tier_price(cls, current_five_percent_price, store_group):
+        five_percent_price = Decimal(str(current_five_percent_price or 0))
+        rate = Decimal(str(cls.pricing_rate(store_group)))
+        if rate == Decimal('0.05'):
+            return float(five_percent_price)
+        original_price = five_percent_price / Decimal('1.05')
+        raw_price = original_price * (Decimal('1') + rate)
+        rounded_price = (raw_price / Decimal('5')).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * Decimal('5')
+        return float(rounded_price)
+
+    @classmethod
+    def price_for_product(cls, product, store_group):
+        """Calculate a tier price from SP_NP, the current 5% price."""
+        five_percent_price = getattr(product, 'sp_np', None)
+        if five_percent_price in (None, 0):
+            five_percent_price = getattr(product, 'sp_p', None)
+        return cls.calculate_tier_price(five_percent_price, store_group)
 
 
 @event.listens_for(Store, 'before_insert')
