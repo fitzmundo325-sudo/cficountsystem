@@ -10057,6 +10057,229 @@ def get_cluster_invensync_data():
         return {'type': 'error', 'message': str(e)}
 
 
+
+
+CD_ALLOWED_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager')
+CD_SIDEBAR_ROLES = ('Admin', 'Superadmin', 'General Manager', 'Area Manager')
+CD_BACK_BUTTON_ROLES = ('Superadmin', 'General Manager', 'Area Manager')
+
+CD_REPORT_FIELDS = (
+    'pos_gross_sales', 'ci_regular_gross_sales', 'pos_net_sales', 'ci_regular_net_sales', 'pos_tc', 'ci_tc',
+    'gds_sales', 'gds_tc', 'grab_sales', 'grab_tc', 'foodpanda_sales', 'foodpanda_tc',
+    'boothselling_sales', 'boothselling_tc', 'bulk_order_sales', 'bulk_order_tc',
+    'reseller_sales', 'reseller_tc', 'tieup_sales', 'tieup_tc',
+    'gow_sales', 'gow_tc', 'ambulant_sales', 'ambulant_tc',
+    'spoilage_gc', 'spoilage_rolls', 'spoilage_premium', 'spoilage_others',
+    'senior_pwd_discount', 'promo_ldts_discount', 'bulk_orders_discount',
+    'pos_qty_gc', 'pos_qty_rolls', 'pos_qty_premium', 'pos_qty_cheesy_ensay', 'pos_qty_slices', 'pos_qty_mamon',
+    'ending_inv_gc', 'ending_inv_rolls', 'ending_inv_premium',
+)
+
+CD_CALC_FIELDS = (
+    'total_gross_sales', 'vs_tgt', 'net_sales', 'ar', 'vs_ly', 'tc_total', 'ac',
+    'wastage_amount', 'wastage_percent', 'total_discount', 'discount_percent',
+)
+
+
+def _cd_number(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _cd_calc_value(calc, key):
+    if calc is None:
+        return 0.0
+    if isinstance(calc, dict):
+        return _cd_number(calc.get(key))
+    return _cd_number(getattr(calc, key, 0))
+
+
+def _cd_serialize_report(report):
+    report_date = getattr(report, 'report_date', None)
+    payload = {
+        'id': int(report.id),
+        'status': report.status or '',
+        'report_date': report_date.strftime('%Y-%m-%d') if report_date else '',
+    }
+    for name in CD_REPORT_FIELDS:
+        payload[name] = _cd_number(getattr(report, name, 0))
+    calc = getattr(report, 'calc', None)
+    payload['calc'] = {key: _cd_calc_value(calc, key) for key in CD_CALC_FIELDS}
+    return payload
+
+
+@api_handles.route('/cluster_manager_cluster_data', methods=['GET', 'POST'])
+@login_required
+def cluster_manager_cluster_data_v2():
+    from flask import url_for
+    from .models import Cluster
+    from .views import (
+        _get_area_manager_cluster_ids,
+        _apply_store_scope_filter,
+        _coalesce_numeric_fields_for_reports,
+        _apply_pos_qty_from_pos_categories,
+        _apply_ending_inventory_from_invensync,
+        _apply_taf_wastage_amounts,
+        _consolidate_cluster_reports_by_date,
+        _aggregate_targets_by_day,
+        _build_acc_targets_by_day,
+        _build_acc_sales_by_day,
+        _build_mtd_metrics_by_day,
+        _attach_report_calc_fields,
+        _build_cluster_manager_summary,
+        _group_reports_by_date,
+        _get_team_name,
+        _is_grand_total_product_name,
+    )
+
+    role = (current_user.role or '').strip()
+    if role not in CD_ALLOWED_ROLES:
+        return {
+            'type': 'error',
+            'message': 'Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.',
+            'redirect': url_for('views.home')
+        }
+
+    cluster_id = request.args.get('cluster_id', type=int) or request.form.get('cluster_id', type=int)
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return {'type': 'error', 'message': 'You are not assigned to any cluster yet.', 'redirect': url_for('views.home')}
+    else:
+        if not cluster_id:
+            return {'type': 'error', 'message': 'Please choose a cluster to view data.', 'redirect': url_for('admin.clusters')}
+        if role == 'Area Manager' and cluster_id not in _get_area_manager_cluster_ids(current_user):
+            return {'type': 'error', 'message': 'Access denied. You are not assigned to this cluster.', 'redirect': url_for('views.home')}
+        cluster = Cluster.query.get(cluster_id)
+        if not cluster:
+            return {'type': 'error', 'message': 'Cluster not found.', 'redirect': url_for('admin.clusters')}
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).all()
+    stores = _apply_store_scope_filter(stores, request)
+    cluster_store_ids = [int(s.id) for s in stores]
+    store_ids = list(cluster_store_ids)
+
+    today = date.today()
+    try:
+        month_int = int(request.form.get('month') or request.args.get('month') or today.month)
+        year_int = int(request.form.get('year') or request.args.get('year') or today.year)
+        _, num_days = monthrange(year_int, month_int)
+        start_date = date(year_int, month_int, 1)
+        end_date = date(year_int, month_int, num_days)
+    except (ValueError, TypeError):
+        return {'type': 'error', 'message': 'Invalid month or year.'}
+
+    store_filter = (request.form.get('store_id') or request.args.get('store_id') or '').strip()
+    selected_store_id = None
+    if store_filter:
+        try:
+            selected_store_id = int(store_filter)
+        except (TypeError, ValueError):
+            return {'type': 'error', 'message': 'Invalid store selection.'}
+        if selected_store_id not in cluster_store_ids:
+            return {'type': 'error', 'message': 'Selected store does not belong to this cluster.'}
+        store_ids = [selected_store_id]
+
+    reports = DailyReport.query.filter(
+        DailyReport.store_id.in_(store_ids),
+        DailyReport.report_date >= start_date,
+        DailyReport.report_date <= end_date
+    ).all()
+    _coalesce_numeric_fields_for_reports(reports)
+    _apply_pos_qty_from_pos_categories(reports)
+    _apply_ending_inventory_from_invensync(reports)
+    _apply_taf_wastage_amounts(reports)
+    consolidated_reports = _consolidate_cluster_reports_by_date(reports)
+
+    targets = StoreTarget.query.filter(
+        StoreTarget.store_id.in_(store_ids),
+        StoreTarget.target_date >= start_date,
+        StoreTarget.target_date <= end_date
+    ).all()
+
+    daily_targets = _aggregate_targets_by_day(targets)
+    acc_daily_targets = _build_acc_targets_by_day(year_int, month_int, daily_targets)
+    acc_daily_sales = _build_acc_sales_by_day(year_int, month_int, consolidated_reports)
+    mtd_metrics_by_day = _build_mtd_metrics_by_day(year_int, month_int, acc_daily_sales, acc_daily_targets)
+    _attach_report_calc_fields(
+        consolidated_reports,
+        daily_targets,
+        prioritize_pending=True,
+        acc_targets_by_day=acc_daily_targets,
+        acc_sales_by_day=acc_daily_sales
+    )
+    summary = _build_cluster_manager_summary(consolidated_reports, targets)
+
+    reports_by_date = {
+        date_key: [_cd_serialize_report(report) for report in day_reports]
+        for date_key, day_reports in _group_reports_by_date(consolidated_reports).items()
+    }
+
+    store_name_by_id = {int(store.id): (store.name or '') for store in stores}
+    pos_scope_reports = (
+        DailyReport.query
+        .join(PosSold, PosSold.daily_report_id == DailyReport.id)
+        .filter(DailyReport.store_id.in_(store_ids))
+        .group_by(DailyReport.id)
+        .order_by(DailyReport.report_date.desc(), DailyReport.id.desc())
+        .all()
+    )
+    pos_scope_report_ids = [int(report.id) for report in pos_scope_reports]
+    pos_items_by_report = {}
+    if pos_scope_report_ids:
+        pos_items = (
+            PosSold.query
+            .filter(PosSold.daily_report_id.in_(pos_scope_report_ids))
+            .order_by(PosSold.daily_report_id.asc(), PosSold.id.asc())
+            .all()
+        )
+        for item in pos_items:
+            if _is_grand_total_product_name(item.product_name):
+                continue
+            pos_items_by_report.setdefault(int(item.daily_report_id), []).append({
+                'product_name': item.product_name,
+                'quantity': int(item.quantity or 0),
+                'net_sales': float(item.net_sales or 0.0),
+            })
+
+    pos_modal_payload = [
+        {
+            'report_id': int(report.id),
+            'store_id': int(report.store_id),
+            'store_name': store_name_by_id.get(int(report.store_id), 'Store ' + str(report.store_id)),
+            'date': report.report_date.strftime('%Y-%m-%d') if report.report_date else '',
+            'label': report.report_date.strftime('%B %d, %Y') if report.report_date else '',
+            'items': pos_items_by_report.get(int(report.id), []),
+        }
+        for report in pos_scope_reports
+    ]
+
+    scope_name = store_name_by_id.get(selected_store_id, '') if selected_store_id else _get_team_name(cluster)
+
+    return {
+        'type': 'success',
+        'cluster': {'id': int(cluster.id), 'name': cluster.name},
+        'team_name': _get_team_name(cluster),
+        'scope_name': scope_name,
+        'stores': [{'id': int(store.id), 'name': store.name} for store in stores],
+        'filters': {'month': month_int, 'year': year_int, 'store_id': selected_store_id or ''},
+        'days_in_month': num_days,
+        'today': {'year': today.year, 'month': today.month, 'day': today.day},
+        'show_back_to_clusters': role in CD_BACK_BUTTON_ROLES,
+        'summary': summary,
+        'reports_by_date': reports_by_date,
+        'daily_targets': daily_targets,
+        'acc_daily_targets': acc_daily_targets,
+        'acc_daily_sales': acc_daily_sales,
+        'mtd_metrics_by_day': mtd_metrics_by_day,
+        'pos_modal_payload': pos_modal_payload,
+    }
+
+
+
+
 # ================================
 # Cluster Manager Section End
 # ================================
