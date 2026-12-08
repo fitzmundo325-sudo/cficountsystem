@@ -15395,6 +15395,36 @@ def transaction_activity_form_v2_page():
         guide_mode=(request.args.get('guide') == '1')
     )
 
+
+
+@views.route('/cluster-manager/cluster_data_cm_v2')
+@login_required
+def cluster_manager_cluster_data_v2_page():
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
+        return redirect(url_for('views.home'))
+
+    cluster_id = request.args.get('cluster_id', type=int)
+    if role != 'Cluster Manager' and not cluster_id:
+        flash('Please choose a cluster to view data.', category='error')
+        return redirect(url_for('admin.clusters'))
+
+    today = date.today()
+    use_sidebar = role in ('Admin', 'Superadmin', 'General Manager', 'Area Manager')
+    return render_template(
+        'cluster_manager/cluster_data_cm_v2.html',
+        user=current_user,
+        current_month=request.args.get('month', today.strftime('%m')),
+        current_year=request.args.get('year', str(today.year)),
+        cluster_id=cluster_id or '',
+        store_id=request.args.get('store_id', ''),
+        store_scope=request.args.get('store_scope', ''),
+        force_cluster_sidebar=use_sidebar,
+        cluster_sidebar_cluster_id=cluster_id if use_sidebar else ''
+    )
+
+
     
 # ================================================
 # Open Route Chatbot Operations
