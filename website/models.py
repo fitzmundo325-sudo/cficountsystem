@@ -2,7 +2,7 @@ from . import db
 from flask_login import UserMixin
 from sqlalchemy.sql import func
 from sqlalchemy import event
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, ROUND_HALF_UP
 
 inventory_staff_store = db.Table(
     'inventory_staff_store',
@@ -113,8 +113,8 @@ class Store(db.Model):
             return float(five_percent_price)
         original_price = five_percent_price / Decimal('1.05')
         raw_price = original_price * (Decimal('1') + rate)
-        rounded_up = (raw_price / Decimal('5')).quantize(Decimal('1'), rounding=ROUND_CEILING) * Decimal('5')
-        return float(rounded_up)
+        rounded_price = (raw_price / Decimal('5')).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * Decimal('5')
+        return float(rounded_price)
 
     @classmethod
     def price_for_product(cls, product, store_group):

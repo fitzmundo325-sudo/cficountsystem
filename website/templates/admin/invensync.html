@@ -282,15 +282,15 @@
             <span class="block font-bold">5%</span><span class="block text-[9px] font-normal opacity-80">Keep 5% price</span>
           </button>
           <button onclick="changePricingTier({{ store_summary.store.id }}, '10_percent')" 
-            title="Set the 10% selling price: SP_NP divided by 1.05, multiplied by 1.10, then rounded up to the next PHP 5."
-            aria-label="Set the store to the 10% selling price, 110% of base rounded up to the next PHP 5"
+            title="Set the 10% selling price: SP_NP divided by 1.05, multiplied by 1.10, then rounded to the nearest PHP 5."
+            aria-label="Set the store to the 10% selling price, 110% of base rounded to the nearest PHP 5"
             class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['10_percent', 'premium'] %}bg-indigo-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
             id="tier-10_percent-{{ store_summary.store.id }}">
             <span class="block font-bold">10%</span><span class="block text-[9px] font-normal opacity-80">Set 10% price</span>
           </button>
           <button onclick="changePricingTier({{ store_summary.store.id }}, '30_percent')" 
-            title="Set the 30% selling price: SP_NP divided by 1.05, multiplied by 1.30, then rounded up to the next PHP 5."
-            aria-label="Set the store to the 30% selling price, 130% of base rounded up to the next PHP 5"
+            title="Set the 30% selling price: SP_NP divided by 1.05, multiplied by 1.30, then rounded to the nearest PHP 5."
+            aria-label="Set the store to the 30% selling price, 130% of base rounded to the nearest PHP 5"
             class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group == '30_percent' %}bg-emerald-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
             id="tier-30_percent-{{ store_summary.store.id }}">
             <span class="block font-bold">30%</span><span class="block text-[9px] font-normal opacity-80">Set 30% price</span>

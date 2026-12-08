@@ -37,8 +37,8 @@ function loadAllItems(dataOnly=false){
 
 loadAllItems();
 
-function roundUpToFive(value) {
-  return Math.ceil(value / 5 - 1e-9) * 5;
+function roundToNearestFive(value) {
+  return Math.round(value / 5) * 5;
 }
 
 function calculateTierPrices(currentFivePercentPrice) {
@@ -46,8 +46,8 @@ function calculateTierPrices(currentFivePercentPrice) {
   const basePrice = fivePercentPrice / 1.05;
   return {
     '5_percent': fivePercentPrice,
-    '10_percent': roundUpToFive(basePrice * 1.10),
-    '30_percent': roundUpToFive(basePrice * 1.30),
+    '10_percent': roundToNearestFive(basePrice * 1.10),
+    '30_percent': roundToNearestFive(basePrice * 1.30),
   };
 }
 

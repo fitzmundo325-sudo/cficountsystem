@@ -126,10 +126,10 @@
           <div title="Current SP_NP price is used as the 5% selling price." class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['5_percent', 'non_premium'] %}bg-amber-600 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">
             <span class="block font-bold">5%</span><span class="block text-[9px] font-normal opacity-80">5% price</span>
           </div>
-          <div title="10% selling price is base price × 1.10, rounded up to the next PHP 5." class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['10_percent', 'premium'] %}bg-indigo-600 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">
+          <div title="10% selling price is base price × 1.10, rounded to the nearest PHP 5." class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['10_percent', 'premium'] %}bg-indigo-600 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">
             <span class="block font-bold">10%</span><span class="block text-[9px] font-normal opacity-80">110% of base</span>
           </div>
-          <div title="30% selling price is base price × 1.30, rounded up to the next PHP 5." class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group == '30_percent' %}bg-emerald-600 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">
+          <div title="30% selling price is base price × 1.30, rounded to the nearest PHP 5." class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group == '30_percent' %}bg-emerald-600 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">
             <span class="block font-bold">30%</span><span class="block text-[9px] font-normal opacity-80">130% of base</span>
           </div>
         </div>
