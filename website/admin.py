@@ -4699,14 +4699,15 @@ def add_product():
             return jsonify({'success': False, 'message': 'Product with this code already exists.'}), 400
 
         # Create new product
+        five_percent_price = float(data['sp_np'])
         product = ProductMaster(
             code=int(data['code']),
             description=data['description'].strip(),
             category=data['category'].strip(),
             sub_category=data.get('sub_category', '').strip() or None,
             tp=float(data['tp']),
-            sp_p=float(data['sp_p']),
-            sp_np=float(data['sp_np']),
+            sp_p=Store.calculate_tier_price(five_percent_price, '10_percent'),
+            sp_np=five_percent_price,
             shelf_life=data.get('shelf_life', '').strip() or None
         )
 
@@ -4791,8 +4792,8 @@ def edit_product(product_id):
         product.category = data['category'].strip()
         product.sub_category = data.get('sub_category', '').strip() or None
         product.tp = float(data['tp'])
-        product.sp_p = float(data['sp_p'])
         product.sp_np = float(data['sp_np'])
+        product.sp_p = Store.calculate_tier_price(product.sp_np, '10_percent')
         product.shelf_life = data.get('shelf_life', '').strip() or None
 
         db.session.commit()
@@ -6977,7 +6978,7 @@ def update_store_pricing():
         store_id = data.get('store_id')
         tier = data.get('tier')
         
-        if not store_id or tier not in ['premium', 'non_premium']:
+        if not store_id or tier not in ['5_percent', '10_percent', '30_percent']:
             return jsonify({'success': False, 'message': 'Invalid data'}), 400
         
         store = Store.query.get(store_id)
@@ -7144,7 +7145,10 @@ def _find_or_create_inventory_item_for_product(inventory, product):
             product_master_id=product.id,
             product_code=product.code,
             product_description=product.description,
-            srp_price=product.sp_p or 0.0,
+            srp_price=Store.price_for_product(
+                product,
+                inventory.store.store_group if inventory.store else '10_percent',
+            ),
         )
         db.session.add(inventory_item)
         db.session.flush()
@@ -7439,14 +7443,14 @@ def admin_edit_taf(transfer_id):
     product_names = []
     product_price_map = {}
     store_obj = transfer.store or Store.query.filter_by(name=transfer.transfer_from).first()
-    store_group = Store.determine_store_group(store_obj.name) if store_obj else 'premium'
+    store_group = store_obj.store_group if store_obj else '10_percent'
     for row in product_rows:
         p_name = str(getattr(row, 'description', '') or '').strip()
         if not p_name:
             continue
         if p_name not in product_names:
             product_names.append(p_name)
-        price_val = getattr(row, 'sp_np' if store_group == 'non_premium' else 'sp_p', None)
+        price_val = Store.price_for_product(row, store_group)
         if price_val is None or price_val == 0.0:
             price_val = getattr(row, 'tp', 0.0)
         product_price_map[p_name] = float(price_val or 0.0)

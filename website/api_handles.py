@@ -840,6 +840,9 @@ def api_product_masterlist():
             'tp':          product.tp,
             'sp_p':        product.sp_p,
             'sp_np':       product.sp_np,
+            'price_5_percent': Store.price_for_product(product, '5_percent'),
+            'price_10_percent': Store.price_for_product(product, '10_percent'),
+            'price_30_percent': Store.price_for_product(product, '30_percent'),
             'shelf_life':  product.shelf_life,
             'created_at':  product.created_at.strftime('%Y-%m-%d %H:%M:%S') if product.created_at else None,
             'updated_at':  product.updated_at.strftime('%Y-%m-%d %H:%M:%S') if product.updated_at else None,
@@ -884,14 +887,15 @@ def add_product_master():
             return {'type': 'error', 'message': 'Product with this code already exists.'}, 400
 
         # Create new product
+        five_percent_price = float(data['sp_np'])
         product = ProductMaster(
             code        = data['code'],
             description = data['description'].strip(),
             category    = data['category'].strip(),
             sub_category= data.get('sub_category', '').strip() or None,
             tp          = float(data['tp']),
-            sp_p        = float(data['sp_p']),
-            sp_np       = float(data['sp_np']),
+            sp_p        = Store.calculate_tier_price(five_percent_price, '10_percent'),
+            sp_np       = five_percent_price,
             shelf_life  = data.get('shelf_life', '').strip() or None,
         )
         db.session.add(product)
@@ -1006,8 +1010,8 @@ def update_product_master(product_id):
         product.category     = data['category'].strip()
         product.sub_category = data.get('sub_category', '').strip() or None
         product.tp           = float(data['tp'])
-        product.sp_p         = float(data['sp_p'])
         product.sp_np        = float(data['sp_np'])
+        product.sp_p         = Store.calculate_tier_price(product.sp_np, '10_percent')
         product.shelf_life   = data.get('shelf_life', '').strip() or None
 
         db.session.commit()
@@ -4269,7 +4273,7 @@ def update_store_pricing():
         store_id = data.get('store_id')
         tier = data.get('tier')
 
-        if not store_id or tier not in ('premium', 'non_premium'):
+        if not store_id or tier not in ('5_percent', '10_percent', '30_percent'):
             return {'type': 'error', 'message': 'Invalid data.'}
 
         store = Store.query.get(store_id)
@@ -4292,7 +4296,7 @@ def update_store_pricing():
         except Exception as audit_error:
             print(f'Audit logging error: {audit_error}')
 
-        return {'type': 'success', 'message': f'Updated to {tier}'}
+        return {'type': 'success', 'message': f'Updated to {tier.replace("_", " ")}'}
     except Exception as e:
         db.session.rollback()
         return {'type': 'error', 'message': f'Server error: {str(e)}'}
@@ -4502,7 +4506,7 @@ def get_invensync_detail_data():
             item = existing_items.get(product.id)
             beginning_qty = finalized_prev_totals.get(product.id, 0)
             if not item:
-                srp = product.sp_p if store.store_group == 'premium' else product.sp_np
+                srp = Store.price_for_product(product, store.store_group)
                 item = DailyEndingInventoryItem(
                     inventory_id=inventory.id,
                     product_master_id=product.id,
@@ -4522,7 +4526,7 @@ def get_invensync_detail_data():
 
         if not inventory.is_finalized:
             tier_srp_by_product = {
-                p.id: float((p.sp_p if store.store_group == 'premium' else (p.sp_np or p.sp_p)) or 0.0)
+                p.id: Store.price_for_product(p, store.store_group)
                 for p in products
             }
             price_dirty = False
@@ -4752,7 +4756,7 @@ def get_invensync_detail_data():
                 'id': int(p.id),
                 'description': p.description,
                 'code': str(p.code or ''),
-                'price': float((p.sp_p if store.store_group == 'premium' else (p.sp_np or p.sp_p)) or 0.0),
+                'price': Store.price_for_product(p, store.store_group),
             }
             for p in sorted(products, key=lambda x: (x.description or '').lower())
             if (p.description or '').strip()
@@ -5223,12 +5227,11 @@ def cluster_oracle_daily_averages():
             return jsonify({'type': 'error', 'message': 'Invalid date.'}), 400
 
     products = ProductMaster.query.order_by(ProductMaster.category, ProductMaster.description).all()
-    is_premium = store.store_group == 'premium'
     product_rows = [{
         'id': product.id,
         'name': product.description,
         'category': product.category or '',
-        'selling_price': float((product.sp_p if is_premium else product.sp_np) or 0),
+        'selling_price': Store.price_for_product(product, store.store_group),
         'min_order': product.min_order or 1,
     } for product in products]
 
@@ -5277,7 +5280,7 @@ def cluster_oracle_daily_averages():
         )
         revenue = sum(
             sum(all_sales.get(str(product.id), [[0] * 7 for _ in range(8)])[week_index])
-            * float((product.sp_p if is_premium else product.sp_np) or 0)
+            * Store.price_for_product(product, store.store_group)
             for product in products
         )
         current_week_totals.append({'units': units, 'revenue': revenue})
@@ -5304,7 +5307,7 @@ def cluster_oracle_daily_averages():
 
     weekday_revenue_totals = [0.0] * 7
     for product in products:
-        sp = float((product.sp_p if is_premium else product.sp_np) or 0)
+        sp = Store.price_for_product(product, store.store_group)
         weekly_sales = all_sales.get(str(product.id), [[0] * 7 for _ in range(8)])
         for day_index in range(7):
             current_avg = sum(weekly_sales[week_index][day_index] for week_index in range(4, 8)) / 4.0
@@ -5379,14 +5382,13 @@ def get_oracle_data():
         oracle_date = _date.today()
 
     products = ProductMaster.query.all()
-    is_premium = store.store_group == 'premium'
     product_rows = [{
         'id': p.id,
         'code': p.code if p.code is not None else p.id,
         'name': p.description,
         'category': p.category,
         'plantPrice': float(p.tp or 0),
-        'sellingPrice': float((p.sp_p if is_premium else p.sp_np) or 0),
+        'sellingPrice': Store.price_for_product(p, store.store_group),
         'minOrder': p.min_order or 1,
     } for p in products]
 
@@ -5562,7 +5564,6 @@ def oracle_daily_averages_data():
         sum(1 for report_date in previous_dates[index * 7:(index + 1) * 7] if report_date.isoformat() in report_date_set)
         for index in range(4)
     ]
-    is_premium = store.store_group == 'premium'
     current_week_totals = []
     for week_index in range(4, 8):
         units = sum(
@@ -5571,7 +5572,7 @@ def oracle_daily_averages_data():
         )
         revenue = sum(
             sum(all_sales.get(str(product.id), [[0] * 7 for _ in range(8)])[week_index])
-            * float((product.sp_p if is_premium else product.sp_np) or 0)
+            * Store.price_for_product(product, store.store_group)
             for product in products
         )
         current_week_totals.append({'units': units, 'revenue': revenue})
@@ -6857,7 +6858,7 @@ def _taf_product_price_map(transfer):
         .all()
     )
     store_obj = _taf_store_for(transfer)
-    store_group = Store.determine_store_group(store_obj.name) if store_obj else 'premium'
+    store_group = store_obj.store_group if store_obj else '10_percent'
     product_names = []
     price_map = {}
     for row in product_rows:
@@ -6866,7 +6867,7 @@ def _taf_product_price_map(transfer):
             continue
         if p_name not in product_names:
             product_names.append(p_name)
-        price_val = getattr(row, 'sp_np' if store_group == 'non_premium' else 'sp_p', None)
+        price_val = Store.price_for_product(row, store_group)
         if price_val is None or price_val == 0.0:
             price_val = getattr(row, 'tp', 0.0)
         price_map[p_name] = float(price_val or 0.0)

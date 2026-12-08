@@ -28,7 +28,7 @@
     <div class="px-4 md:px-5 py-3 bg-gradient-to-r from-cyan-50 to-blue-50 border-b border-slate-200">
       <h3 class="text-sm md:text-base font-bold text-slate-900">Charges</h3>
       <p class="text-xs text-slate-500 mt-0.5">
-        Price source: <span class="font-semibold text-slate-700">{{ 'SP_NP (Non-Premium)' if store_group == 'non_premium' else 'SP_P (Premium)' }}</span>
+        Price source: <span class="font-semibold text-slate-700">{{ 'SP_NP (5% price)' if store_group in ['5_percent', 'non_premium'] else ('30% price' if store_group == '30_percent' else '10% price') }}</span>
       </p>
     </div>
 

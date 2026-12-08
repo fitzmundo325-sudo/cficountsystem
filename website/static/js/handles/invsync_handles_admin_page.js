@@ -274,13 +274,16 @@ function renderStoreCards(storeSummaries) {
         fillStatusPill(statusScroll, summary.update_status.pos_sold, 'POS Sold');
         fillStatusPill(statusScroll, summary.update_status.delivery, 'Delivery');
 
-        const tierNoneBtn = node.querySelector('[data-cell="tier-none-btn"]');
-        const tierPremiumBtn = node.querySelector('[data-cell="tier-premium-btn"]');
-        tierNoneBtn.id = `tier-none-${store.id}`;
-        tierPremiumBtn.id = `tier-premium-${store.id}`;
-        applyTierButtonClasses(tierNoneBtn, tierPremiumBtn, store.store_group);
-        tierNoneBtn.addEventListener('click', () => changePricingTier(store.id, 'non_premium'));
-        tierPremiumBtn.addEventListener('click', () => changePricingTier(store.id, 'premium'));
+        const tierButtons = {
+            '5_percent': node.querySelector('[data-cell="tier-5-btn"]'),
+            '10_percent': node.querySelector('[data-cell="tier-10-btn"]'),
+            '30_percent': node.querySelector('[data-cell="tier-30-btn"]'),
+        };
+        Object.entries(tierButtons).forEach(([tier, button]) => {
+            button.id = `tier-${tier}-${store.id}`;
+            button.addEventListener('click', () => changePricingTier(store.id, tier));
+        });
+        applyTierButtonClasses(tierButtons, store.store_group);
 
         grid.appendChild(node);
     });
@@ -288,14 +291,21 @@ function renderStoreCards(storeSummaries) {
     initializeInvensyncCardScrolling();
 }
 
-function applyTierButtonClasses(noneBtn, premiumBtn, storeGroup) {
-    const base = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition';
-    noneBtn.className = storeGroup === 'non_premium'
-        ? `${base} bg-amber-600 text-white`
-        : `${base} bg-slate-200 text-slate-700 hover:bg-slate-300`;
-    premiumBtn.className = storeGroup === 'premium'
-        ? `${base} bg-indigo-600 text-white`
-        : `${base} bg-slate-200 text-slate-700 hover:bg-slate-300`;
+function applyTierButtonClasses(buttons, storeGroup) {
+    const base = 'flex-1 text-center px-2 py-2 text-xs font-medium rounded-lg transition';
+    const selectedTier = storeGroup === 'non_premium' ? '5_percent'
+        : storeGroup === 'premium' ? '10_percent'
+        : storeGroup;
+    const activeClasses = {
+        '5_percent': 'bg-amber-600 text-white',
+        '10_percent': 'bg-indigo-600 text-white',
+        '30_percent': 'bg-emerald-600 text-white',
+    };
+    Object.entries(buttons).forEach(([tier, button]) => {
+        button.className = `${base} ${tier === selectedTier
+            ? activeClasses[tier]
+            : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`;
+    });
 }
 
 // --- Search filter ---
@@ -361,10 +371,13 @@ function changePricingTier(storeId, tier) {
         .then(response => response.json())
         .then(data => {
             if (data.type === 'success') {
-                const noneBtn = document.getElementById(`tier-none-${storeId}`);
-                const premiumBtn = document.getElementById(`tier-premium-${storeId}`);
-                applyTierButtonClasses(noneBtn, premiumBtn, tier === 'premium' ? 'premium' : 'non_premium');
-                toast.success(`Pricing tier updated to ${tier === 'premium' ? 'PREMIUM' : 'NONE'}.`);
+                const buttons = {
+                    '5_percent': document.getElementById(`tier-5_percent-${storeId}`),
+                    '10_percent': document.getElementById(`tier-10_percent-${storeId}`),
+                    '30_percent': document.getElementById(`tier-30_percent-${storeId}`),
+                };
+                applyTierButtonClasses(buttons, tier);
+                toast.success(`Pricing tier updated to ${tier.replace('_percent', '%')}.`);
             } else {
                 toast.error(data.message || 'Error updating pricing tier');
             }

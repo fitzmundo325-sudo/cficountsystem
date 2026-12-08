@@ -272,16 +272,28 @@
       <!-- Card Footer -->
       <div class="shrink-0 px-6 py-3 bg-slate-50 border-t border-slate-200 space-y-3">
         <!-- Pricing Tier Selector -->
+        <p class="text-[11px] font-semibold text-slate-500">Select the store selling price markup</p>
         <div class="flex gap-2">
-          <button onclick="changePricingTier({{ store_summary.store.id }}, 'non_premium')" 
-            class="flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition {% if store_summary.store.store_group == 'non_premium' %}bg-amber-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
-            id="tier-none-{{ store_summary.store.id }}">
-            NONE
+          <button onclick="changePricingTier({{ store_summary.store.id }}, '5_percent')" 
+            title="Keep the current SP_NP price as the 5% selling price."
+            aria-label="Set the store to the 5% selling price, using the current SP_NP price"
+            class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['5_percent', 'non_premium'] %}bg-amber-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
+            id="tier-5_percent-{{ store_summary.store.id }}">
+            <span class="block font-bold">5%</span><span class="block text-[9px] font-normal opacity-80">Keep 5% price</span>
           </button>
-          <button onclick="changePricingTier({{ store_summary.store.id }}, 'premium')" 
-            class="flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition {% if store_summary.store.store_group == 'premium' %}bg-indigo-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
-            id="tier-premium-{{ store_summary.store.id }}">
-            PREMIUM
+          <button onclick="changePricingTier({{ store_summary.store.id }}, '10_percent')" 
+            title="Set the 10% selling price: SP_NP divided by 1.05, multiplied by 1.10, then rounded up to the next PHP 5."
+            aria-label="Set the store to the 10% selling price, 110% of base rounded up to the next PHP 5"
+            class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group in ['10_percent', 'premium'] %}bg-indigo-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
+            id="tier-10_percent-{{ store_summary.store.id }}">
+            <span class="block font-bold">10%</span><span class="block text-[9px] font-normal opacity-80">Set 10% price</span>
+          </button>
+          <button onclick="changePricingTier({{ store_summary.store.id }}, '30_percent')" 
+            title="Set the 30% selling price: SP_NP divided by 1.05, multiplied by 1.30, then rounded up to the next PHP 5."
+            aria-label="Set the store to the 30% selling price, 130% of base rounded up to the next PHP 5"
+            class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition {% if store_summary.store.store_group == '30_percent' %}bg-emerald-600 text-white{% else %}bg-slate-200 text-slate-700 hover:bg-slate-300{% endif %}"
+            id="tier-30_percent-{{ store_summary.store.id }}">
+            <span class="block font-bold">30%</span><span class="block text-[9px] font-normal opacity-80">Set 30% price</span>
           </button>
         </div>
 
@@ -822,20 +834,16 @@ function changePricingTier(storeId, tier) {
     })
     .then(data => {
         if (data.success) {
-            // Update button colors
-            const noneBtn = document.getElementById(`tier-none-${storeId}`);
-            const premiumBtn = document.getElementById(`tier-premium-${storeId}`);
-            
-            if (tier === 'non_premium') {
-                noneBtn.className = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition bg-amber-600 text-white';
-                premiumBtn.className = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition bg-slate-200 text-slate-700 hover:bg-slate-300';
-            } else {
-                noneBtn.className = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition bg-slate-200 text-slate-700 hover:bg-slate-300';
-                premiumBtn.className = 'flex-1 text-center px-3 py-2 text-xs font-medium rounded-lg transition bg-indigo-600 text-white';
-            }
-            
-            // Show success message
-            showToast(`Pricing tier updated to ${tier === 'premium' ? 'PREMIUM' : 'NONE'}!`);
+            const active = {
+                '5_percent': 'bg-amber-600 text-white',
+                '10_percent': 'bg-indigo-600 text-white',
+                '30_percent': 'bg-emerald-600 text-white',
+            }[tier];
+            ['5_percent', '10_percent', '30_percent'].forEach(option => {
+                const button = document.getElementById(`tier-${option}-${storeId}`);
+                button.className = `flex-1 text-center px-2 py-2 text-xs font-medium rounded-lg transition ${option === tier ? active : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`;
+            });
+            showToast(`Pricing tier updated to ${tier.replace('_percent', '%')}!`);
         } else {
             showToast(data.message || 'Error updating pricing tier', 'error');
         }

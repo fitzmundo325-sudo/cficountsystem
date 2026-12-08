@@ -37,6 +37,38 @@ function loadAllItems(dataOnly=false){
 
 loadAllItems();
 
+function roundUpToFive(value) {
+  return Math.ceil(value / 5 - 1e-9) * 5;
+}
+
+function calculateTierPrices(currentFivePercentPrice) {
+  const fivePercentPrice = Number.parseFloat(currentFivePercentPrice) || 0;
+  const basePrice = fivePercentPrice / 1.05;
+  return {
+    '5_percent': fivePercentPrice,
+    '10_percent': roundUpToFive(basePrice * 1.10),
+    '30_percent': roundUpToFive(basePrice * 1.30),
+  };
+}
+
+function refreshProductPricePreview(prefix) {
+  const fivePercentInput = document.getElementById(`${prefix}product-sp-np`);
+  const tenPercentInput = document.getElementById(`${prefix}product-sp-p`);
+  if (!fivePercentInput) return;
+
+  const prices = calculateTierPrices(fivePercentInput.value);
+  if (tenPercentInput) tenPercentInput.value = prices['10_percent'].toFixed(2);
+  [['5_percent', '5'], ['10_percent', '10'], ['30_percent', '30']].forEach(([tier, suffix]) => {
+    const output = document.getElementById(`${prefix}product-price-${suffix}`);
+    if (output) output.textContent = `PHP ${prices[tier].toFixed(2)}`;
+  });
+}
+
+document.getElementById('product-sp-np')?.addEventListener('input', () => refreshProductPricePreview(''));
+document.getElementById('edit-product-sp-np')?.addEventListener('input', () => refreshProductPricePreview('edit-'));
+refreshProductPricePreview('');
+refreshProductPricePreview('edit-');
+
 function tableLoader(data) {
   let resData = JSON.parse(data.responseText);
   let products = resData.products;
@@ -76,8 +108,9 @@ function tableLoader(data) {
     clone.querySelector('[data-cell="category"]').textContent     = p.category ?? '-';
     clone.querySelector('[data-cell="sub_category"]').textContent = p.sub_category || '-';
     clone.querySelector('[data-cell="tp"]').textContent           = p.tp    != null ? parseFloat(p.tp).toFixed(2)    : '-';
-    clone.querySelector('[data-cell="sp_p"]').textContent         = p.sp_p  != null ? parseFloat(p.sp_p).toFixed(2)  : '-';
     clone.querySelector('[data-cell="sp_np"]').textContent        = p.sp_np != null ? parseFloat(p.sp_np).toFixed(2) : '-';
+    clone.querySelector('[data-cell="price_10_percent"]').textContent = p.price_10_percent != null ? parseFloat(p.price_10_percent).toFixed(2) : '-';
+    clone.querySelector('[data-cell="price_30_percent"]').textContent = p.price_30_percent != null ? parseFloat(p.price_30_percent).toFixed(2) : '-';
     clone.querySelector('[data-cell="shelf_life"]').textContent   = p.shelf_life || '-';
     clone.querySelector('[data-cell="updated_at"]').textContent   = p.updated_at ?? '-';
 
@@ -299,7 +332,7 @@ document.getElementById('addProductForm').addEventListener('submit', function (e
     category:     category.value.trim(),
     sub_category: document.getElementById('product-sub-category').value.trim(),
     tp:           parseFloat(document.getElementById('product-tp').value)    || 0,
-    sp_p:         parseFloat(document.getElementById('product-sp-p').value)  || 0,
+    sp_p:         calculateTierPrices(document.getElementById('product-sp-np').value)['10_percent'],
     sp_np:        parseFloat(document.getElementById('product-sp-np').value) || 0,
     shelf_life:   document.getElementById('product-shelf-life').value.trim(),
   };
@@ -389,6 +422,7 @@ document.addEventListener('click', function (e) {
   document.getElementById('edit-product-tp').value           = p.tp        ?? '';
   document.getElementById('edit-product-sp-p').value         = p.sp_p      ?? '';
   document.getElementById('edit-product-sp-np').value        = p.sp_np     ?? '';
+  refreshProductPricePreview('edit-');
   document.getElementById('edit-product-shelf-life').value   = p.shelf_life ?? '';
 
   // Populate aliases list
@@ -485,7 +519,7 @@ document.getElementById('editProductForm').addEventListener('submit', function (
     category:    category.value.trim(),
     sub_category:document.getElementById('edit-product-sub-category').value.trim(),
     tp:          parseFloat(document.getElementById('edit-product-tp').value)    || 0,
-    sp_p:        parseFloat(document.getElementById('edit-product-sp-p').value)  || 0,
+    sp_p:        calculateTierPrices(document.getElementById('edit-product-sp-np').value)['10_percent'],
     sp_np:       parseFloat(document.getElementById('edit-product-sp-np').value) || 0,
     shelf_life:  document.getElementById('edit-product-shelf-life').value.trim(),
   };
