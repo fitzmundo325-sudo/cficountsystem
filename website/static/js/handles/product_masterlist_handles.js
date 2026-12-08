@@ -42,8 +42,8 @@ function roundToNearestFive(value) {
 }
 
 function calculateTierPrices(currentFivePercentPrice) {
-  const fivePercentPrice = Number.parseFloat(currentFivePercentPrice) || 0;
-  const basePrice = fivePercentPrice / 1.05;
+  let fivePercentPrice = Number.parseFloat(currentFivePercentPrice) || 0;
+  let basePrice = fivePercentPrice / 1.05;
   return {
     '5_percent': fivePercentPrice,
     '10_percent': roundToNearestFive(basePrice * 1.10),
@@ -52,14 +52,14 @@ function calculateTierPrices(currentFivePercentPrice) {
 }
 
 function refreshProductPricePreview(prefix) {
-  const fivePercentInput = document.getElementById(`${prefix}product-sp-np`);
-  const tenPercentInput = document.getElementById(`${prefix}product-sp-p`);
+  let fivePercentInput = document.getElementById(`${prefix}product-sp-np`);
+  let tenPercentInput = document.getElementById(`${prefix}product-sp-p`);
   if (!fivePercentInput) return;
 
-  const prices = calculateTierPrices(fivePercentInput.value);
+  let prices = calculateTierPrices(fivePercentInput.value);
   if (tenPercentInput) tenPercentInput.value = prices['10_percent'].toFixed(2);
   [['5_percent', '5'], ['10_percent', '10'], ['30_percent', '30']].forEach(([tier, suffix]) => {
-    const output = document.getElementById(`${prefix}product-price-${suffix}`);
+    let output = document.getElementById(`${prefix}product-price-${suffix}`);
     if (output) output.textContent = `PHP ${prices[tier].toFixed(2)}`;
   });
 }
@@ -178,9 +178,9 @@ function clearTableSpinner() {
 
 
 function initAliasDropdowns() {
-  const tbody     = _('product-table-body');
-  const triggers  = Array.from(tbody.querySelectorAll('.alias-dropdown-trigger'));
-  const dropdowns = Array.from(tbody.querySelectorAll('.alias-dropdown'));
+  let tbody     = _('product-table-body');
+  let triggers  = Array.from(tbody.querySelectorAll('.alias-dropdown-trigger'));
+  let dropdowns = Array.from(tbody.querySelectorAll('.alias-dropdown'));
 
   function closeAll() {
     dropdowns.forEach(d => d.classList.add('hidden'));
@@ -191,9 +191,9 @@ function initAliasDropdowns() {
     trigger.addEventListener('click', e => {
       e.preventDefault();
       e.stopPropagation();
-      const dropdown = trigger.closest('td').querySelector('.alias-dropdown');
+      let dropdown = trigger.closest('td').querySelector('.alias-dropdown');
       if (!dropdown) return;
-      const isOpen = !dropdown.classList.contains('hidden');
+      let isOpen = !dropdown.classList.contains('hidden');
       closeAll();
       if (!isOpen) {
         dropdown.classList.remove('hidden');
@@ -406,13 +406,13 @@ document.addEventListener('click', function (e) {
 
 
 document.addEventListener('click', function (e) {
-  const editBtn = e.target.closest('.edit-product-btn');
+  let editBtn = e.target.closest('.edit-product-btn');
   if (!editBtn) return;
 
-  const row = editBtn.closest('tr');
+  let row = editBtn.closest('tr');
   if (!row || !row.dataset.productData) return;
 
-  const p = JSON.parse(row.dataset.productData);
+  let p = JSON.parse(row.dataset.productData);
 
   document.getElementById('edit-product-id').value           = p.id        ?? '';
   document.getElementById('edit-product-code').value         = p.code      ?? '';
@@ -432,7 +432,7 @@ document.addEventListener('click', function (e) {
 });
 
 function renderAliasesInEditModal(aliases) {
-  const container = document.getElementById('edit-product-aliases-container');
+  let container = document.getElementById('edit-product-aliases-container');
   if (!container) return;
   
   container.innerHTML = '';
@@ -443,7 +443,7 @@ function renderAliasesInEditModal(aliases) {
   }
   
   aliases.forEach(alias => {
-    const div = document.createElement('div');
+    let div = document.createElement('div');
     div.className = 'flex items-center gap-2 p-2 bg-slate-50 rounded-lg';
     div.innerHTML = `
       <input type="text" value="${alias.alias_name}" class="flex-1 px-2 py-1 text-sm border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500" data-alias-id="${alias.id}" data-original-name="${alias.alias_name}" />
@@ -455,9 +455,9 @@ function renderAliasesInEditModal(aliases) {
 }
 
 function updateAlias(aliasId, btn) {
-  const input = btn.parentElement.querySelector('input');
-  const newName = input.value.trim();
-  const originalName = input.dataset.originalName;
+  let input = btn.parentElement.querySelector('input');
+  let newName = input.value.trim();
+  let originalName = input.dataset.originalName;
   
   if (!newName || newName === originalName) return;
   
@@ -483,7 +483,7 @@ function updateAlias(aliasId, btn) {
   });
 }
 
-const editProductModal = new Modal('editProductModal');
+let editProductModal = new Modal('editProductModal');
 
 
 
