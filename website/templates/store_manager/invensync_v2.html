@@ -5,6 +5,19 @@
 {% block content %}
 
 <style>
+  /* Final Order range feedback must override the input's neutral bg-white class. */
+  #main-content input.final-order-input[data-final-order-range-state="below"],
+  #fullscreen-modal input.final-order-input[data-final-order-range-state="below"] {
+    background-color: #fef2f2 !important;
+    border-color: #ef4444 !important;
+  }
+
+  #main-content input.final-order-input[data-final-order-range-state="above"],
+  #fullscreen-modal input.final-order-input[data-final-order-range-state="above"] {
+    background-color: #f5f3ff !important;
+    border-color: #8b5cf6 !important;
+  }
+
   input[type="number"]::-webkit-outer-spin-button,
   input[type="number"]::-webkit-inner-spin-button {
     -webkit-appearance: none;
@@ -413,7 +426,7 @@
 </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/skeleton_style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/invensync_excel_grid.css') }}?v=20261127-1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invensync_excel_grid.css') }}?v=20261208-3">
 
 
 <script>
@@ -621,87 +634,174 @@
 <!-- Content -->
 <div id="invensync-page-shell" class="px-6 pt-4 pb-6 md:px-8 md:pt-6 md:pb-8 max-w-[2400px] w-full mx-auto space-y-6">
 
-  <!-- Page Header -->
-  <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bluring_element hide_element">
-    <div>
-      <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Ending Inventory - <span id="pageStoreName"></span>
-      </h1>
-      <p class="mt-1 text-slate-600">Daily stock counts, deliveries, transfers, wastage, and variance tracking.</p>
+  <!-- Page Header + Daily Forecasting Summary -->
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start bluring_element hide_element">
+    <div class="lg:col-span-5 space-y-3">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Ending Inventory - <span
+            id="pageStoreName"></span></h1>
+        <p class="mt-1 text-slate-600">Daily stock counts, deliveries, transfers, wastage, and variance tracking.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 blur_element bluring_element">
+        <button id="admin-unfinalize-btn" type="button" onclick="unfinalizeInventory()"
+          class="flex items-center gap-2 border border-red-300 bg-red-50 text-red-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-red-100 transition-all"
+          title="Revert this day to editable so the store can re-enter data and attach files"
+          data-visible-role="Admin,Superadmin" data-visible-when="is_day_locked">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Unfinalize</span>
+        </button>
+        <button id="admin-unlock-selected-btn" data-admin-selected-toggle type="button"
+          onclick="toggleAdminSelectedCell()"
+          class="flex items-center gap-2 border border-amber-300 bg-amber-50 text-amber-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-amber-100 transition-all"
+          title="Unlock the selected cells, row, or column" data-visible-role="Admin,Superadmin">
+          <span>Unlock Selected</span>
+        </button>
+        <button id="admin-unlock-all-btn" data-admin-all-toggle type="button" onclick="toggleAllAdminCells()"
+          class="flex items-center gap-2 border border-sky-300 bg-sky-50 text-sky-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-sky-100 transition-all"
+          title="Unlock every input cell on this page" data-visible-role="Admin,Superadmin">
+          <span>Unlock All</span>
+        </button>
+        <button id="admin-save-corrections-btn" data-admin-save-corrections type="button"
+          onclick="saveAdminCorrections()" disabled
+          class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300"
+          data-visible-role="Admin,Superadmin">
+          Save Changes
+        </button>
+        <button onclick="syncProducts()"
+          class="flex items-center gap-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-all"
+          title="Sync products from Product Masterlist" data-visible-when="not:is_view_only">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
+          </svg>
+          <span>Sync</span>
+        </button>
+        <button id="motif-breakdown-button" type="button" onclick="openMotifBreakdownModal()"
+          class="relative flex items-center gap-2 border border-slate-300 bg-slate-900 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-slate-800 transition-all"
+          title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager"
+          data-visible-when="motif_charge_payload">
+          <span>Motif Breakdown</span>
+          <span id="motif-breakdown-badge" class="motif-button-badge hidden"></span>
+        </button>
+        <button type="button" onclick="openInvensyncExportModal()"
+          class="flex items-center gap-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-all"
+          title="Export InvenSync data to Excel" data-visible-role="Inventory Staff">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Export Excel</span>
+        </button>
+        <button id="save-adjustments-btn" type="button" onclick="saveAdjustments()" disabled
+          class="px-4 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300"
+          data-visible-role="Inventory Staff" data-visible-when="is_edit_adjustments">
+          Save Adjustments
+        </button>
+        <button onclick="toggleFullscreen()"
+          class="flex items-center gap-2 bg-slate-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-700 transition-all">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+          </svg>
+          <span>Fullscreen</span>
+        </button>
+        <button id="save-inventory-btn" data-save-inventory type="button" onclick="saveAll()" disabled
+          class="px-4 py-2 bg-sky-600 text-white text-sm font-semibold rounded-lg hover:bg-sky-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300"
+          data-visible-when="not:is_view_only">
+          Save
+        </button>
+      </div>
     </div>
-    <div class="flex items-center gap-2 blur_element bluring_element">
-      <button id="admin-unfinalize-btn" type="button" onclick="unfinalizeInventory()"
-        class="flex items-center gap-2 border border-red-300 bg-red-50 text-red-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-red-100 transition-all"
-        title="Revert this day to editable so the store can re-enter data and attach files"
-        data-visible-role="Admin,Superadmin" data-visible-when="is_day_locked">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-          <path d="M3 3v5h5" />
-        </svg>
-        <span>Unfinalize</span>
-      </button>
-      <button id="admin-unlock-selected-btn" data-admin-selected-toggle type="button"
-        onclick="toggleAdminSelectedCell()"
-        class="flex items-center gap-2 border border-amber-300 bg-amber-50 text-amber-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-amber-100 transition-all"
-        title="Unlock the selected cells, row, or column" data-visible-role="Admin,Superadmin">
-        <span>Unlock Selected</span>
-      </button>
-      <button id="admin-unlock-all-btn" data-admin-all-toggle type="button" onclick="toggleAllAdminCells()"
-        class="flex items-center gap-2 border border-sky-300 bg-sky-50 text-sky-800 px-3 py-2 rounded-lg text-sm font-semibold hover:bg-sky-100 transition-all"
-        title="Unlock every input cell on this page" data-visible-role="Admin,Superadmin">
-        <span>Unlock All</span>
-      </button>
-      <button id="admin-save-corrections-btn" data-admin-save-corrections type="button" onclick="saveAdminCorrections()"
-        disabled
-        class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300"
-        data-visible-role="Admin,Superadmin">
-        Save Changes
-      </button>
-      <button onclick="syncProducts()"
-        class="flex items-center gap-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-all"
-        title="Sync products from Product Masterlist" data-visible-when="not:is_view_only">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
-        </svg>
-        <span>Sync</span>
-      </button>
-      <button id="motif-breakdown-button" type="button" onclick="openMotifBreakdownModal()"
-        class="relative flex items-center gap-2 border border-slate-300 bg-slate-900 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-slate-800 transition-all"
-        title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager"
-        data-visible-when="motif_charge_payload">
-        <span>Motif Breakdown</span>
-        <span id="motif-breakdown-badge" class="motif-button-badge hidden"></span>
-      </button>
-      <button type="button" onclick="openInvensyncExportModal()"
-        class="flex items-center gap-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-all"
-        title="Export InvenSync data to Excel" data-visible-role="Inventory Staff">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-        <span>Export Excel</span>
-      </button>
-      <button id="save-adjustments-btn" type="button" onclick="saveAdjustments()" disabled
-        class="px-4 py-2 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300"
-        data-visible-role="Inventory Staff" data-visible-when="is_edit_adjustments">
-        Save Adjustments
-      </button>
-      <button onclick="toggleFullscreen()"
-        class="flex items-center gap-2 bg-slate-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-700 transition-all">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-        </svg>
-        <span>Fullscreen</span>
-      </button>
-      <button id="save-inventory-btn" data-save-inventory type="button" onclick="saveAll()" disabled
-        class="px-4 py-2 bg-sky-600 text-white text-sm font-semibold rounded-lg hover:bg-sky-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300"
-        data-visible-when="not:is_view_only">
-        Save
-      </button>
+
+    <!-- Daily Forecasting Summary Card -->
+    <div id="forecastSummaryCard" class="lg:col-span-7 bg-white rounded-xl border border-indigo-200/80 shadow-sm p-3.5">
+      <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-100">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">Daily Forecasting Summary
+          (Peso Value)</span>
+        <span class="text-[10px] font-semibold text-slate-400">Actual Order + Pre-End (Peso) - Target</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
+        <!-- Left: Order vs Target & Profit -->
+        <div class="md:col-span-5 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200">
+            <span class="text-slate-600 font-semibold text-xs">Actual Order</span>
+            <span id="forecastSumActualOrder"
+              class="text-lg font-extrabold text-slate-900 tabular-nums leading-none">0.00</span>
+          </div>
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-500 font-medium">Pre-End (Peso)</span>
+            <span id="forecastSumPreEnd" class="font-bold text-slate-800 tabular-nums">0.00</span>
+          </div>
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-500 font-medium">Day Target</span>
+            <span id="forecastSumDayTarget" class="font-bold text-slate-800 tabular-nums">0.00</span>
+          </div>
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+            <span class="text-slate-500 font-medium">LY (Same Date)</span>
+            <span id="forecastSumLy" class="font-semibold text-slate-700 tabular-nums">0.00</span>
+          </div>
+          <div id="forecastSumVarianceRow"
+            class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-100">
+            <span class="text-slate-600 font-medium">Variance (vs Tgt)</span>
+            <span id="forecastSumVariance" class="font-bold text-emerald-700 tabular-nums">0.00</span>
+          </div>
+          <div class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200">
+            <span class="text-emerald-700 font-semibold text-xs">Day Profit (SRP - TP)</span>
+            <span id="forecastSumDayProfit" class="text-lg font-extrabold text-emerald-700 tabular-nums leading-none">0.00</span>
+          </div>
+        </div>
+
+        <!-- Right: Product Mix -->
+        <div class="md:col-span-7 overflow-x-auto rounded-lg border border-slate-100">
+          <table class="min-w-full text-[11px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200/80 text-slate-500 font-semibold">
+                <th class="py-1.5 px-2.5 text-left">Product Mix</th>
+                <th class="py-1.5 px-2.5 text-right">Act (Peso)</th>
+                <th class="py-1.5 px-2.5 text-right">% to Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">Greeting Cakes</td>
+                <td id="forecastMixG" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixGPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">Rolls</td>
+                <td id="forecastMixR" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixRPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">Premium Cakes</td>
+                <td id="forecastMixP" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixPPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">Breads</td>
+                <td id="forecastMixBreads" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixBreadsPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">Tray</td>
+                <td id="forecastMixTray" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixTrayPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+              <tr>
+                <td class="py-1 px-2.5 font-semibold text-slate-700">GM (Day)</td>
+                <td id="forecastMixGm" class="py-1 px-2.5 text-right tabular-nums text-slate-800">0.00</td>
+                <td id="forecastMixGmPct" class="py-1 px-2.5 text-right tabular-nums text-slate-500">0.0%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1194,23 +1294,35 @@
         class="remarks-input w-28 px-2 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-sky-400 outline-none"
         data-cell="remarks"></td>
     <!-- Daily Forecasting Tool -->
-    <td class="px-1.5 py-2 text-center bg-white border-l-2 border-indigo-200 min-w-[68px]" data-field="pre_end_qty"><input type="number" min="0"
-        class="pre-end-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
-        data-cell="pre_end_qty"></td>
+    <td class="px-1.5 py-2 text-center bg-white border-l-2 border-indigo-200 min-w-[68px]" data-field="pre_end_qty">
+      <input type="number" min="0"
+        class="pre-end-input forecast-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        data-cell="pre_end_qty">
+    </td>
     <td class="px-1.5 py-2 text-center bg-white min-w-[68px]" data-field="adq_qty"><input type="number" min="0"
-        class="adq-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        class="adq-input forecast-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
         data-cell="adq_qty"></td>
     <td class="px-2 py-2 text-center bg-indigo-50/40 min-w-[88px]" data-field="initial_order_qty">
-      <div class="initial-order-val text-sm font-bold text-indigo-700 tabular-nums" data-cell="initial_order_qty">0</div>
-      <div class="initial-order-range text-[10px] text-slate-400 whitespace-nowrap tabular-nums" data-cell="initial_order_range">0 · 0 · 0</div>
+      <div class="initial-order-val text-sm font-bold text-indigo-700 tabular-nums" data-cell="initial_order_qty">0
+      </div>
+      <div class="initial-order-range text-[10px] text-slate-400 whitespace-nowrap tabular-nums"
+        data-cell="initial_order_range">0 · 0 · 0</div>
     </td>
     <td class="px-1.5 py-2 text-center bg-white min-w-[70px]" data-field="final_order_qty"><input type="number" min="0"
-        class="final-order-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        class="final-order-input forecast-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
         data-cell="final_order_qty"></td>
-    <td class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 tp-peso-value tabular-nums min-w-[84px] whitespace-nowrap" data-field="tp_peso_value" data-cell="tp_peso_value">0.00</td>
-    <td class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 sp-peso-value tabular-nums min-w-[84px] whitespace-nowrap" data-field="sp_peso_value" data-cell="sp_peso_value">0.00</td>
-    <td class="px-2 py-2 text-center bg-indigo-50/40 font-semibold text-sky-700 forecast-del-tom-qty tabular-nums min-w-[68px] whitespace-nowrap" data-field="forecast_del_tom_qty" data-cell="forecast_del_tom_qty">0</td>
-    <td class="px-2 py-2 text-center bg-indigo-50/40 text-sky-700 forecast-del-tom-peso tabular-nums min-w-[88px] whitespace-nowrap" data-field="forecast_del_tom_peso" data-cell="forecast_del_tom_peso">0.00</td>
+    <td
+      class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 tp-peso-value tabular-nums min-w-[84px] whitespace-nowrap"
+      data-field="tp_peso_value" data-cell="tp_peso_value">0.00</td>
+    <td
+      class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 sp-peso-value tabular-nums min-w-[84px] whitespace-nowrap"
+      data-field="sp_peso_value" data-cell="sp_peso_value">0.00</td>
+    <td
+      class="px-2 py-2 text-center bg-indigo-50/40 font-semibold text-sky-700 forecast-del-tom-qty tabular-nums min-w-[68px] whitespace-nowrap"
+      data-field="forecast_del_tom_qty" data-cell="forecast_del_tom_qty">0</td>
+    <td
+      class="px-2 py-2 text-center bg-indigo-50/40 text-sky-700 forecast-del-tom-peso tabular-nums min-w-[88px] whitespace-nowrap"
+      data-field="forecast_del_tom_peso" data-cell="forecast_del_tom_peso">0.00</td>
     <td class="px-2 py-2 text-center" data-adjust="type">
       <select class="adjust-type inv-adjust-only w-24 px-1.5 py-1.5 text-xs bg-white border border-slate-200 rounded"
         data-cell="adjustment_type">
@@ -1248,7 +1360,7 @@
 </script>
 
 <script defer
-  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}?v=20261208-4"></script>
+  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}?v=20261208-15"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261207-1"></script>

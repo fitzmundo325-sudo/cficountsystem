@@ -1755,7 +1755,43 @@ def _get_or_create_global_invensync_config():
         if key not in config_data or not isinstance(config_data.get(key), expected_type):
             config_data[key] = dict(value) if isinstance(value, dict) else list(value)
 
+    _seed_forecast_invensync_defaults(config, config_data)
     return config, config_data
+
+
+def _seed_forecast_invensync_defaults(config, config_data):
+    """Auto-tick Daily Forecasting Tool Lock/Edit checkboxes once on first load."""
+    if not isinstance(config_data, dict) or config_data.get('forecast_defaults_seeded'):
+        return config_data
+    default_editable = ('pre_end_qty', 'final_order_qty')
+    default_locked = (
+        'adq_qty', 'initial_order_qty', 'tp_peso_value',
+        'sp_peso_value', 'forecast_del_tom_qty', 'forecast_del_tom_peso',
+    )
+
+    def _apply(target):
+        ed = list(target.get('editable_columns') or [])
+        lk = list(target.get('locked_columns') or [])
+        for col in default_editable:
+            if col not in ed and col not in lk:
+                ed.append(col)
+        for col in default_locked:
+            if col not in lk and col not in ed:
+                lk.append(col)
+        target['editable_columns'] = ed
+        target['locked_columns'] = lk
+
+    _apply(config_data)
+    store_configs = config_data.get('store_configs')
+    if isinstance(store_configs, dict):
+        for sc in store_configs.values():
+            if isinstance(sc, dict):
+                _apply(sc)
+    config_data['forecast_defaults_seeded'] = True
+    if config is not None:
+        config.config_data = json.dumps(config_data)
+        db.session.commit()
+    return config_data
 
 
 def _get_effective_invensync_config(global_config_data, store_id):
@@ -12723,7 +12759,12 @@ def save_daily_ending_inventory():
                 item.ending_d4_qty = int(item_data.get('ending_d4_qty', 0))
                 item.ending_d3_qty = int(item_data.get('ending_d3_qty', 0))
                 item.pre_end_qty = int(item_data.get('pre_end_qty') or 0)
-                item.adq_qty = int(item_data.get('adq_qty') or 0)
+                can_edit_adq = (
+                    'adq_qty' in effective_config_data.get('editable_columns', [])
+                    and 'adq_qty' not in effective_config_data.get('locked_columns', [])
+                )
+                if can_edit_adq:
+                    item.adq_qty = int(item_data.get('adq_qty') or 0)
                 item.final_order_qty = int(item_data.get('final_order_qty') or 0)
                 item.remarks = item_data.get('remarks', '')
                 if motif_quantities is not None and item.product_master_id:
@@ -12783,6 +12824,48 @@ def save_daily_ending_inventory():
             'message': 'Inventory saved successfully'
         })
         
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@views.route('/store-manager/daily-ending-inventory/save-forecast', methods=['POST'])
+@login_required
+def save_daily_ending_inventory_forecast():
+    """Free-flowing save for Daily Forecasting Tool columns (independent of End of Day finalization)."""
+    if current_user.role not in ('Store Manager', 'Admin', 'Superadmin'):
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    try:
+        data = request.get_json() or {}
+        inventory_id = data.get('inventory_id')
+        item_id = data.get('item_id')
+        if not inventory_id or not item_id:
+            return jsonify({'success': False, 'error': 'Missing inventory_id or item_id'}), 400
+
+        inventory = DailyEndingInventory.query.get_or_404(inventory_id)
+        if current_user.role == 'Store Manager':
+            store = Store.query.filter_by(manager_id=current_user.id).first()
+            if not store or inventory.store_id != store.id:
+                return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+        item = DailyEndingInventoryItem.query.filter_by(id=item_id, inventory_id=inventory.id).first()
+        if not item:
+            return jsonify({'success': False, 'error': 'Inventory item not found'}), 404
+
+        _, global_config_data = _get_or_create_global_invensync_config()
+        effective_config_data = _get_effective_invensync_config(global_config_data, inventory.store_id)
+        editable_cols = effective_config_data.get('editable_columns', [])
+        locked_cols = effective_config_data.get('locked_columns', [])
+
+        if 'pre_end_qty' not in locked_cols and 'pre_end_qty' in data:
+            item.pre_end_qty = max(0, int(data.get('pre_end_qty') or 0))
+        if 'adq_qty' in editable_cols and 'adq_qty' not in locked_cols and 'adq_qty' in data:
+            item.adq_qty = max(0, int(data.get('adq_qty') or 0))
+        if 'final_order_qty' not in locked_cols and 'final_order_qty' in data:
+            item.final_order_qty = max(0, int(data.get('final_order_qty') or 0))
+
+        db.session.commit()
+        return jsonify({'success': True})
     except Exception as e:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500

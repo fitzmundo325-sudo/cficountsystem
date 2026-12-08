@@ -290,17 +290,31 @@ function renderTableHead(data) {
 	productTh.textContent = 'Product';
 	row1.appendChild(productTh);
 
+	let forecastColumns = [
+		['pre_end_qty', 'Pre-End', 'min-w-[68px]'],
+		['adq_qty', 'ADQ', 'min-w-[68px]'],
+		['initial_order_qty', 'Init. Ord', 'min-w-[88px]'],
+		['final_order_qty', 'Final Ord', 'min-w-[70px]'],
+		['tp_peso_value', 'TP Val', 'min-w-[84px]'],
+		['sp_peso_value', 'SP Val', 'min-w-[84px]'],
+		['forecast_del_tom_qty', 'Del Tom', 'min-w-[68px]'],
+		['forecast_del_tom_peso', 'Del Tom ₱', 'min-w-[88px]'],
+	];
+	let visibleForecast = forecastColumns.filter(([field]) => !isColumnHidden(config, field, data.can_enter_beginning_stock));
+
 	let endingBannerTh = document.createElement('th');
 	endingBannerTh.colSpan = totalVisible;
 	endingBannerTh.className = 'px-2 py-3 text-center font-semibold bg-emerald-100 text-black border-l-2 border-emerald-200 sticky top-0 z-40';
 	endingBannerTh.textContent = 'DAILY ENDING INVENTORY';
 	row1.appendChild(endingBannerTh);
 
-	let forecastBannerTh = document.createElement('th');
-	forecastBannerTh.colSpan = 8;
-	forecastBannerTh.className = 'px-2 py-3 text-center font-semibold bg-indigo-100 text-black border-l-2 border-indigo-200 sticky top-0 z-40';
-	forecastBannerTh.textContent = 'DAILY FORECASTING TOOL';
-	row1.appendChild(forecastBannerTh);
+	if (visibleForecast.length) {
+		let forecastBannerTh = document.createElement('th');
+		forecastBannerTh.colSpan = visibleForecast.length;
+		forecastBannerTh.className = 'px-2 py-3 text-center font-semibold bg-indigo-100 text-black border-l-2 border-indigo-200 sticky top-0 z-40';
+		forecastBannerTh.textContent = 'DAILY FORECASTING TOOL';
+		row1.appendChild(forecastBannerTh);
+	}
 
 	if (showAdjustCols) {
 		let adjustBannerTh = document.createElement('th');
@@ -332,9 +346,9 @@ function renderTableHead(data) {
 		cell.classList.add('border-r', 'border-slate-300');
 		row2.appendChild(cell);
 	}
-	{
+	if (visibleForecast.length) {
 		let cell = cloneCell('theadSpacerCellTemplate');
-		cell.colSpan = 8;
+		cell.colSpan = visibleForecast.length;
 		cell.classList.add('bg-indigo-50', 'border-l-2', 'border-indigo-200', 'border-r', 'border-slate-300');
 		row2.appendChild(cell);
 	}
@@ -371,22 +385,20 @@ function renderTableHead(data) {
 		row3.appendChild(th);
 	});
 
-	[
-		['pre_end_qty', 'Pre-End', true, 'min-w-[68px]'],
-		['adq_qty', 'ADQ', false, 'min-w-[68px]'],
-		['initial_order_qty', 'Init. Ord', false, 'min-w-[88px]'],
-		['final_order_qty', 'Final Ord', false, 'min-w-[70px]'],
-		['tp_peso_value', 'TP Val', false, 'min-w-[84px]'],
-		['sp_peso_value', 'SP Val', false, 'min-w-[84px]'],
-		['forecast_del_tom_qty', 'Del Tom', false, 'min-w-[68px]'],
-		['forecast_del_tom_peso', 'Del Tom ₱', false, 'min-w-[88px]'],
-	].forEach(([field, label, isFirst, minW]) => {
+	let firstVisibleForecast = visibleForecast.length ? visibleForecast[0][0] : null;
+	forecastColumns.forEach(([field, label, minW]) => {
 		let th = cloneCell('theadAdjustCellTemplate');
 		th.classList.remove('bg-violet-50');
 		th.classList.add('bg-indigo-50', 'whitespace-nowrap', minW);
-		if (isFirst) th.classList.add('border-l-2', 'border-indigo-300');
+		if (field === firstVisibleForecast) th.classList.add('border-l-2', 'border-indigo-300');
 		th.dataset.field = field;
 		th.textContent = label;
+		if (field === 'forecast_del_tom_qty') {
+			th.title = "Yesterday's saved Final Order for this store and product.";
+		} else if (field === 'forecast_del_tom_peso') {
+			th.title = "Yesterday's saved Final Order × selling price.";
+		}
+		if (isColumnHidden(config, field, data.can_enter_beginning_stock)) th.style.display = 'none';
 		row3.appendChild(th);
 	});
 
@@ -412,7 +424,7 @@ function renderTableHead(data) {
 	}
 	thead.appendChild(row3);
 
-	thead.dataset.spacerColspan = totalVisible + 8 + (showAdjustCols ? 4 : 0);
+	thead.dataset.spacerColspan = totalVisible + visibleForecast.length + (showAdjustCols ? 4 : 0);
 }
 
 async function renderTableBody(data) {
@@ -430,22 +442,10 @@ async function renderTableBody(data) {
 
 	let showTrace = !!data.show_trans_trace;
 
-	let extInd = 0;
+	let frag = document.createDocumentFragment();
 
 	for (let group of categoryGroups) {
 		if (!group.products.length) continue;
-
-		let delayTime = 0;
-		if ((extInd % 3 <= 0)) {
-			delayTime = 120;
-		} else {
-			delay = 0;
-		}
-
-		await sleep(delayTime);
-		extInd++;
-
-		unblurProductTable();
 
 		let catNode = categoryTemplate.content.cloneNode(true);
 		let catRow = catNode.querySelector('[data-cell="row"]');
@@ -454,7 +454,7 @@ async function renderTableBody(data) {
 
 		catNode.querySelector('[data-cell="name"]').textContent = group.display_name;
 		catNode.querySelector('[data-cell="count"]').textContent = `${group.products.length} items`;
-		tbody.appendChild(catNode);
+		frag.appendChild(catNode);
 
 		group.products.forEach(row => {
 			let product = row;
@@ -495,26 +495,58 @@ async function renderTableBody(data) {
 				'ending_d3_qty', 'remarks'
 			].forEach(setInputCell);
 
-			// Daily Forecasting Tool fields
+			// Daily Forecasting Tool fields (free-flowing: independent of End of Day lock)
 			let autoAdq = Number((data.forecast_data?.auto_adq_map || {})[String(product.id)] || 0);
+			let forecastOracle = (data.forecast_data?.oracle_initial_map || {})[String(product.id)] || { min: 0, center: 0, max: 0 };
+			let isAdqOverrideEnabled = editableColumns.includes('adq_qty') && !lockedColumns.includes('adq_qty');
 			['pre_end_qty', 'adq_qty', 'final_order_qty'].forEach(field => {
 				let cellTd = rowNode.querySelector(`[data-field="${field}"]`);
 				if (!cellTd) return;
+				if (isColumnHidden(config, field, data.can_enter_beginning_stock)) {
+					cellTd.style.display = 'none';
+					return;
+				}
 				let input = cellTd.querySelector('input');
 				if (!input) return;
+				let isLocked = Boolean(data.is_view_only || lockedColumns.includes(field));
 				if (field === 'adq_qty') {
 					let savedAdq = item && item.adq_qty ? Number(item.adq_qty) : 0;
-					input.value = savedAdq > 0 ? savedAdq : (autoAdq > 0 ? autoAdq : '');
+					input.value = (isAdqOverrideEnabled && savedAdq > 0) ? savedAdq : (autoAdq > 0 ? autoAdq : '');
+					if (!isAdqOverrideEnabled) {
+						isLocked = true;
+					}
+					if (isLocked) {
+						cellTd.classList.remove('bg-white');
+						cellTd.classList.add('bg-indigo-50/40');
+						input.classList.remove('bg-white');
+						input.classList.add('bg-slate-100');
+					}
+				} else if (field === 'final_order_qty') {
+					let savedFinalOrder = item ? Number(item[field] || 0) : 0;
+					let defaultFinalOrder = data.inventory.is_finalized ? '' : (Number(forecastOracle.center || 0) || '');
+					input.value = savedFinalOrder > 0 ? savedFinalOrder : defaultFinalOrder;
 				} else {
 					input.value = (item && item[field]) ? item[field] : '';
 				}
-				let isLocked = Boolean(data.is_day_locked || data.is_view_only);
 				input.readOnly = isLocked;
 				if (isLocked) input.classList.add('cursor-not-allowed', 'opacity-75');
 			});
-			let forecastOracle = (data.forecast_data?.oracle_initial_map || {})[String(product.id)] || { min: 0, center: 0, max: 0 };
+			['initial_order_qty', 'tp_peso_value', 'sp_peso_value', 'forecast_del_tom_qty', 'forecast_del_tom_peso'].forEach(field => {
+				let cellTd = rowNode.querySelector(`[data-field="${field}"]`);
+				if (cellTd && isColumnHidden(config, field, data.can_enter_beginning_stock)) {
+					cellTd.style.display = 'none';
+				}
+			});
 			let prevFinalOrd = Number((data.forecast_data?.prev_final_order_map || {})[String(product.id)] || 0);
-			let curFinalOrd = Number(item ? (item.final_order_qty || 0) : 0);
+			let finalOrderInput = rowNode.querySelector('.final-order-input');
+			if (finalOrderInput) {
+				finalOrderInput.dataset.oracleMin = String(Number(forecastOracle.min || 0));
+				finalOrderInput.dataset.oracleCenter = String(Number(forecastOracle.center || 0));
+				finalOrderInput.dataset.oracleMax = String(Number(forecastOracle.max || 0));
+				finalOrderInput.setAttribute('aria-label', `Final order quantity. Oracle range ${Number(forecastOracle.min || 0)} to ${Number(forecastOracle.max || 0)}; center ${Number(forecastOracle.center || 0)}.`);
+				applyFinalOrderRangeState(finalOrderInput);
+			}
+			let curFinalOrd = finalOrderInput ? Number(finalOrderInput.value || 0) : 0;
 			let rowTp = Number(product.tp || 0);
 			let rowSrp = Number(item ? (item.srp_price || 0) : (product.tp || 0));
 			if (rowNode.querySelector('[data-cell="initial_order_qty"]')) {
@@ -588,13 +620,18 @@ async function renderTableBody(data) {
 				rowNode.querySelector('[data-cell="tp-price"]').value = product.tp || 0;
 			}
 
-			tbody.appendChild(rowNode);
+			frag.appendChild(rowNode);
 		});
 
 
 
 
 	}
+	tbody.appendChild(frag);
+	unblurProductTable();
+	window._forecastDayTarget = Number(data.forecast_data?.day_target || 0);
+	window._forecastLySameDate = Number(data.forecast_data?.ly_same_date || 0);
+	if (typeof refreshForecastSummary === 'function') refreshForecastSummary();
 	//Only Trigger after all lazy loaded rows are ready
 	removeLoadingOnDate();
 
@@ -2595,6 +2632,49 @@ function lockDayInputs() {
 	});
 }
 
+function applyFinalOrderRangeState(input) {
+	if (!input || !input.classList.contains('final-order-input')) return;
+
+	const min = Number(input.dataset.oracleMin || 0);
+	const max = Number(input.dataset.oracleMax || 0);
+	const center = Number(input.dataset.oracleCenter || 0);
+	const valueText = String(input.value || '').trim();
+	const value = valueText === '' ? null : Number(valueText);
+	const hasRange = Number.isFinite(min) && Number.isFinite(max);
+	const state = !hasRange || value === null || !Number.isFinite(value)
+		? 'neutral'
+		: value < min
+			? 'below'
+			: value > max
+				? 'above'
+				: 'within';
+
+	const rangeClasses = [
+		'border-slate-200', 'bg-white',
+		'border-red-500', 'bg-red-50',
+		'border-violet-500', 'bg-violet-50'
+	];
+	const stateClasses = {
+		neutral: ['border-slate-200', 'bg-white'],
+		within: ['border-slate-200', 'bg-white'],
+		below: ['border-red-500', 'bg-red-50'],
+		above: ['border-violet-500', 'bg-violet-50']
+	};
+	input.classList.remove(...rangeClasses);
+	input.classList.add(...stateClasses[state]);
+	input.dataset.finalOrderRangeState = state;
+	const rangeCell = input.closest('td[data-field="final_order_qty"]');
+	if (rangeCell) rangeCell.dataset.finalOrderRangeState = state;
+
+	const status = state === 'below'
+		? `Below Oracle range. Enter ${min} or more.`
+		: state === 'above'
+			? `Above Oracle range. Enter ${max} or less.`
+			: '';
+	input.title = status || `Oracle range ${min} to ${max}; center ${center}.`;
+	input.setAttribute('aria-label', `Final order quantity. Oracle range ${min} to ${max}; center ${center}.${status ? ` ${status}` : ''}`);
+}
+
 function updateInventoryRow(input) {
 	let row = input.closest('tr');
 	if (rowNeedsBeginningBeforeInput(row, input)) {
@@ -2629,22 +2709,111 @@ function updateInventoryRow(input) {
 	row.querySelector('.theo-ending').textContent = theoEnding;
 	row.querySelector('.wastage-amount').textContent = wastageAmount.toFixed(2);
 
-	// Daily Forecasting Tool live peso updates
+	// Daily Forecasting Tool live peso updates + free-flowing auto-save
 	let finalOrderQty = parseFloat(row.querySelector('.final-order-input')?.value) || 0;
+	if (input && input.classList && input.classList.contains('final-order-input')) {
+		applyFinalOrderRangeState(input);
+	}
 	let tpPrice = parseFloat(row.querySelector('.tp-price')?.value) || 0;
 	let tpPesoEl = row.querySelector('.tp-peso-value');
 	let spPesoEl = row.querySelector('.sp-peso-value');
 	if (tpPesoEl) tpPesoEl.textContent = (finalOrderQty * tpPrice).toFixed(2);
 	if (spPesoEl) spPesoEl.textContent = (finalOrderQty * srpPrice).toFixed(2);
+	if (input && input.classList && input.classList.contains('forecast-input')) {
+		scheduleForecastRowSave(row);
+		if (typeof refreshForecastSummary === 'function') refreshForecastSummary();
+	}
 
 	// Re-apply variance cells (includes swap adjustments, if any)
 	refreshVarianceDisplays();
 
-	if (typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot) {
+	if (typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot && !(input && input.classList && input.classList.contains('forecast-input'))) {
 		if (typeof saveInventoryDraft === 'function') saveInventoryDraft();
 		if (typeof refreshBeginningSaveMode === 'function') refreshBeginningSaveMode();
 		if (typeof refreshSaveButtonState === 'function') refreshSaveButtonState();
 	}
+}
+
+const _forecastSaveTimers = new Map();
+function refreshForecastSummary() {
+	let actualOrder = 0;
+	let preEndPeso = 0;
+	let totalTp = 0;
+	const mix = { g: 0, r: 0, p: 0, breads: 0, tray: 0, gm: 0 };
+	document.querySelectorAll('#invensyncTableBody tr[data-product-id]').forEach(row => {
+		let qty = parseFloat(row.querySelector('.final-order-input')?.value) || 0;
+		let srp = parseFloat(row.querySelector('.srp-price')?.value) || 0;
+		let tp = parseFloat(row.querySelector('.tp-price')?.value) || 0;
+		let preEndQty = parseFloat(row.querySelector('.pre-end-input')?.value) || 0;
+		preEndPeso += preEndQty * srp;
+		if (!qty) return;
+		let spVal = qty * srp;
+		actualOrder += spVal;
+		totalTp += qty * tp;
+		let cat = String(row.dataset.category || '').trim().toUpperCase();
+		if (cat.includes('GREETING') || cat === 'G') mix.g += spVal;
+		else if (cat.includes('ROLL') || cat === 'R') mix.r += spVal;
+		else if (cat.includes('PREMIUM') || cat.includes('CREMA') || cat === 'P') mix.p += spVal;
+		else if (cat.includes('BREAD')) mix.breads += spVal;
+		else if (cat.includes('TRAY') || cat.includes('PASTR') || cat.includes('MAMON')) mix.tray += spVal;
+		else if (cat.includes('GM') || cat.includes('CANDLE') || cat.includes('ADD-ON') || cat.includes('BAG') || cat.includes('BEVERAGE') || cat.includes('BITBIT') || cat.includes('BOUQUET') || cat.includes('TOPPER')) mix.gm += spVal;
+	});
+
+	let dayTarget = Number(window._forecastDayTarget || 0);
+	let ly = Number(window._forecastLySameDate || 0);
+	let variance = actualOrder + preEndPeso - dayTarget;
+	let profit = actualOrder - totalTp;
+	const fmt = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+	const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+	setTxt('forecastSumActualOrder', fmt(actualOrder));
+	setTxt('forecastSumPreEnd', fmt(preEndPeso));
+	setTxt('forecastSumDayTarget', fmt(dayTarget));
+	setTxt('forecastSumLy', fmt(ly));
+	setTxt('forecastSumVariance', (variance > 0 ? '+' : '') + fmt(variance));
+	setTxt('forecastSumDayProfit', fmt(profit));
+
+	const varEl = document.getElementById('forecastSumVariance');
+	const varRow = document.getElementById('forecastSumVarianceRow');
+	if (varEl && varRow) {
+		varEl.className = 'font-bold tabular-nums ' + (variance >= 0 ? 'text-emerald-700' : 'text-rose-600');
+		varRow.className = 'flex items-center justify-between px-2.5 py-1.5 rounded-lg border ' + (variance >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-rose-50 border-rose-100');
+	}
+
+	const setMix = (valId, pctId, val) => {
+		setTxt(valId, fmt(val));
+		setTxt(pctId, (actualOrder > 0 ? ((val / actualOrder) * 100).toFixed(1) : '0.0') + '%');
+	};
+	setMix('forecastMixG', 'forecastMixGPct', mix.g);
+	setMix('forecastMixR', 'forecastMixRPct', mix.r);
+	setMix('forecastMixP', 'forecastMixPPct', mix.p);
+	setMix('forecastMixBreads', 'forecastMixBreadsPct', mix.breads);
+	setMix('forecastMixTray', 'forecastMixTrayPct', mix.tray);
+	setMix('forecastMixGm', 'forecastMixGmPct', mix.gm);
+}
+
+function scheduleForecastRowSave(row) {
+	if (!row || typeof inventoryId === 'undefined' || !inventoryId) return;
+	let itemId = row.querySelector('.inv-item-id')?.value;
+	if (!itemId) return;
+	if (_forecastSaveTimers.has(itemId)) {
+		clearTimeout(_forecastSaveTimers.get(itemId));
+	}
+	_forecastSaveTimers.set(itemId, setTimeout(() => {
+		_forecastSaveTimers.delete(itemId);
+		fetch('/store-manager/daily-ending-inventory/save-forecast', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			credentials: 'same-origin',
+			body: JSON.stringify({
+				inventory_id: inventoryId,
+				item_id: itemId,
+				pre_end_qty: parseInt(row.querySelector('.pre-end-input')?.value) || 0,
+				adq_qty: parseInt(row.querySelector('.adq-input')?.value) || 0,
+				final_order_qty: parseInt(row.querySelector('.final-order-input')?.value) || 0,
+			})
+		}).catch(err => console.warn('Forecast auto-save failed:', err));
+	}, 350));
 }
 
 // Compute a row's base variance. Prefers the displayed cells (kept in sync
@@ -2938,7 +3107,7 @@ function applyColorCodingOnLoad() {
 
 function getInventoryEditableFields() {
 	return Array.from(document.querySelectorAll('tbody tr[data-product-id] input:not([type="hidden"]), tbody tr[data-product-id] select, tbody tr[data-product-id] textarea'))
-		.filter(field => !field.disabled && !field.readOnly && !field.closest('#fullscreen-modal') && !field.classList.contains('inv-adjust-only'));
+		.filter(field => !field.disabled && !field.readOnly && !field.closest('#fullscreen-modal') && !field.classList.contains('inv-adjust-only') && !field.classList.contains('forecast-input'));
 }
 
 function getInventoryFieldName(field) {
@@ -2960,31 +3129,46 @@ function setSaveButtonEnabled(enabled) {
 	refreshBeginningSaveMode();
 }
 
+let _saveButtonDebounceTimer = null;
 function refreshSaveButtonState() {
 	if (!inventoryInitialSnapshot) {
 		setSaveButtonEnabled(false);
 		return;
 	}
-	setSaveButtonEnabled(buildInventorySnapshot() !== inventoryInitialSnapshot);
+	setSaveButtonEnabled(true);
+	if (_saveButtonDebounceTimer) clearTimeout(_saveButtonDebounceTimer);
+	_saveButtonDebounceTimer = setTimeout(() => {
+		_saveButtonDebounceTimer = null;
+		setSaveButtonEnabled(buildInventorySnapshot() !== inventoryInitialSnapshot);
+	}, 150);
 }
 
 function captureInventorySnapshot() {
+	if (_saveButtonDebounceTimer) {
+		clearTimeout(_saveButtonDebounceTimer);
+		_saveButtonDebounceTimer = null;
+	}
 	inventoryInitialSnapshot = buildInventorySnapshot();
 	setSaveButtonEnabled(false);
 }
 
+let _saveDraftDebounceTimer = null;
 function saveInventoryDraft() {
 	if (!inventoryDraftKey) return;
-	try {
-		let draft = getInventoryEditableFields().map(field => ({
-			row: field.closest('tr')?.dataset.productId || '',
-			name: getInventoryFieldName(field),
-			value: field.type === 'checkbox' ? field.checked : field.value
-		}));
-		localStorage.setItem(inventoryDraftKey, JSON.stringify(draft));
-	} catch (error) {
-		console.warn('Could not save inventory draft:', error);
-	}
+	if (_saveDraftDebounceTimer) clearTimeout(_saveDraftDebounceTimer);
+	_saveDraftDebounceTimer = setTimeout(() => {
+		_saveDraftDebounceTimer = null;
+		try {
+			let draft = getInventoryEditableFields().map(field => ({
+				row: field.closest('tr')?.dataset.productId || '',
+				name: getInventoryFieldName(field),
+				value: field.type === 'checkbox' ? field.checked : field.value
+			}));
+			localStorage.setItem(inventoryDraftKey, JSON.stringify(draft));
+		} catch (error) {
+			console.warn('Could not save inventory draft:', error);
+		}
+	}, 350);
 }
 
 function restoreInventoryDraft() {
@@ -4332,6 +4516,9 @@ function initInventoryPageAfterRender() {
 
 	document.addEventListener('input', function (event) {
 		if (event.target && event.target.closest('tbody tr[data-product-id]')) {
+			if (event.target.classList && event.target.classList.contains('forecast-input')) {
+				updateInventoryRow(event.target);
+			}
 			let row = event.target.closest('tr[data-product-id]');
 			if (rowNeedsBeginningBeforeInput(row, event.target)) {
 				showMissingBeginningPopup(row);

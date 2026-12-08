@@ -5560,6 +5560,8 @@ def _get_global_invensync_config():
     if not isinstance(config_data.get('admin_unlocks'), dict):
         config_data['admin_unlocks'] = {}
 
+    from .views import _seed_forecast_invensync_defaults
+    _seed_forecast_invensync_defaults(config, config_data)
     return config, config_data
 
 
@@ -5794,6 +5796,14 @@ def invensync():
         {'value': 'variance_qty', 'label': 'Var'},
         {'value': 'variance_peso', 'label': 'Var Peso'},
         {'value': 'remarks', 'label': 'Remarks'},
+        {'value': 'pre_end_qty', 'label': 'Pre-End'},
+        {'value': 'adq_qty', 'label': 'ADQ (Override)'},
+        {'value': 'initial_order_qty', 'label': 'Init. Ord'},
+        {'value': 'final_order_qty', 'label': 'Final Ord'},
+        {'value': 'tp_peso_value', 'label': 'TP Val'},
+        {'value': 'sp_peso_value', 'label': 'SP Val'},
+        {'value': 'forecast_del_tom_qty', 'label': 'Del Tom'},
+        {'value': 'forecast_del_tom_peso', 'label': 'Del Tom ₱'},
     ]
 
     return render_template(
@@ -6589,6 +6599,7 @@ def update_invensync_config():
             ],
             'store_configs': existing_data.get('store_configs', {}) if isinstance(existing_data.get('store_configs'), dict) else {},
             'admin_unlocks': existing_data.get('admin_unlocks', {}) if isinstance(existing_data.get('admin_unlocks'), dict) else {},
+            'forecast_defaults_seeded': True,
         }
 
         config.config_data = json.dumps(normalized_data)

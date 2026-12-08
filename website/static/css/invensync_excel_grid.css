@@ -192,6 +192,25 @@ html.admin-dark .excel-fill-handle {
   background-color: #22c55e;
 }
 
+/* Keep Final Order range feedback visible above the grid's transparent-input rules. */
+#main-content tbody tr[data-product-id] td[data-field="final_order_qty"][data-final-order-range-state="below"],
+#fullscreen-modal tbody tr[data-product-id] td[data-field="final_order_qty"][data-final-order-range-state="below"],
+#main-content tbody tr[data-product-id] td[data-field="final_order_qty"] input.final-order-input[data-final-order-range-state="below"],
+#fullscreen-modal tbody tr[data-product-id] td[data-field="final_order_qty"] input.final-order-input[data-final-order-range-state="below"] {
+  background: #fef2f2 !important;
+  background-color: #fef2f2 !important;
+  border-color: #ef4444 !important;
+}
+
+#main-content tbody tr[data-product-id] td[data-field="final_order_qty"][data-final-order-range-state="above"],
+#fullscreen-modal tbody tr[data-product-id] td[data-field="final_order_qty"][data-final-order-range-state="above"],
+#main-content tbody tr[data-product-id] td[data-field="final_order_qty"] input.final-order-input[data-final-order-range-state="above"],
+#fullscreen-modal tbody tr[data-product-id] td[data-field="final_order_qty"] input.final-order-input[data-final-order-range-state="above"] {
+  background: #f5f3ff !important;
+  background-color: #f5f3ff !important;
+  border-color: #8b5cf6 !important;
+}
+
 
 #excel-formula-bar{
 	position:sticky;

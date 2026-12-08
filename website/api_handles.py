@@ -3683,6 +3683,8 @@ def _get_global_invensync_config():
     if not isinstance(config_data.get('admin_unlocks'), dict):
         config_data['admin_unlocks'] = {}
 
+    from .views import _seed_forecast_invensync_defaults
+    _seed_forecast_invensync_defaults(config, config_data)
     return config, config_data
 
 def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_date):
@@ -3844,6 +3846,14 @@ def get_invensync_data():
             {'value': 'variance_qty', 'label': 'Var'},
             {'value': 'variance_peso', 'label': 'Var Peso'},
             {'value': 'remarks', 'label': 'Remarks'},
+            {'value': 'pre_end_qty', 'label': 'Pre-End'},
+            {'value': 'adq_qty', 'label': 'ADQ (Override)'},
+            {'value': 'initial_order_qty', 'label': 'Init. Ord'},
+            {'value': 'final_order_qty', 'label': 'Final Ord'},
+            {'value': 'tp_peso_value', 'label': 'TP Val'},
+            {'value': 'sp_peso_value', 'label': 'SP Val'},
+            {'value': 'forecast_del_tom_qty', 'label': 'Del Tom'},
+            {'value': 'forecast_del_tom_peso', 'label': 'Del Tom ₱'},
         ]
 
         return {
@@ -3887,6 +3897,7 @@ def update_invensync_config():
             ],
             'store_configs': existing_data.get('store_configs', {}) if isinstance(existing_data.get('store_configs'), dict) else {},
             'admin_unlocks': existing_data.get('admin_unlocks', {}) if isinstance(existing_data.get('admin_unlocks'), dict) else {},
+            'forecast_defaults_seeded': True,
         }
 
         config.config_data = json.dumps(normalized_data)
@@ -4505,6 +4516,7 @@ def get_invensync_detail_data():
         new_items_to_add = []
         products_by_id = {p.id: p for p in products}
 
+        beginning_dirty = False
         for product in products:
             item = existing_items.get(product.id)
             beginning_qty = finalized_prev_totals.get(product.id, 0)
@@ -4519,13 +4531,15 @@ def get_invensync_detail_data():
                     beginning_qty=beginning_qty,
                 )
                 new_items_to_add.append(item)
-            elif product.id in finalized_prev_totals:
+            elif product.id in finalized_prev_totals and int(item.beginning_qty or 0) != beginning_qty:
                 item.beginning_qty = beginning_qty
+                beginning_dirty = True
             inventory_items[product.id] = item
 
         if new_items_to_add:
             db.session.add_all(new_items_to_add)
-        db.session.commit()
+        if new_items_to_add or beginning_dirty:
+            db.session.commit()
 
         if not inventory.is_finalized:
             tier_srp_by_product = {
@@ -4753,6 +4767,35 @@ def get_invensync_detail_data():
         }
         pos_sales_data = _build_oracle_pos_sales_data(store, products, selected_date)
         next_day_idx = (next_inv_date.weekday() + 1) % 7
+
+        # Fallback: 28-day InvenSync quantity_sold per product when PosSold has no rows for a product/store
+        inv_sold_start = selected_date - timedelta(days=27)
+        inv_sold_by_pid_weekday = {}
+        inv_sold_by_pid_all = {}
+        for inv_dt, pm_id, q_sold in (
+            db.session.query(
+                DailyEndingInventory.inventory_date,
+                DailyEndingInventoryItem.product_master_id,
+                DailyEndingInventoryItem.quantity_sold,
+            )
+            .join(DailyEndingInventory, DailyEndingInventory.id == DailyEndingInventoryItem.inventory_id)
+            .filter(
+                DailyEndingInventory.store_id == store.id,
+                DailyEndingInventory.inventory_date >= inv_sold_start,
+                DailyEndingInventory.inventory_date <= selected_date,
+                DailyEndingInventoryItem.product_master_id.isnot(None),
+                DailyEndingInventoryItem.quantity_sold > 0,
+            )
+            .all()
+        ):
+            val = float(q_sold or 0)
+            if val <= 0:
+                continue
+            pid_s = str(pm_id)
+            inv_sold_by_pid_all.setdefault(pid_s, []).append(val)
+            if ((inv_dt.weekday() + 1) % 7) == next_day_idx:
+                inv_sold_by_pid_weekday.setdefault(pid_s, []).append(val)
+
         auto_adq_map = {}
         for p in products:
             pid_key = str(p.id)
@@ -4770,6 +4813,8 @@ def get_invensync_detail_data():
                     for v in wk
                     if float(v or 0) > 0
                 ]
+            if not day_vals:
+                day_vals = inv_sold_by_pid_weekday.get(pid_key) or inv_sold_by_pid_all.get(pid_key) or []
             avg = (sum(day_vals) / len(day_vals)) if day_vals else 0.0
             auto_adq_map[pid_key] = int(round(avg)) if avg > 0 else 0
             if pid_key in oracle_initial_map and oracle_initial_map[pid_key]['center'] > 0:
@@ -4796,6 +4841,10 @@ def get_invensync_detail_data():
             for p_item in DailyEndingInventoryItem.query.filter_by(inventory_id=prev_inv.id).all():
                 if p_item.product_master_id and (getattr(p_item, 'final_order_qty', 0) or 0) > 0:
                     prev_final_order_map[str(p_item.product_master_id)] = int(p_item.final_order_qty or 0)
+
+        next_tgt_row = StoreTarget.query.filter_by(store_id=store.id, target_date=next_inv_date).first()
+        forecast_day_target = float(next_tgt_row.target_net or 0.0) if next_tgt_row else 0.0
+        forecast_ly_same_date = float(next_tgt_row.last_year_net or 0.0) if next_tgt_row else 0.0
 
         cluster_sidebar_ctx = {}
         if role == 'Cluster Manager':
@@ -4866,6 +4915,8 @@ def get_invensync_detail_data():
                 'oracle_initial_map': oracle_initial_map,
                 'prev_final_order_map': prev_final_order_map,
                 'auto_adq_map': auto_adq_map,
+                'day_target': forecast_day_target,
+                'ly_same_date': forecast_ly_same_date,
             },
             'show_trans_trace': current_user.role in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'),
             'is_edit_adjustments': (current_user.role == 'Inventory Staff'),
