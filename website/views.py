@@ -15941,7 +15941,8 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'remarks': (item.remarks or '').strip(),
             }
 
-            store_ei_peso[sid] += total_ei_peso
+            if entry['wow_group'] != 'GM PRODUCTS':
+                store_ei_peso[sid] += total_ei_peso
             store_del_tom_peso[sid] += del_tom_peso
             store_wastage_peso[sid] += w_amt
 
@@ -16247,26 +16248,39 @@ def _build_wow_cluster_comparison(selected_date):
             if cid:
                 next_tgt_by_c[cid] += float(t.target_net or 0.0)
 
-        for sid, ei_sum, w_sum, q_sum in (
+        from .models import ProductMaster
+        pm_code_cat = {
+            str(p.code).strip(): (p.category, p.sub_category)
+            for p in ProductMaster.query.all()
+            if p.code is not None
+        }
+        for sid, p_code, pm_cat, pm_sub, ei_val, w_val, q_val in (
             db.session.query(
                 DailyEndingInventory.store_id,
-                func.sum(DailyEndingInventoryItem.total_peso_srp),
-                func.sum(DailyEndingInventoryItem.wastage_amount),
-                func.sum(DailyEndingInventoryItem.quantity_sold),
+                DailyEndingInventoryItem.product_code,
+                ProductMaster.category,
+                ProductMaster.sub_category,
+                DailyEndingInventoryItem.total_peso_srp,
+                DailyEndingInventoryItem.wastage_amount,
+                DailyEndingInventoryItem.quantity_sold,
             )
             .join(DailyEndingInventoryItem, DailyEndingInventoryItem.inventory_id == DailyEndingInventory.id)
+            .outerjoin(ProductMaster, DailyEndingInventoryItem.product_master_id == ProductMaster.id)
             .filter(
                 DailyEndingInventory.store_id.in_(store_ids),
                 DailyEndingInventory.inventory_date == selected_date,
             )
-            .group_by(DailyEndingInventory.store_id)
             .all()
         ):
             cid = store_to_cluster.get(sid)
-            if cid:
-                ei_by_c[cid] += float(ei_sum or 0.0)
-                wastage_by_c[cid] += float(w_sum or 0.0)
-                sold_qty_by_c[cid] += int(q_sum or 0)
+            if not cid:
+                continue
+            if pm_cat is None and p_code is not None:
+                pm_cat, pm_sub = pm_code_cat.get(str(p_code).strip(), (None, None))
+            if _classify_wow_category(pm_cat, pm_sub) != 'GM PRODUCTS':
+                ei_by_c[cid] += float(ei_val or 0.0)
+            wastage_by_c[cid] += float(w_val or 0.0)
+            sold_qty_by_c[cid] += int(q_val or 0)
 
     result = []
     for c in clusters:
