@@ -1645,14 +1645,19 @@ def _apply_ending_inventory_from_invensync(reports):
         sub_category = _normalize(meta.get('sub_category', ''))
         product_text = _normalize(item.product_description)
         combined = f'{category} {sub_category} {product_text}'
-        if 'greetingcake' in combined or category == 'gc':
+        if category in ('greetingcakes', 'greetingcake', 'gc'):
             return 'gc'
-        # Premium must be based on the Product Master category, not on a
-        # product description that happens to contain the word "premium".
+        # Premium and Rolls must be based on the Product Master category when present,
+        # not on a product description like "Cheese Roll" (category BREADS).
         if category == 'premium':
             return 'premium'
-        if 'roll' in combined:
+        if category in ('rolls', 'roll'):
             return 'rolls'
+        if not category:
+            if 'greetingcake' in combined:
+                return 'gc'
+            if 'roll' in combined:
+                return 'rolls'
         return None
 
     totals_by_key = {}
