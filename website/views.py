@@ -12722,6 +12722,9 @@ def save_daily_ending_inventory():
                 item.ending_d5_qty = int(item_data.get('ending_d5_qty', 0))
                 item.ending_d4_qty = int(item_data.get('ending_d4_qty', 0))
                 item.ending_d3_qty = int(item_data.get('ending_d3_qty', 0))
+                item.pre_end_qty = int(item_data.get('pre_end_qty') or 0)
+                item.adq_qty = int(item_data.get('adq_qty') or 0)
+                item.final_order_qty = int(item_data.get('final_order_qty') or 0)
                 item.remarks = item_data.get('remarks', '')
                 if motif_quantities is not None and item.product_master_id:
                     sold_qty = motif_quantities.get(item.product_master_id)

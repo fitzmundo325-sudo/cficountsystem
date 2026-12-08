@@ -1193,6 +1193,24 @@
     <td class="px-2 py-2 text-center" data-field="remarks"><input type="text"
         class="remarks-input w-28 px-2 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-sky-400 outline-none"
         data-cell="remarks"></td>
+    <!-- Daily Forecasting Tool -->
+    <td class="px-1.5 py-2 text-center bg-white border-l-2 border-indigo-200 min-w-[68px]" data-field="pre_end_qty"><input type="number" min="0"
+        class="pre-end-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        data-cell="pre_end_qty"></td>
+    <td class="px-1.5 py-2 text-center bg-white min-w-[68px]" data-field="adq_qty"><input type="number" min="0"
+        class="adq-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        data-cell="adq_qty"></td>
+    <td class="px-2 py-2 text-center bg-indigo-50/40 min-w-[88px]" data-field="initial_order_qty">
+      <div class="initial-order-val text-sm font-bold text-indigo-700 tabular-nums" data-cell="initial_order_qty">0</div>
+      <div class="initial-order-range text-[10px] text-slate-400 whitespace-nowrap tabular-nums" data-cell="initial_order_range">0 · 0 · 0</div>
+    </td>
+    <td class="px-1.5 py-2 text-center bg-white min-w-[70px]" data-field="final_order_qty"><input type="number" min="0"
+        class="final-order-input w-14 px-1 py-1.5 text-center bg-white border border-slate-200 rounded text-sm focus:ring-1 focus:ring-indigo-400 outline-none"
+        data-cell="final_order_qty"></td>
+    <td class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 tp-peso-value tabular-nums min-w-[84px] whitespace-nowrap" data-field="tp_peso_value" data-cell="tp_peso_value">0.00</td>
+    <td class="px-2 py-2 text-center bg-indigo-50/40 text-slate-700 sp-peso-value tabular-nums min-w-[84px] whitespace-nowrap" data-field="sp_peso_value" data-cell="sp_peso_value">0.00</td>
+    <td class="px-2 py-2 text-center bg-indigo-50/40 font-semibold text-sky-700 forecast-del-tom-qty tabular-nums min-w-[68px] whitespace-nowrap" data-field="forecast_del_tom_qty" data-cell="forecast_del_tom_qty">0</td>
+    <td class="px-2 py-2 text-center bg-indigo-50/40 text-sky-700 forecast-del-tom-peso tabular-nums min-w-[88px] whitespace-nowrap" data-field="forecast_del_tom_peso" data-cell="forecast_del_tom_peso">0.00</td>
     <td class="px-2 py-2 text-center" data-adjust="type">
       <select class="adjust-type inv-adjust-only w-24 px-1.5 py-1.5 text-xs bg-white border border-slate-200 rounded"
         data-cell="adjustment_type">
@@ -1218,6 +1236,7 @@
         data-cell="adjustment_charges"></td>
     <input type="hidden" class="inv-item-id" data-cell="item-id">
     <input type="hidden" class="srp-price" data-cell="srp-price">
+    <input type="hidden" class="tp-price" data-cell="tp-price">
   </tr>
 </template>
 
@@ -1229,7 +1248,7 @@
 </script>
 
 <script defer
-  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}?v=20261207-1"></script>
+  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}?v=20261208-4"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261207-1"></script>

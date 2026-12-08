@@ -578,6 +578,11 @@ class DailyEndingInventoryItem(db.Model):
     ending_d5_qty = db.Column(db.Integer, default=0)
     ending_d4_qty = db.Column(db.Integer, default=0)
     ending_d3_qty = db.Column(db.Integer, default=0)
+
+    # Daily Forecasting Tool inputs
+    pre_end_qty = db.Column(db.Integer, default=0)
+    adq_qty = db.Column(db.Integer, default=0)
+    final_order_qty = db.Column(db.Integer, default=0)
     
     # Calculated fields
     total_ending_qty = db.Column(db.Integer, default=0)

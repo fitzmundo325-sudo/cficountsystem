@@ -55,9 +55,10 @@ def _ensure_daily_ending_inventory_item_starlink_column():
     if 'daily_ending_inventory_item' not in inspector.get_table_names():
         return
     existing_columns = {col['name'] for col in inspector.get_columns('daily_ending_inventory_item')}
-    if 'starlink_sold_qty' not in existing_columns:
-        with db.engine.begin() as conn:
-            conn.execute(text("ALTER TABLE daily_ending_inventory_item ADD COLUMN starlink_sold_qty INTEGER DEFAULT 0"))
+    with db.engine.begin() as conn:
+        for col_name in ('starlink_sold_qty', 'pre_end_qty', 'adq_qty', 'final_order_qty'):
+            if col_name not in existing_columns:
+                conn.execute(text(f"ALTER TABLE daily_ending_inventory_item ADD COLUMN {col_name} INTEGER DEFAULT 0"))
 
 
 def _ensure_taf_transfer_live_lock_columns():

@@ -4331,6 +4331,9 @@ def _serialize_inventory_item(item):
         'ending_d5_qty': item.ending_d5_qty,
         'ending_d4_qty': item.ending_d4_qty,
         'ending_d3_qty': item.ending_d3_qty,
+        'pre_end_qty': getattr(item, 'pre_end_qty', 0) or 0,
+        'adq_qty': getattr(item, 'adq_qty', 0) or 0,
+        'final_order_qty': getattr(item, 'final_order_qty', 0) or 0,
         'total_ending_qty': item.total_ending_qty,
         'total_peso_srp': round(total_ending_qty * srp_price, 2),
         'theo_ending_qty': item.theo_ending_qty,
@@ -4726,6 +4729,74 @@ def get_invensync_detail_data():
         allow_beginning_stock_entry = (is_first_time or force_beginning_entry) and current_user.role == 'Store Manager'
         has_no_wastage = all(int(item.wastage_qty or 0) == 0 for item in inventory_items.values())
 
+        # Daily Forecasting Tool data: Oracle min/center/max for next_date + previous day's Final Order
+        import math as _math
+        from .models import OracleOrder
+        from .views import _build_oracle_pos_sales_data
+        next_inv_date = selected_date + timedelta(days=1)
+        prev_inv_date = selected_date - timedelta(days=1)
+        oracle_initial_map = {}
+        for o in OracleOrder.query.filter(
+            OracleOrder.store_id == store.id,
+            OracleOrder.delivery_date == next_inv_date,
+            OracleOrder.status != 'rejected',
+        ).all():
+            cur = oracle_initial_map.setdefault(str(o.product_id), {'min': 0, 'center': 0, 'max': 0})
+            cur['min'] += int(o.min_suggested_qty or 0)
+            cur['center'] += int(o.suggested_qty or 0)
+            cur['max'] += int(o.max_suggested_qty or 0)
+
+        # Auto-calculate Oracle min/center/max for products without a submitted OracleOrder for next_inv_date
+        store_buffers = {
+            b.product_id: float(b.buffer_pct if b.buffer_pct is not None else 20.0)
+            for b in StoreProductBuffer.query.filter_by(store_id=store.id).all()
+        }
+        pos_sales_data = _build_oracle_pos_sales_data(store, products, selected_date)
+        next_day_idx = (next_inv_date.weekday() + 1) % 7
+        auto_adq_map = {}
+        for p in products:
+            pid_key = str(p.id)
+            p_weeks = pos_sales_data.get(pid_key) or []
+            day_vals = [
+                float(wk[next_day_idx] or 0)
+                for wk in p_weeks
+                if isinstance(wk, (list, tuple)) and len(wk) > next_day_idx and float(wk[next_day_idx] or 0) > 0
+            ]
+            if not day_vals:
+                day_vals = [
+                    float(v or 0)
+                    for wk in p_weeks
+                    if isinstance(wk, (list, tuple))
+                    for v in wk
+                    if float(v or 0) > 0
+                ]
+            avg = (sum(day_vals) / len(day_vals)) if day_vals else 0.0
+            auto_adq_map[pid_key] = int(round(avg)) if avg > 0 else 0
+            if pid_key in oracle_initial_map and oracle_initial_map[pid_key]['center'] > 0:
+                continue
+            if avg <= 0:
+                inv_item = inventory_items.get(p.id)
+                avg = float(getattr(inv_item, 'adq_qty', 0) or 0) if inv_item else 0.0
+            buf = store_buffers.get(p.id, 20.0) / 100.0
+            inv_item = inventory_items.get(p.id)
+            cur_ending = max(0, int(getattr(inv_item, 'total_ending_qty', 0) or 0)) if inv_item else 0
+            target = _math.ceil(avg * (1.0 + buf)) if avg > 0 else 0
+            min_ord = max(1, int(getattr(p, 'min_order', 1) or 1))
+            raw_sug = max(0, target - cur_ending)
+            sug = int(_math.ceil(raw_sug / min_ord) * min_ord) if raw_sug > 0 else 0
+            oracle_initial_map[pid_key] = {
+                'min': max(0, int(_math.floor(sug * 0.8))),
+                'center': sug,
+                'max': int(_math.ceil(sug * 1.2)),
+            }
+
+        prev_final_order_map = {}
+        prev_inv = DailyEndingInventory.query.filter_by(store_id=store.id, inventory_date=prev_inv_date).first()
+        if prev_inv:
+            for p_item in DailyEndingInventoryItem.query.filter_by(inventory_id=prev_inv.id).all():
+                if p_item.product_master_id and (getattr(p_item, 'final_order_qty', 0) or 0) > 0:
+                    prev_final_order_map[str(p_item.product_master_id)] = int(p_item.final_order_qty or 0)
+
         cluster_sidebar_ctx = {}
         if role == 'Cluster Manager':
             from .models import Cluster
@@ -4791,6 +4862,11 @@ def get_invensync_detail_data():
             'motif_charge_payload': motif_charge_payload,
             'motif_product_options': motif_product_options,
             'adj_product_options': adj_product_options,
+            'forecast_data': {
+                'oracle_initial_map': oracle_initial_map,
+                'prev_final_order_map': prev_final_order_map,
+                'auto_adq_map': auto_adq_map,
+            },
             'show_trans_trace': current_user.role in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'),
             'is_edit_adjustments': (current_user.role == 'Inventory Staff'),
             'is_view_only': current_user.role in ['Inventory Staff', 'Cluster Manager', 'Admin', 'Superadmin', 'Auditor', 'Area Manager'],
