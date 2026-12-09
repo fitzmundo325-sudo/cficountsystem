@@ -9987,6 +9987,335 @@ def store_manager_taf_submit():
 # ================================
 # Cluster Manager Section Start
 # ================================
+@api_handles.route('/cluster_dashboard_v2', methods=['GET', 'POST'])
+@login_required
+def cluster_dashboard_v2():
+
+    from .views import (
+        _get_dashboard_effective_today, _apply_store_scope_filter, _parse_iso_date,
+        _coalesce_numeric_fields_for_reports, _apply_pos_qty_from_pos_categories,
+        _apply_taf_wastage_amounts, _aggregate_targets_by_day, _build_cluster_manager_summary,
+        _build_ytd_overview, _build_top_products_from_reports,
+        _build_store_product_mix_from_reports, _build_pos_sold_products_by_store,
+        _build_wastage_performance, _build_discount_performance, _classify_store_status,
+        _build_cluster_sidebar_stores, _get_team_name, _format_header_date,
+    )
+
+    def _param(name):
+        return request.form.get(name) or request.args.get(name)
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager'):
+        return {'type': 'error', 'message': 'Access denied. Only Cluster Managers and Admins can access this page.'}
+
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return {'type': 'error', 'message': 'You are not assigned to any cluster yet.'}
+    else:
+        try:
+            cluster_id = int(_param('cluster_id') or 0)
+        except (ValueError, TypeError):
+            cluster_id = 0
+        if not cluster_id:
+            return {'type': 'error', 'message': 'Please choose a cluster to view dashboard.'}
+        cluster = Cluster.query.get(cluster_id)
+        if not cluster:
+            return {'type': 'error', 'message': 'Cluster not found.'}
+
+    today = _get_dashboard_effective_today()
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).all()
+    if not stores:
+        stores = Store.query.all()
+    stores = _apply_store_scope_filter(stores, request)
+    store_ids = [s.id for s in stores]
+
+    parsed_start = _parse_iso_date(_param('start_date'))
+    parsed_end = _parse_iso_date(_param('end_date'))
+    if parsed_start or parsed_end:
+        start_date = parsed_start or parsed_end
+        end_date = parsed_end or parsed_start
+        if start_date > end_date:
+            start_date, end_date = end_date, start_date
+    else:
+        start_date = today.replace(day=1)
+        end_date = today
+
+    reports = DailyReport.query.filter(
+        DailyReport.store_id.in_(store_ids),
+        DailyReport.report_date >= start_date,
+        DailyReport.report_date <= end_date,
+        DailyReport.status == 'Approved'
+    ).all()
+    _coalesce_numeric_fields_for_reports(reports)
+    _apply_pos_qty_from_pos_categories(reports)
+    _apply_taf_wastage_amounts(reports)
+
+    targets = StoreTarget.query.filter(
+        StoreTarget.store_id.in_(store_ids),
+        StoreTarget.target_date >= start_date,
+        StoreTarget.target_date <= end_date
+    ).all()
+
+    daily_targets = _aggregate_targets_by_day(targets)
+    sbase_store_ids = {int(s.id) for s in stores if bool(getattr(s, 'is_one_year_already', False))}
+    daily_sales_map = {}
+    daily_sbase_sales_map = {}
+    reports_by_store = {}
+    targets_by_store = {}
+
+    for report in reports:
+        date_key = report.report_date.strftime('%Y-%m-%d')
+        net_sales = float(report.pos_net_sales or 0) + float(report.ci_regular_net_sales or 0)
+        daily_sales_map[date_key] = daily_sales_map.get(date_key, 0.0) + net_sales
+        if int(report.store_id) in sbase_store_ids:
+            daily_sbase_sales_map[date_key] = daily_sbase_sales_map.get(date_key, 0.0) + net_sales
+        reports_by_store.setdefault(report.store_id, []).append(report)
+
+    for target in targets:
+        targets_by_store.setdefault(target.store_id, []).append(target)
+
+    labels, sales_data, sbase_sales_data, target_data, last_year_data = [], [], [], [], []
+    acc_daily_sales, acc_daily_targets, mtd_metrics_by_day = {}, {}, {}
+    running_sales = running_target = running_ly = running_gbi = 0.0
+    expected_dates = []
+    tracker_end_date = min(end_date, today - timedelta(days=1))
+
+    cursor = start_date
+    while cursor <= end_date:
+        date_key = cursor.strftime('%Y-%m-%d')
+        day_target_row = daily_targets.get(date_key, {})
+        day_sales = float(daily_sales_map.get(date_key, 0.0))
+        day_target = float(day_target_row.get('target_net', 0.0) or 0.0)
+        day_ly = float(day_target_row.get('last_year_net', 0.0) or 0.0)
+        day_gbi = float(day_target_row.get('gbi_target', 0.0) or 0.0)
+
+        running_sales += day_sales
+        running_target += day_target
+        running_ly += day_ly
+        running_gbi += day_gbi
+
+        labels.append(cursor.strftime('%b %d'))
+        sales_data.append(day_sales)
+        sbase_sales_data.append(float(daily_sbase_sales_map.get(date_key, 0.0)))
+        target_data.append(day_target)
+        last_year_data.append(day_ly)
+
+        acc_daily_sales[date_key] = {'net_sales': running_sales}
+        acc_daily_targets[date_key] = {
+            'target_net': running_target,
+            'last_year_net': running_ly,
+            'gbi_target': running_gbi,
+        }
+        mtd_metrics_by_day[date_key] = {
+            'mtd_vs_tgt': ((running_sales / running_target) - 1.0) * 100 if running_target > 0 else None,
+            'mtd_vs_ly': ((running_sales / running_ly) - 1.0) * 100 if running_ly > 0 else None,
+        }
+
+        if cursor <= tracker_end_date:
+            expected_dates.append(cursor)
+        cursor += timedelta(days=1)
+
+    summary = _build_cluster_manager_summary(reports, targets)
+    summary.setdefault('overview', {}).update(_build_ytd_overview(end_date, store_ids=store_ids))
+    top_products = _build_top_products_from_reports(reports)
+
+    store_performance_data = []
+    range_days = max((end_date - start_date).days + 1, 1)
+    for store in stores:
+        store_reports = reports_by_store.get(store.id, [])
+        store_targets = targets_by_store.get(store.id, [])
+
+        act = sum(float(r.pos_net_sales or 0) + float(r.ci_regular_net_sales or 0) for r in store_reports)
+        ly = sum(float(t.last_year_net or 0) for t in store_targets)
+        target_mtd = sum(float(t.target_net or 0) for t in store_targets)
+        ar_tgt_percent = ((act / target_mtd) - 1.0) * 100 if target_mtd > 0 else 0.0
+        growth_percent = (act / ly) - 1.0 if ly > 0 else None
+
+        store_performance_data.append({
+            'store_name': store.name,
+            'act': act,
+            'target_mtd': target_mtd,
+            'ads': act / range_days,
+            'ly': ly,
+            'ar_tgt_percent': ar_tgt_percent,
+            'growth_percent': growth_percent,
+            'status': _classify_store_status(ar_tgt_percent, growth_percent),
+        })
+
+    sorted_by_ads = sorted(store_performance_data, key=lambda i: i['ads'], reverse=True)[:3]
+    max_ads = sorted_by_ads[0]['ads'] if sorted_by_ads else 0.0
+    top_stores_ads = [{
+        'rank': rank,
+        'store_name': item['store_name'],
+        'ads': item['ads'],
+        'ads_percent': (item['ads'] / max_ads) * 100 if max_ads > 0 else 0.0,
+    } for rank, item in enumerate(sorted_by_ads, start=1)]
+
+    sorted_by_ar = sorted(store_performance_data, key=lambda i: i['ar_tgt_percent'], reverse=True)[:3]
+    top_attainment_ar = [{
+        'rank': rank,
+        'store_name': item['store_name'],
+        'ar_tgt_percent': item['ar_tgt_percent'],
+        'target_mtd': item['target_mtd'],
+        'act': item['act'],
+        'delta_percent': item['ar_tgt_percent'],
+        'progress_percent': min(max(item['ar_tgt_percent'] + 100.0, 0.0), 100.0),
+    } for rank, item in enumerate(sorted_by_ar, start=1)]
+
+    icu_candidates = sorted(
+        [i for i in store_performance_data if i['status'] == 'ICU Critical'],
+        key=lambda i: i['ar_tgt_percent']
+    )[:3]
+    icu_stores = []
+    for item in icu_candidates:
+        attainment = max(0.0, item['ar_tgt_percent'] + 100.0)
+        icu_stores.append({
+            'store_name': item['store_name'],
+            'status': item['status'],
+            'note': 'Significantly below target',
+            'act': item['act'],
+            'target_mtd': item['target_mtd'],
+            'attainment_percent': attainment,
+            'progress_percent': min(attainment, 100.0),
+            'tone_card': 'bg-red-50 border-l-4 border-red-500',
+            'tone_badge': 'text-red-700 bg-red-100',
+            'tone_value': 'text-red-600',
+            'tone_bar_bg': 'bg-red-200',
+            'tone_bar_fill': 'bg-red-500',
+        })
+
+    def _format_range(range_start, range_end):
+        first = f"{range_start.strftime('%b')} {range_start.day}"
+        last = f"{range_end.strftime('%b')} {range_end.day}"
+        if range_start == range_end:
+            return f"{first}, {range_start.year}"
+        if range_start.year == range_end.year and range_start.month == range_end.month:
+            return f"{first}-{range_end.day}, {range_start.year}"
+        if range_start.year == range_end.year:
+            return f"{first} - {last}, {range_start.year}"
+        return f"{first}, {range_start.year} - {last}, {range_end.year}"
+
+    def _summarize_dates(dates):
+        ranges = []
+        range_start = previous = dates[0]
+        for current in dates[1:]:
+            if current != previous + timedelta(days=1):
+                ranges.append(_format_range(range_start, previous))
+                range_start = current
+            previous = current
+        ranges.append(_format_range(range_start, previous))
+        return ranges
+
+    def _dates_by_store(model, date_column, *extra_filters):
+        result = {}
+        if not store_ids:
+            return result
+        rows = db.session.query(model.store_id, date_column).filter(
+            model.store_id.in_(store_ids),
+            date_column >= start_date,
+            date_column <= end_date,
+            *extra_filters
+        ).distinct().all()
+        for store_id, row_date in rows:
+            if store_id and row_date:
+                result.setdefault(int(store_id), set()).add(row_date)
+        return result
+
+    def _missing_rows(date_map):
+        rows = []
+        for store in sorted(stores, key=lambda s: (s.name or '').lower()):
+            available = date_map.get(int(store.id), set())
+            missing = [d for d in expected_dates if d not in available]
+            if missing:
+                rows.append({
+                    'store_name': store.name,
+                    'missing_count': len(missing),
+                    'date_ranges': _summarize_dates(missing),
+                })
+        return rows
+
+    report_missing = _missing_rows(_dates_by_store(DailyReport, DailyReport.report_date))
+    invensync_missing = _missing_rows(_dates_by_store(
+        DailyEndingInventory, DailyEndingInventory.inventory_date,
+        DailyEndingInventory.is_finalized.is_(True)
+    ))
+    oracle_count = (
+        db.session.query(StoreProductBuffer.store_id)
+        .filter(StoreProductBuffer.store_id.in_(store_ids))
+        .distinct()
+        .count()
+        if store_ids else 0
+    )
+
+    icount_tool_tracker = {
+        'total_stores': len(store_ids),
+        'daily_reports': {
+            'label': 'Daily Reports',
+            'count': len(store_ids) - len(report_missing),
+            'subtitle': 'stores with complete uploads',
+            'missing_rows': report_missing,
+            'show_missing_details': True,
+        },
+        'invensync': {
+            'label': 'Invensync',
+            'count': len(store_ids) - len(invensync_missing),
+            'subtitle': 'stores with complete updates',
+            'missing_rows': invensync_missing,
+            'show_missing_details': True,
+        },
+        'oracle': {
+            'label': 'Oracle',
+            'count': oracle_count,
+            'subtitle': 'stores with Oracle buffer setup',
+            'missing_rows': [],
+            'show_missing_details': False,
+        },
+    }
+
+    is_admin_view = role != 'Cluster Manager'
+
+    return {
+        'type': 'success',
+        'cluster': {'id': cluster.id, 'name': cluster.name},
+        'team_name': _get_team_name(cluster),
+        'force_cluster_sidebar': is_admin_view,
+        'cluster_sidebar_cluster_id': cluster.id if is_admin_view else '',
+        'cluster_sidebar_stores': _build_cluster_sidebar_stores(stores, start_date, end_date),
+        'summary': summary,
+        'labels': labels,
+        'sales_data': sales_data,
+        'sbase_sales_data': sbase_sales_data,
+        'target_data': target_data,
+        'last_year_data': last_year_data,
+        'acc_daily_sales': acc_daily_sales,
+        'acc_daily_targets': acc_daily_targets,
+        'mtd_metrics_by_day': mtd_metrics_by_day,
+        'current_month': f'{start_date.month:02d}',
+        'current_year': str(start_date.year),
+        'current_date': today.isoformat(),
+        'selected_start_date': start_date.strftime('%Y-%m-%d'),
+        'selected_end_date': end_date.strftime('%Y-%m-%d'),
+        'selected_start_date_display': _format_header_date(start_date),
+        'selected_end_date_display': _format_header_date(end_date),
+        'store_performance_data': store_performance_data,
+        'top_stores_ads': top_stores_ads,
+        'top_attainment_ar': top_attainment_ar,
+        'top_products': top_products,
+        'top_products_total_units': sum(i['units'] for i in top_products),
+        'store_product_mix': _build_store_product_mix_from_reports(reports, stores),
+        'pos_sold_products_by_store': _build_pos_sold_products_by_store(reports, stores),
+        'icu_stores': icu_stores,
+        'wastage_performance': _build_wastage_performance(
+            reports, start_date, end_date,
+            store_lookup={int(s.id): s.name for s in stores},
+        ),
+        'discount_performance': _build_discount_performance(reports, start_date, end_date),
+        'entity_label': 'Store',
+        'entity_label_plural': 'Stores',
+    }
+
 
 
 @api_handles.route('/get_cluster_invensync_data', methods=['GET', 'POST'])
