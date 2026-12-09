@@ -333,7 +333,7 @@
               </tr>
               {% endfor %}
             {% elif not day_reports or day_reports|selectattr('status', 'equalto', 'Pending')|list|length == day_reports|length %}
-            <tr class="hover:bg-slate-50 transition-colors">
+            <tr class="report-row editable-row hover:bg-slate-50 transition-colors" data-date-key="{{ date_str }}">
               <td class="px-3 py-2 text-sm font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
                 <div class="flex items-center gap-2">
                   <span class="{% if day <= cutoff_day %}text-red-700 font-semibold{% endif %}">{{ month_names[month_num] }} {{ '%02d'|format(day) }}, {{ current_year }}</span>
@@ -478,7 +478,7 @@
               </tr>
               {% endfor %}
             {% elif not day_reports or day_reports|selectattr('status', 'equalto', 'Pending')|list|length == day_reports|length %}
-            <tr class="hover:bg-slate-50 transition-colors">
+            <tr class="report-row editable-row hover:bg-slate-50 transition-colors" data-date-key="{{ date_str }}">
               <td class="px-3 py-2 text-sm font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
                 <div class="flex items-center gap-2">
                   <span class="{% if day <= cutoff_day %}text-red-700 font-semibold{% endif %}">{{ month_names[month_num] }} {{ '%02d'|format(day) }}, {{ current_year }}</span>
@@ -625,7 +625,7 @@
               </tr>
               {% endfor %}
             {% elif not day_reports or day_reports|selectattr('status', 'equalto', 'Pending')|list|length == day_reports|length %}
-            <tr class="hover:bg-slate-50 transition-colors">
+            <tr class="report-row editable-row hover:bg-slate-50 transition-colors" data-date-key="{{ date_str }}">
               <td class="px-3 py-2 text-sm font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
                 <div class="flex items-center gap-2">
                   <span class="{% if day <= cutoff_day %}text-red-700 font-semibold{% endif %}">{{ month_names[month_num] }} {{ '%02d'|format(day) }}, {{ current_year }}</span>
@@ -791,7 +791,7 @@
                 </tr>
                 {% endfor %}
               {% else %}
-              <tr class="hover:bg-slate-50 transition-colors">
+              <tr class="report-row editable-row hover:bg-slate-50 transition-colors" data-date-key="{{ date_str }}">
                 <td class="px-3 py-2 text-sm font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white border-r border-slate-100">
                   <div class="flex items-center gap-2">
                     <span class="{% if day <= cutoff_day %}text-red-700 font-semibold{% endif %}">{{ month_names[month_num] }} {{ '%02d'|format(day) }}, {{ current_year }}</span>
@@ -913,7 +913,7 @@
               </tr>
               {% endfor %}
             {% elif not day_reports or day_reports|selectattr('status', 'equalto', 'Pending')|list|length == day_reports|length %}
-            <tr class="hover:bg-slate-50 transition-colors">
+            <tr class="report-row editable-row hover:bg-slate-50 transition-colors" data-date-key="{{ date_str }}">
               <td class="px-3 py-2 text-sm font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white border-r border-slate-100">
                 <div class="flex items-center gap-2">
                   <span class="{% if day <= cutoff_day %}text-red-700 font-semibold{% endif %}">{{ month_names[month_num] }} {{ '%02d'|format(day) }}, {{ current_year }}</span>
@@ -1247,12 +1247,14 @@
   <script>
   window.rawDataConfig = {
     name: {{ (store.name if store else "All Stores")|tojson }},
+    storeId: {{ (store_filter|int if store_filter else (store.id if store else none))|tojson }},
+    clusterId: {{ (cluster.id|int if cluster else none)|tojson }},
     month: {{ (current_month|int)|tojson }},
     year: {{ current_year|tojson }},
     storeFilter: {{ ((stores|selectattr("id", "equalto", store_filter|int)|map(attribute="name")|first) if store_filter else "All Stores")|tojson }}
   };
   </script>
-  <script src="{{ url_for('static', filename='js/raw_data.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/raw_data.js') }}?v=20261209-1"></script>
 
   {% endblock %}
 

@@ -89,7 +89,7 @@ function normalizeEditableRows(root) {
     if (!Object.keys(mapByIndex).length) {
       return;
     }
-    tabContent.querySelectorAll('tbody tr.report-row[data-report-id]').forEach((row) => {
+    tabContent.querySelectorAll('tbody tr.report-row[data-report-id], tbody tr[data-date-key]').forEach((row) => {
       const cells = row.querySelectorAll('td');
       Object.entries(mapByIndex).forEach(([indexKey, def]) => {
         const cell = cells[parseInt(indexKey, 10)];
@@ -518,7 +518,11 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
       
-    const reportId = reportRow.dataset.reportId;
+    const reportId = reportRow.dataset.reportId || '';
+    const reportDate = reportRow.dataset.dateKey || '';
+    if (!reportId && !reportDate) {
+      return;
+    }
   
     // Get current value (remove currency symbol and pencil icon)
     let currentValue = cell.textContent.replace('₱', '').replace(/,/g, '').trim();
@@ -538,6 +542,7 @@ document.addEventListener('DOMContentLoaded', function() {
   
     window.showEditModal({
       reportId: reportId,
+      reportDate: reportDate,
       fieldName: fieldName,
       currentValue: currentValue,
       cell: cell,
@@ -550,6 +555,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.showEditModal = function(options) {
     const {
       reportId,
+      reportDate,
       fieldName,
       currentValue,
       cell,
@@ -682,7 +688,7 @@ document.addEventListener('DOMContentLoaded', function() {
               fieldName: formattedFieldName,
               onConfirm: () => {
                 if (typeof window.saveEdit !== 'undefined') {
-                  window.saveEdit(reportId, fieldName, newValue, cell);
+                  window.saveEdit(reportId, fieldName, newValue, cell, reportDate);
                 }
               },
               onCancel: () => {}
@@ -856,17 +862,29 @@ document.addEventListener('DOMContentLoaded', function() {
     return '₱' + parseFloat(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  window.saveEdit = function(reportId, fieldName, newValue, cell) {
+  window.saveEdit = function(reportId, fieldName, newValue, cell, reportDate) {
+    const payload = {
+      report_id: reportId || null,
+      field_name: fieldName,
+      value: newValue
+    };
+    if (!reportId && reportDate) {
+      payload.report_date = reportDate;
+    }
+    if (window.rawDataConfig) {
+      if (window.rawDataConfig.storeId) {
+        payload.store_id = window.rawDataConfig.storeId;
+      }
+      if (window.rawDataConfig.clusterId) {
+        payload.cluster_id = window.rawDataConfig.clusterId;
+      }
+    }
     fetch('/cluster-manager/raw-data/update', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        report_id: reportId,
-        field_name: fieldName,
-        value: newValue
-      })
+      body: JSON.stringify(payload)
     })
     .then(response => response.json())
     .then(data => {

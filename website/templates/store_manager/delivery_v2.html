@@ -130,13 +130,6 @@
       required
       class="w-40 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 outline-none shadow-sm"
     >
-    <button
-      type="button"
-      id="delivery-tomorrow-toggle-btn"
-      class="hidden inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 whitespace-nowrap"
-    >
-      Del Tomorrow
-    </button>
     <div class="text-sm font-medium text-slate-600">
       <span id="header-store-name" class="text-slate-900">Loading...</span>
     </div>
@@ -507,7 +500,7 @@
     home: {{ url_for('views.home')|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/store_manager_delivery_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/handles/store_manager_delivery_handles.js') }}?v=20261209-1"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 
 {% endblock %}

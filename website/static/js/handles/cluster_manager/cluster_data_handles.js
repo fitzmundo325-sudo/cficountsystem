@@ -1,6 +1,6 @@
 /* - State - */
 let CLUSTER_DATA_STATE = { data: null, tab: 'sales', rows: [], salesRows: [], fullscreenTab: 'sales', restoreFullscreen: false, storeId: '', editMode: false, redirectUrl: '' };
-let EDIT_STATE = { reportId: '', fieldName: '', currentValue: 0, newValue: '', posGross: 0, ciGross: 0 };
+let EDIT_STATE = { reportId: '', reportDate: '', fieldName: '', currentValue: 0, newValue: '', posGross: 0, ciGross: 0 };
 let APPROVE_STATE = { reportId: '' };
 let EDIT_MODE_KEY = 'cluster_manager_edit_mode';
 let MONTH_ABBR = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -239,6 +239,9 @@ function fillDateCell(row, desc) {
   let flag = row.querySelector('[data-cell="missing-flag"]');
   let approve = row.querySelector('[data-cell="approve"]');
   label.textContent = desc.label;
+  if (desc.dateKey) {
+    row.setAttribute('data-date-key', desc.dateKey);
+  }
   if (desc.report) {
     row.setAttribute('data-report-id', desc.report.id);
     row.setAttribute('data-report-status', desc.report.status);
@@ -265,7 +268,7 @@ function markPending(row, tab) {
 
 function markEditable(row, tab, desc) {
   let map = EDITABLE_CELLS[tab];
-  if (!map || !desc.report) { return; }
+  if (!map || (!desc.report && !desc.dateKey)) { return; }
   let names = Object.keys(map);
   for (let i = 0; i < names.length; i++) {
     let cell = row.querySelector('[data-cell="' + names[i] + '"]');
@@ -663,11 +666,14 @@ function updateEditPreview() {
 }
 
 function openEditModal(cell) {
-  let row = cell.closest('tr[data-report-id]');
+  let row = cell.closest('tr');
   let fieldName = cell.getAttribute('data-field');
-  if (!row || !fieldName) { return; }
+  let reportId = row ? (row.getAttribute('data-report-id') || '') : '';
+  let reportDate = row ? (row.getAttribute('data-date-key') || '') : '';
+  if (!row || !fieldName || (!reportId && !reportDate)) { return; }
 
-  EDIT_STATE.reportId = row.getAttribute('data-report-id');
+  EDIT_STATE.reportId = reportId;
+  EDIT_STATE.reportDate = reportDate;
   EDIT_STATE.fieldName = fieldName;
   EDIT_STATE.currentValue = parseCellNumber(cell.textContent);
   EDIT_STATE.newValue = '';
@@ -737,7 +743,9 @@ function handleUpdateError(error) {
 function confirmEdit() {
   closeEditConfirmModal();
   postJson(CLUSTER_DATA_ROUTES.update, {
-    report_id: EDIT_STATE.reportId,
+    report_id: EDIT_STATE.reportId || null,
+    report_date: EDIT_STATE.reportDate || null,
+    store_id: CLUSTER_DATA_STATE.storeId || null,
     field_name: EDIT_STATE.fieldName,
     value: EDIT_STATE.newValue,
     cluster_id: getClusterId()

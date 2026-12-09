@@ -5628,10 +5628,9 @@ def store_manager_delivery():
         return redirect(url_for('views.home'))
 
     today_date = date.today()
-    max_delivery_date = today_date + timedelta(days=1)
     selected_date = _parse_iso_date(request.args.get('date')) or today_date
-    if selected_date > max_delivery_date:
-        selected_date = max_delivery_date
+    if selected_date > today_date:
+        selected_date = today_date
 
     selected_report_date = selected_date.strftime('%Y-%m-%d')
     source_data = {}
@@ -5743,10 +5742,9 @@ def inventory_delivery_recon():
         return redirect(url_for('views.home'))
 
     today_date = date.today()
-    max_delivery_date = today_date + timedelta(days=1)
     selected_date = _parse_iso_date(request.args.get('date')) or today_date
-    if selected_date > max_delivery_date:
-        selected_date = max_delivery_date
+    if selected_date > today_date:
+        selected_date = today_date
 
     selected_report_date = selected_date.strftime('%Y-%m-%d')
 
@@ -12140,51 +12138,115 @@ def update_report_value():
         field_name = data.get('field_name')
         new_value = data.get('value')
         raw_cluster_id = data.get('cluster_id')
+        raw_report_date = (data.get('report_date') or '').strip()
+        raw_store_id = data.get('store_id')
 
-        if not report_id or not field_name or new_value is None:
+        if not field_name or new_value is None or (not report_id and not raw_report_date):
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+
+        def _get_or_create_missing_report(target_date):
+            target_store = None
+            if raw_store_id not in (None, '', 0, '0'):
+                try:
+                    sid = int(raw_store_id)
+                except (TypeError, ValueError):
+                    return None, jsonify({'success': False, 'error': 'Invalid store'}), 400
+                target_store = Store.query.get(sid)
+                if not target_store or target_store.cluster_id not in allowed_cluster_ids:
+                    return None, jsonify({'success': False, 'error': 'Store is outside your assigned cluster'}), 403
+            else:
+                target_cid = None
+                if raw_cluster_id not in (None, ''):
+                    try:
+                        target_cid = int(raw_cluster_id)
+                    except (TypeError, ValueError):
+                        return None, jsonify({'success': False, 'error': 'Invalid cluster'}), 400
+                    if target_cid not in allowed_cluster_ids:
+                        return None, jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
+                elif len(allowed_cluster_ids) == 1:
+                    target_cid = next(iter(allowed_cluster_ids))
+                else:
+                    return None, jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
+                target_store = Store.query.filter_by(cluster_id=target_cid).order_by(Store.id.asc()).first()
+
+            if not target_store:
+                return None, jsonify({'success': False, 'error': 'Store not found'}), 404
+
+            existing = (
+                DailyReport.query
+                .filter_by(store_id=target_store.id, report_date=target_date)
+                .order_by(DailyReport.id.asc())
+                .first()
+            )
+            if existing:
+                return existing, None, None
+            new_rep = DailyReport(
+                store_id=target_store.id,
+                report_date=target_date,
+                status='Pending',
+                submitted_by=current_user.id,
+            )
+            db.session.add(new_rep)
+            db.session.flush()
+            return new_rep, None, None
 
         # Cluster data is consolidated by date. Consolidated rows use a
         # negative date ordinal as their display id, so resolve that row back
         # to the real reports in the cluster before applying an edit.
         source_reports = []
-        try:
-            report_id = int(report_id)
-        except (TypeError, ValueError):
-            return jsonify({'success': False, 'error': 'Report not found'}), 404
-
-        if report_id < 0:
-            report_date = date.fromordinal(-report_id)
-            if not allowed_cluster_ids:
-                return jsonify({'success': False, 'error': 'Cluster not found'}), 404
-
-            target_cluster_id = None
-            if raw_cluster_id not in (None, ''):
-                try:
-                    target_cluster_id = int(raw_cluster_id)
-                except (TypeError, ValueError):
-                    return jsonify({'success': False, 'error': 'Invalid cluster'}), 400
-                if target_cluster_id not in allowed_cluster_ids:
-                    return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
-            elif len(allowed_cluster_ids) == 1:
-                target_cluster_id = next(iter(allowed_cluster_ids))
-            else:
-                return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
-
-            source_reports = (
-                DailyReport.query
-                .join(Store, DailyReport.store_id == Store.id)
-                .filter(
-                    Store.cluster_id == target_cluster_id,
-                    DailyReport.report_date == report_date,
-                    DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
-                )
-                .order_by(DailyReport.id.asc())
-                .all()
-            )
-            report = source_reports[0] if source_reports else None
+        if not report_id or str(report_id).strip() in ('', '0'):
+            try:
+                parsed_date = datetime.strptime(raw_report_date, '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({'success': False, 'error': 'Invalid report date'}), 400
+            report, err_json, err_code = _get_or_create_missing_report(parsed_date)
+            if err_json is not None:
+                return err_json, err_code
+            source_reports = [report]
         else:
-            report = DailyReport.query.get(report_id)
+            try:
+                report_id = int(report_id)
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'error': 'Report not found'}), 404
+
+            if report_id < 0:
+                report_date = date.fromordinal(-report_id)
+                if not allowed_cluster_ids:
+                    return jsonify({'success': False, 'error': 'Cluster not found'}), 404
+
+                target_cluster_id = None
+                if raw_cluster_id not in (None, ''):
+                    try:
+                        target_cluster_id = int(raw_cluster_id)
+                    except (TypeError, ValueError):
+                        return jsonify({'success': False, 'error': 'Invalid cluster'}), 400
+                    if target_cluster_id not in allowed_cluster_ids:
+                        return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
+                elif len(allowed_cluster_ids) == 1:
+                    target_cluster_id = next(iter(allowed_cluster_ids))
+                else:
+                    return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
+
+                source_reports = (
+                    DailyReport.query
+                    .join(Store, DailyReport.store_id == Store.id)
+                    .filter(
+                        Store.cluster_id == target_cluster_id,
+                        DailyReport.report_date == report_date,
+                        DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+                    )
+                    .order_by(DailyReport.id.asc())
+                    .all()
+                )
+                if source_reports:
+                    report = source_reports[0]
+                else:
+                    report, err_json, err_code = _get_or_create_missing_report(report_date)
+                    if err_json is not None:
+                        return err_json, err_code
+                    source_reports = [report]
+            else:
+                report = DailyReport.query.get(report_id)
 
         if not report:
             return jsonify({'success': False, 'error': 'Report not found'}), 404
@@ -15804,103 +15866,69 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     product_by_id = {p.id: p for p in products}
     product_by_code = {str(p.code).strip(): p for p in products if p.code is not None}
 
-    # 3b. Oracle Orders for Delivery Tomorrow (next_date) + InvenSync/RSO next_date delivery + WOW manual overrides
+    # 3b. Delivery Tomorrow: primary source is InvenSync Daily Forecasting Tool Del Tom
+    # (previous day's Final Order qty), with fallback to Oracle Orders / next_date InvenSync delivery
+    # when a store has no Final Order entries, plus WOW manual overrides.
     from .models import WowDeliveryTomorrow
     WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
     oracle_qty_map = {}  # (store_id, product_id) -> qty
     if active_store_ids:
-        oracle_rows = OracleOrder.query.filter(
-            OracleOrder.store_id.in_(active_store_ids),
-            OracleOrder.delivery_date == next_date,
-            OracleOrder.status != 'rejected',
-        ).all()
-        for o in oracle_rows:
-            key = (o.store_id, o.product_id)
-            oracle_qty_map[key] = oracle_qty_map.get(key, 0) + int(o.quantity or 0)
-
-        # Fallback 1: Actual InvenSync delivery_qty saved on next_date (e.g., viewing Dec 1 when Dec 2 already has inputs)
-        next_inv_items = (
+        prev_date = selected_date - _timedelta(days=1)
+        prev_forecast_items = (
             db.session.query(DailyEndingInventory.store_id, DailyEndingInventoryItem)
             .join(DailyEndingInventory, DailyEndingInventory.id == DailyEndingInventoryItem.inventory_id)
             .filter(
                 DailyEndingInventory.store_id.in_(active_store_ids),
-                DailyEndingInventory.inventory_date == next_date,
-                DailyEndingInventoryItem.delivery_qty > 0,
+                DailyEndingInventory.inventory_date == prev_date,
+                DailyEndingInventoryItem.final_order_qty > 0,
             )
             .all()
         )
-        inv_next_del_map = {}
-        for inv_sid, item in next_inv_items:
+        has_forecast_del_tom_stores = set()
+        for inv_sid, item in prev_forecast_items:
             pid = item.product_master_id
             if not pid and item.product_code is not None:
                 pm_match = product_by_code.get(str(item.product_code).strip())
                 pid = pm_match.id if pm_match else None
             if pid:
-                k = (inv_sid, pid)
-                inv_next_del_map[k] = inv_next_del_map.get(k, 0) + int(item.delivery_qty or 0)
-        for k, qty in inv_next_del_map.items():
-            if oracle_qty_map.get(k, 0) == 0 and qty > 0:
-                oracle_qty_map[k] = qty
-
-        # Fallback 2: RsoDelivery uploaded for next_date (regular delivery, reviewed or pending tomorrow delivery)
-        next_rso_rows = RsoDelivery.query.filter(
-            RsoDelivery.store_id.in_(active_store_ids),
-            RsoDelivery.report_date == next_date,
-            db.or_(
-                RsoDelivery.upload_source != 'bulk',
-                RsoDelivery.upload_source.is_(None),
-            ),
-        ).all()
-        if next_rso_rows:
-            rso_alias_lookup = {
-                str(norm_alias or '').strip(): int(pm_id)
-                for norm_alias, pm_id in db.session.query(
-                    ProductAlias.normalized_alias, ProductAlias.product_master_id
-                ).all()
-                if str(norm_alias or '').strip() and pm_id is not None
-            }
-            norm_name_lookup = {
-                _normalize_product_name(p.description): p.id
-                for p in products
-                if _normalize_product_name(p.description)
-            }
-            norm_text_lookup = {
-                _normalize_product_text(p.description): p.id
-                for p in products
-                if _normalize_product_text(p.description)
-            }
-            rso_next_del_map = {}
-            for rso_item in next_rso_rows:
-                raw_name = str(rso_item.product_name or '').strip()
-                if not raw_name:
-                    continue
-                alias_key = _normalize_product_text(raw_name)
-                pid = rso_alias_lookup.get(alias_key) if alias_key else None
-                if not pid:
-                    code_match = re.match(r'^(\d+)\s*[-–—]?\s*(.+)$', raw_name)
-                    if code_match:
-                        pm_by_code = product_by_code.get(code_match.group(1).strip())
-                        if pm_by_code:
-                            pid = pm_by_code.id
-                if not pid:
-                    pm_exact = product_by_code.get(raw_name)
-                    if pm_exact:
-                        pid = pm_exact.id
-                if not pid:
-                    pid = norm_name_lookup.get(_normalize_product_name(raw_name))
-                if not pid and alias_key:
-                    pid = norm_text_lookup.get(alias_key)
-                if not pid:
-                    continue
-                qty = int(
-                    rso_item.received_quantity
-                    if rso_item.received_quantity is not None
-                    else (rso_item.quantity or 0)
-                )
+                qty = int(item.final_order_qty or 0)
                 if qty > 0:
-                    k = (rso_item.store_id, pid)
-                    rso_next_del_map[k] = rso_next_del_map.get(k, 0) + qty
-            for k, qty in rso_next_del_map.items():
+                    k = (inv_sid, pid)
+                    oracle_qty_map[k] = oracle_qty_map.get(k, 0) + qty
+                    has_forecast_del_tom_stores.add(inv_sid)
+
+        fallback_store_ids = [sid for sid in active_store_ids if sid not in has_forecast_del_tom_stores]
+        if fallback_store_ids:
+            oracle_rows = OracleOrder.query.filter(
+                OracleOrder.store_id.in_(fallback_store_ids),
+                OracleOrder.delivery_date == next_date,
+                OracleOrder.status != 'rejected',
+            ).all()
+            for o in oracle_rows:
+                key = (o.store_id, o.product_id)
+                oracle_qty_map[key] = oracle_qty_map.get(key, 0) + int(o.quantity or 0)
+
+            # Fallback: Actual InvenSync delivery_qty saved on next_date
+            next_inv_items = (
+                db.session.query(DailyEndingInventory.store_id, DailyEndingInventoryItem)
+                .join(DailyEndingInventory, DailyEndingInventory.id == DailyEndingInventoryItem.inventory_id)
+                .filter(
+                    DailyEndingInventory.store_id.in_(fallback_store_ids),
+                    DailyEndingInventory.inventory_date == next_date,
+                    DailyEndingInventoryItem.delivery_qty > 0,
+                )
+                .all()
+            )
+            inv_next_del_map = {}
+            for inv_sid, item in next_inv_items:
+                pid = item.product_master_id
+                if not pid and item.product_code is not None:
+                    pm_match = product_by_code.get(str(item.product_code).strip())
+                    pid = pm_match.id if pm_match else None
+                if pid:
+                    k = (inv_sid, pid)
+                    inv_next_del_map[k] = inv_next_del_map.get(k, 0) + int(item.delivery_qty or 0)
+            for k, qty in inv_next_del_map.items():
                 if oracle_qty_map.get(k, 0) == 0 and qty > 0:
                     oracle_qty_map[k] = qty
 
