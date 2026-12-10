@@ -9990,7 +9990,9 @@ def store_manager_taf_submit():
 @api_handles.route('/cluster_dashboard_v2', methods=['GET', 'POST'])
 @login_required
 def cluster_dashboard_v2():
-
+    from datetime import timedelta
+    from . import db
+    from .models import Cluster, Store, DailyReport, StoreTarget, DailyEndingInventory, StoreProductBuffer
     from .views import (
         _get_dashboard_effective_today, _apply_store_scope_filter, _parse_iso_date,
         _coalesce_numeric_fields_for_reports, _apply_pos_qty_from_pos_categories,
@@ -9998,7 +10000,7 @@ def cluster_dashboard_v2():
         _build_ytd_overview, _build_top_products_from_reports,
         _build_store_product_mix_from_reports, _build_pos_sold_products_by_store,
         _build_wastage_performance, _build_discount_performance, _classify_store_status,
-        _build_cluster_sidebar_stores, _get_team_name, _format_header_date,
+        _get_team_name, _format_header_date,
     )
 
     def _param(name):
@@ -10274,15 +10276,10 @@ def cluster_dashboard_v2():
         },
     }
 
-    is_admin_view = role != 'Cluster Manager'
-
     return {
         'type': 'success',
         'cluster': {'id': cluster.id, 'name': cluster.name},
         'team_name': _get_team_name(cluster),
-        'force_cluster_sidebar': is_admin_view,
-        'cluster_sidebar_cluster_id': cluster.id if is_admin_view else '',
-        'cluster_sidebar_stores': _build_cluster_sidebar_stores(stores, start_date, end_date),
         'summary': summary,
         'labels': labels,
         'sales_data': sales_data,
@@ -10312,11 +10309,10 @@ def cluster_dashboard_v2():
             store_lookup={int(s.id): s.name for s in stores},
         ),
         'discount_performance': _build_discount_performance(reports, start_date, end_date),
+        'icount_tool_tracker': icount_tool_tracker,
         'entity_label': 'Store',
         'entity_label_plural': 'Stores',
     }
-
-
 
 @api_handles.route('/get_cluster_invensync_data', methods=['GET', 'POST'])
 @login_required
