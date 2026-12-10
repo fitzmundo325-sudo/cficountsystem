@@ -4511,7 +4511,9 @@ def cluster_dashboard():
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager'):
         flash('Access denied. Only Cluster Managers and Admins can access this page.', category='error')
         return redirect(url_for('views.home'))
-
+    
+    return redirect(url_for('views.v2_base_3'))
+    
     from .models import Cluster
     cluster = None
     if role == 'Cluster Manager':
