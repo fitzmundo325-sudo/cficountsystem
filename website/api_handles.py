@@ -10640,14 +10640,22 @@ def wow_v2_data():
     )
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
 
     area_id = request.args.get('area_id', type=int)
     raw_cluster_id = (request.args.get('cluster_id') or '').strip().lower()
     cluster_id = request.args.get('cluster_id', type=int)
 
-    if role == 'Cluster Manager':
+    if role == 'Store Manager':
+        sm_store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not sm_store:
+            return jsonify({'type': 'error', 'message': 'You are not assigned to any store yet.'}), 404
+        cluster = Cluster.query.get(sm_store.cluster_id) if sm_store.cluster_id else None
+        if not cluster:
+            cluster = SimpleNamespace(id=0, name=sm_store.name)
+        stores = [sm_store]
+    elif role == 'Cluster Manager':
         cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         if not cluster:
             return jsonify({'type': 'error', 'message': 'You are not assigned to any cluster yet.'}), 404
@@ -10707,7 +10715,9 @@ def wow_v2_data():
         selected_date = _date.today() - _timedelta(days=1)
 
     store_filter = request.args.get('store_id', type=int)
-    if store_filter and store_filter not in {s.id for s in stores}:
+    if role == 'Store Manager' and stores:
+        store_filter = stores[0].id
+    elif store_filter and store_filter not in {s.id for s in stores}:
         store_filter = None
 
     wow = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)

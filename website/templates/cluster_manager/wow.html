@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager', 'Area Manager'] and not force_cluster_sidebar|default(false)) else "base.html" %}
 
 {% block title %}WOW (War on Wastage) - {{ cluster.name }}{% endblock %}
 
@@ -73,6 +73,12 @@
   #main-content tbody tr.wow-sku-row td.wow-del-tom-cell:focus-within input.wow-del-tom-input {
     cursor: text;
   }
+
+  #main-content tbody tr.wow-sku-row td[data-field="del_tom_peso"],
+  #main-content tbody tr.wow-sku-row td[data-field="wastage_amount"],
+  #main-content tbody tr.wow-sku-row td[data-field="total_peso_srp"] {
+    padding-right: 16px !important;
+  }
 </style>
 
 <div class="min-h-screen bg-slate-50/70">
@@ -88,10 +94,10 @@
       </button>
 
       <nav class="hidden sm:flex items-center text-sm font-semibold text-slate-500">
-        <span>Cluster Manager</span>
+        <span>{{ 'Store Manager' if user and user.role == 'Store Manager' else 'Cluster Manager' }}</span>
         <span class="mx-2 text-slate-300">/</span>
         <span class="text-slate-900">WOW (War on Wastage)</span>
-        <span class="ml-3 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cluster.name }}</span>
+        <span class="ml-3 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{{ stores[0].name if user and user.role == 'Store Manager' and stores else cluster.name }}</span>
       </nav>
     </div>
 
@@ -152,6 +158,7 @@
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Report Date</label>
               <input type="date" name="date" value="{{ selected_date }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
             </div>
+            {% if not (user and user.role == 'Store Manager') %}
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Store</label>
               <select name="store_id" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
@@ -161,6 +168,9 @@
                 {% endfor %}
               </select>
             </div>
+            {% elif store_filter %}
+            <input type="hidden" name="store_id" value="{{ store_filter }}">
+            {% endif %}
             <button type="submit" class="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition">
               Apply
             </button>

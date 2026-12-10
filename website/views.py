@@ -15648,12 +15648,10 @@ def store_supply_request():
 # ================================================
 
 def _get_accessible_wow_areas():
-    """Return ordered list of Area Manager scopes [{id, name, cluster_ids}] for Admin/GM/Area Manager."""
+    """Return ordered list of Area Manager scopes [{id, name, cluster_ids}] for Admin/GM."""
     from .models import User
     role = (current_user.role or '').strip()
-    if role == 'Area Manager':
-        area_users = [current_user]
-    elif role in ('Admin', 'Superadmin', 'General Manager'):
+    if role in ('Admin', 'Superadmin', 'General Manager'):
         area_users = User.query.filter(User.role == 'Area Manager').order_by(User.full_name.asc()).all()
     else:
         return []
@@ -15671,12 +15669,22 @@ def _resolve_cluster_wow_scope(allow_default_first=False):
     """Resolve (cluster, stores, error_response) for Cluster Manager / Admin WOW routes."""
     from types import SimpleNamespace
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
         flash('Access denied.', category='error')
         return None, None, redirect(url_for('views.home'))
 
     from .models import Cluster, Store, User
     cluster = None
+    if role == 'Store Manager':
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            flash('You are not assigned to any store yet.', category='error')
+            return None, None, redirect(url_for('views.home'))
+        cluster = Cluster.query.get(store.cluster_id) if store.cluster_id else None
+        if not cluster:
+            cluster = SimpleNamespace(id=0, name=store.name)
+        return cluster, [store], None
+
     if role == 'Cluster Manager':
         cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         if not cluster:
@@ -16503,9 +16511,10 @@ def _build_wow_area_comparison(cluster_comparison):
 
 
 @views.route('/cluster-manager/wow')
+@views.route('/store-manager/wow')
 @login_required
 def cluster_manager_wow():
-    """Cluster Manager War on Wastage (WOW) Monitoring view."""
+    """Cluster Manager / Store Manager War on Wastage (WOW) Monitoring view."""
     from datetime import datetime as _dt, timedelta as _timedelta
     cluster, stores, err_resp = _resolve_cluster_wow_scope()
     if err_resp is not None:
@@ -16521,7 +16530,9 @@ def cluster_manager_wow():
         selected_date = date.today() - _timedelta(days=1)
 
     store_filter = request.args.get('store_id', type=int)
-    if store_filter and store_filter not in {s.id for s in stores}:
+    if (current_user.role or '').strip() == 'Store Manager' and stores:
+        store_filter = stores[0].id
+    elif store_filter and store_filter not in {s.id for s in stores}:
         store_filter = None
 
     wow_data = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
@@ -16610,9 +16621,10 @@ def admin_wow_page():
 
 @views.route('/cluster-manager/wow_v2', methods=['GET'])
 @views.route('/admin/wow_v2', methods=['GET'])
+@views.route('/store-manager/wow_v2', methods=['GET'])
 @login_required
 def cluster_manager_wow_v2_page():
-    """Headless v2 page for Cluster Manager & Admin/GM War on Wastage (WOW)."""
+    """Headless v2 page for Cluster Manager, Store Manager & Admin/GM War on Wastage (WOW)."""
     from datetime import datetime as _dt, timedelta as _timedelta
     is_admin_wow = request.path.startswith('/admin/wow_v2')
     cluster, stores, err_resp = _resolve_cluster_wow_scope(allow_default_first=is_admin_wow)
@@ -16629,7 +16641,9 @@ def cluster_manager_wow_v2_page():
         selected_date = date.today() - _timedelta(days=1)
 
     store_filter = request.args.get('store_id', type=int)
-    if store_filter and store_filter not in {s.id for s in stores}:
+    if (current_user.role or '').strip() == 'Store Manager' and stores:
+        store_filter = stores[0].id
+    elif store_filter and store_filter not in {s.id for s in stores}:
         store_filter = None
 
     return render_template(
@@ -16655,7 +16669,7 @@ def cluster_manager_wow_save_delivery_tomorrow():
     from .models import Cluster, Store, ProductMaster, WowDeliveryTomorrow
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
 
     data = request.get_json(silent=True) or {}
@@ -16676,7 +16690,15 @@ def cluster_manager_wow_save_delivery_tomorrow():
     except (TypeError, ValueError):
         return jsonify({'success': False, 'error': 'Invalid product or quantity'}), 400
 
-    if role == 'Cluster Manager':
+    if role == 'Store Manager':
+        sm_store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not sm_store:
+            return jsonify({'success': False, 'error': 'Store not found'}), 404
+        cluster = Cluster.query.get(sm_store.cluster_id) if sm_store.cluster_id else None
+        if not cluster:
+            return jsonify({'success': False, 'error': 'Cluster not found'}), 404
+        store_id = sm_store.id
+    elif role == 'Cluster Manager':
         cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         if not cluster:
             return jsonify({'success': False, 'error': 'Cluster not found'}), 404
@@ -16764,7 +16786,9 @@ def cluster_manager_wow_export():
         selected_date = date.today() - _timedelta(days=1)
 
     store_filter = request.args.get('store_id', type=int)
-    if store_filter and store_filter not in {s.id for s in stores}:
+    if (current_user.role or '').strip() == 'Store Manager' and stores:
+        store_filter = stores[0].id
+    elif store_filter and store_filter not in {s.id for s in stores}:
         store_filter = None
 
     wow = _build_wow_data(cluster, stores, selected_date, store_filter_id=store_filter)
