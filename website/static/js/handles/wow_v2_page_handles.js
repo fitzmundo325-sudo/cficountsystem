@@ -429,12 +429,12 @@ function renderWowDashboardListsAndTables(data) {
 		let d5 = Number(s.ending_d5_qty || 0);
 		let d4 = Number(s.ending_d4_qty || 0);
 		let d3 = Number(s.ending_d3_qty || 0);
-		let tot = Number(s.total_ending_qty != null ? s.total_ending_qty : (d5 + d4 + d3));
+		let d2 = Number(s.ending_d2_qty || 0);
 		acc.qty_sold += Number(s.qty_sold || 0);
 		acc.d5 += d5;
 		acc.d4 += d4;
 		acc.d3 += d3;
-		acc.d2 += Math.max(0, tot - (d5 + d4 + d3));
+		acc.d2 += d2;
 		return acc;
 	}, {
 		qty_sold: 0,

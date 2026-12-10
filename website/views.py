@@ -15872,6 +15872,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     from .models import WowDeliveryTomorrow
     WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
     oracle_qty_map = {}  # (store_id, product_id) -> qty
+    prev_d3_map = {}     # (store_id, product_id) -> qty (prev_date ending_d3_qty = selected_date + 2 days / Day 4)
     if active_store_ids:
         prev_date = selected_date - _timedelta(days=1)
         prev_forecast_items = (
@@ -15880,7 +15881,10 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             .filter(
                 DailyEndingInventory.store_id.in_(active_store_ids),
                 DailyEndingInventory.inventory_date == prev_date,
-                DailyEndingInventoryItem.final_order_qty > 0,
+                db.or_(
+                    DailyEndingInventoryItem.final_order_qty > 0,
+                    DailyEndingInventoryItem.ending_d3_qty > 0,
+                ),
             )
             .all()
         )
@@ -15891,11 +15895,14 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 pm_match = product_by_code.get(str(item.product_code).strip())
                 pid = pm_match.id if pm_match else None
             if pid:
+                k = (inv_sid, pid)
                 qty = int(item.final_order_qty or 0)
                 if qty > 0:
-                    k = (inv_sid, pid)
                     oracle_qty_map[k] = oracle_qty_map.get(k, 0) + qty
                     has_forecast_del_tom_stores.add(inv_sid)
+                d3_prev = int(item.ending_d3_qty or 0)
+                if d3_prev > 0:
+                    prev_d3_map[k] = prev_d3_map.get(k, 0) + d3_prev
 
         fallback_store_ids = [sid for sid in active_store_ids if sid not in has_forecast_del_tom_stores]
         if fallback_store_ids:
@@ -16023,6 +16030,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'ending_d5_qty': 0,
                 'ending_d4_qty': 0,
                 'ending_d3_qty': 0,
+                'ending_d2_qty': 0,
                 'total_ending_qty': 0,
                 'total_peso_srp': 0.0,
                 'remarks_list': [],
@@ -16036,6 +16044,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
     # Seed from Oracle orders + InvenSync items
     seen_oracle_keys = set()
+    seen_prev_d3_keys = set()
     for sid in active_store_ids:
         for item in inv_items_by_store.get(sid, []):
             pm = product_by_id.get(item.product_master_id) if item.product_master_id else product_by_code.get(str(item.product_code or ''))
@@ -16043,9 +16052,12 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             srp = float(item.srp_price or entry['srp'] or 0.0)
 
             del_tom_qty = 0
+            d2 = 0
             if entry['product_id']:
                 del_tom_qty = oracle_qty_map.get((sid, entry['product_id']), 0)
                 seen_oracle_keys.add((sid, entry['product_id']))
+                d2 = prev_d3_map.get((sid, entry['product_id']), 0)
+                seen_prev_d3_keys.add((sid, entry['product_id']))
             del_tom_peso = del_tom_qty * srp
 
             d5 = int(item.ending_d5_qty or 0)
@@ -16071,6 +16083,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             entry['ending_d5_qty'] += d5
             entry['ending_d4_qty'] += d4
             entry['ending_d3_qty'] += d3
+            entry['ending_d2_qty'] += d2
             entry['total_ending_qty'] += total_ei
             entry['total_peso_srp'] += total_ei_peso
             if (item.remarks or '').strip():
@@ -16085,6 +16098,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'd5': d5,
                 'd4': d4,
                 'd3': d3,
+                'd2': d2,
                 'total_ei': total_ei,
                 'total_peso_srp': total_ei_peso,
                 'remarks': (item.remarks or '').strip(),
@@ -16097,7 +16111,6 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
             bucket = _wow_conso_bucket(entry['wow_group'])
             if bucket:
-                d2 = max(0, total_ei - (d5 + d4 + d3))
                 for target_conso in (cluster_conso, store_conso[sid]):
                     target_conso[bucket]['qty_sold'] += q_sold
                     target_conso[bucket]['d5'] += d5
@@ -16138,6 +16151,39 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'remarks': '',
             }
             store_del_tom_peso[sid] += del_tom_peso
+
+        # Include any previous-day D+3 (Day 4) carryover whose product wasn't in today's InvenSync items yet
+        for (p_sid, p_pid), p_d2 in prev_d3_map.items():
+            if p_sid != sid or (p_sid, p_pid) in seen_prev_d3_keys or p_d2 <= 0:
+                continue
+            pm = product_by_id.get(p_pid)
+            if not pm:
+                continue
+            entry = _ensure_sku_entry(pm)
+            entry['ending_d2_qty'] += p_d2
+            if sid in entry['by_store']:
+                entry['by_store'][sid]['d2'] = p_d2
+            else:
+                entry['by_store'][sid] = {
+                    'delivery_tom_qty': 0,
+                    'delivery_tom_peso': 0.0,
+                    'wastage_qty': 0,
+                    'wastage_amount': 0.0,
+                    'qty_sold': 0,
+                    'd5': 0,
+                    'd4': 0,
+                    'd3': 0,
+                    'd2': p_d2,
+                    'total_ei': 0,
+                    'total_peso_srp': 0.0,
+                    'remarks': '',
+                }
+            bucket = _wow_conso_bucket(entry['wow_group'])
+            if bucket:
+                for target_conso in (cluster_conso, store_conso[sid]):
+                    target_conso[bucket]['d2'] += p_d2
+                    if bucket in ('GREETING CAKES', 'ROLLS', 'PREMIUM'):
+                        target_conso['TOTAL CAKES']['d2'] += p_d2
 
     # Build per-store summary cards (with sold_qty and 7-day Best Estimate)
     trend_start = selected_date - _timedelta(days=6)
