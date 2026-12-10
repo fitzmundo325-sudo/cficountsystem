@@ -165,6 +165,11 @@
 		}
 		if (inp.value === nextVal) return false;
 		inp.value = nextVal;
+		if (td.closest('#fullscreen-modal')) {
+			inp.dispatchEvent(new Event('input', {
+				bubbles: true
+			}));
+		}
 		if (triggerUpdate) {
 			if (typeof updateInventoryRow === 'function') {
 				updateInventoryRow(inp);
@@ -499,6 +504,11 @@
 				oldVal: editOriginalValue,
 				newVal: inp.value
 			}]);
+			if (td.closest('#fullscreen-modal')) {
+				inp.dispatchEvent(new Event('input', {
+					bubbles: true
+				}));
+			}
 			if (typeof updateInventoryRow === 'function') {
 				updateInventoryRow(inp);
 			} else {
@@ -840,6 +850,18 @@
 			}
 		});
 	}
+
+	document.addEventListener('mousedown', (e) => {
+		if (editingCell && !editingCell.contains(e.target) && !e.target.closest('#excel-formula-input, #excel-fs-formula-input')) {
+			commitEdit(false);
+		}
+	}, true);
+
+	window.commitActiveExcelEdit = function () {
+		if (editingCell) {
+			commitEdit(false);
+		}
+	};
 
 	document.addEventListener('mouseup', () => {
 		if (isDraggingFill && activeCell && fillPreviewList.length) {

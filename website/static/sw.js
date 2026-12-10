@@ -1,4 +1,4 @@
-let CACHE_NAME = 'idashboard-pwa-v4';
+let CACHE_NAME = 'idashboard-pwa-v5';
 let STATIC_ASSETS = [
   '/static/js/modal.js',
   '/static/js/toast.js',
