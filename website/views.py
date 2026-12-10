@@ -15818,6 +15818,16 @@ def _wow_conso_bucket(wow_group):
     return None
 
 
+def _is_wow_kpi_excluded(wow_group, sub_category=''):
+    """Exclude GM PRODUCTS and Pie/Pastries sub-categories from WOW EI & Del Tomorrow KPI cards."""
+    if (wow_group or '').strip().upper() == 'GM PRODUCTS':
+        return True
+    sub = (sub_category or '').strip().upper()
+    if not sub:
+        return False
+    return ('PIE' in sub) or ('PASTR' in sub)
+
+
 def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     """Aggregate DailyReport, StoreTarget, DailyEndingInventory, and OracleOrder for WOW."""
     from datetime import timedelta as _timedelta
@@ -15872,7 +15882,6 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     from .models import WowDeliveryTomorrow
     WowDeliveryTomorrow.__table__.create(db.engine, checkfirst=True)
     oracle_qty_map = {}  # (store_id, product_id) -> qty
-    prev_d3_map = {}     # (store_id, product_id) -> qty (prev_date ending_d3_qty = selected_date + 2 days / Day 4)
     if active_store_ids:
         prev_date = selected_date - _timedelta(days=1)
         prev_forecast_items = (
@@ -15881,10 +15890,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             .filter(
                 DailyEndingInventory.store_id.in_(active_store_ids),
                 DailyEndingInventory.inventory_date == prev_date,
-                db.or_(
-                    DailyEndingInventoryItem.final_order_qty > 0,
-                    DailyEndingInventoryItem.ending_d3_qty > 0,
-                ),
+                DailyEndingInventoryItem.final_order_qty > 0,
             )
             .all()
         )
@@ -15895,14 +15901,11 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 pm_match = product_by_code.get(str(item.product_code).strip())
                 pid = pm_match.id if pm_match else None
             if pid:
-                k = (inv_sid, pid)
                 qty = int(item.final_order_qty or 0)
                 if qty > 0:
+                    k = (inv_sid, pid)
                     oracle_qty_map[k] = oracle_qty_map.get(k, 0) + qty
                     has_forecast_del_tom_stores.add(inv_sid)
-                d3_prev = int(item.ending_d3_qty or 0)
-                if d3_prev > 0:
-                    prev_d3_map[k] = prev_d3_map.get(k, 0) + d3_prev
 
         fallback_store_ids = [sid for sid in active_store_ids if sid not in has_forecast_del_tom_stores]
         if fallback_store_ids:
@@ -16013,7 +16016,9 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'description': pm.description if pm else (fallback_desc or 'Unnamed Item'),
                 'uom': 'PC',
                 'category': cat,
+                'sub_category': sub_cat,
                 'wow_group': wow_group,
+                'kpi_excluded': _is_wow_kpi_excluded(wow_group, sub_cat),
                 'tp': tp,
                 'srp': srp,
                 'delivery_tom_qty': 0,
@@ -16044,7 +16049,6 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
     # Seed from Oracle orders + InvenSync items
     seen_oracle_keys = set()
-    seen_prev_d3_keys = set()
     for sid in active_store_ids:
         for item in inv_items_by_store.get(sid, []):
             pm = product_by_id.get(item.product_master_id) if item.product_master_id else product_by_code.get(str(item.product_code or ''))
@@ -16052,12 +16056,9 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             srp = float(item.srp_price or entry['srp'] or 0.0)
 
             del_tom_qty = 0
-            d2 = 0
             if entry['product_id']:
                 del_tom_qty = oracle_qty_map.get((sid, entry['product_id']), 0)
                 seen_oracle_keys.add((sid, entry['product_id']))
-                d2 = prev_d3_map.get((sid, entry['product_id']), 0)
-                seen_prev_d3_keys.add((sid, entry['product_id']))
             del_tom_peso = del_tom_qty * srp
 
             d5 = int(item.ending_d5_qty or 0)
@@ -16068,6 +16069,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
             w_qty = int(item.wastage_qty or 0)
             w_amt = float(item.wastage_amount if item.wastage_amount is not None else (w_qty * srp))
             q_sold = int(item.quantity_sold or 0)
+            d2 = w_qty
 
             entry['delivery_tom_qty'] += del_tom_qty
             entry['delivery_tom_peso'] += del_tom_peso
@@ -16104,9 +16106,9 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'remarks': (item.remarks or '').strip(),
             }
 
-            if entry['wow_group'] != 'GM PRODUCTS':
+            if not entry['kpi_excluded']:
                 store_ei_peso[sid] += total_ei_peso
-            store_del_tom_peso[sid] += del_tom_peso
+                store_del_tom_peso[sid] += del_tom_peso
             store_wastage_peso[sid] += w_amt
 
             bucket = _wow_conso_bucket(entry['wow_group'])
@@ -16150,40 +16152,8 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
                 'total_peso_srp': 0.0,
                 'remarks': '',
             }
-            store_del_tom_peso[sid] += del_tom_peso
-
-        # Include any previous-day D+3 (Day 4) carryover whose product wasn't in today's InvenSync items yet
-        for (p_sid, p_pid), p_d2 in prev_d3_map.items():
-            if p_sid != sid or (p_sid, p_pid) in seen_prev_d3_keys or p_d2 <= 0:
-                continue
-            pm = product_by_id.get(p_pid)
-            if not pm:
-                continue
-            entry = _ensure_sku_entry(pm)
-            entry['ending_d2_qty'] += p_d2
-            if sid in entry['by_store']:
-                entry['by_store'][sid]['d2'] = p_d2
-            else:
-                entry['by_store'][sid] = {
-                    'delivery_tom_qty': 0,
-                    'delivery_tom_peso': 0.0,
-                    'wastage_qty': 0,
-                    'wastage_amount': 0.0,
-                    'qty_sold': 0,
-                    'd5': 0,
-                    'd4': 0,
-                    'd3': 0,
-                    'd2': p_d2,
-                    'total_ei': 0,
-                    'total_peso_srp': 0.0,
-                    'remarks': '',
-                }
-            bucket = _wow_conso_bucket(entry['wow_group'])
-            if bucket:
-                for target_conso in (cluster_conso, store_conso[sid]):
-                    target_conso[bucket]['d2'] += p_d2
-                    if bucket in ('GREETING CAKES', 'ROLLS', 'PREMIUM'):
-                        target_conso['TOTAL CAKES']['d2'] += p_d2
+            if not entry['kpi_excluded']:
+                store_del_tom_peso[sid] += del_tom_peso
 
     # Build per-store summary cards (with sold_qty and 7-day Best Estimate)
     trend_start = selected_date - _timedelta(days=6)
@@ -16265,7 +16235,7 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
     c_ly = sum(x['ly'] for x in store_summaries)
     c_ei_peso = sum(x['ei_peso'] for x in store_summaries)
     c_next_tgt = sum(x['next_day_tgt'] for x in store_summaries)
-    c_del_tom = sum(entry['delivery_tom_peso'] for entry in sku_rows_map.values())
+    c_del_tom = sum(entry['delivery_tom_peso'] for entry in sku_rows_map.values() if not entry['kpi_excluded'])
     c_next_ly = sum(x['next_day_ly'] for x in store_summaries)
     c_wastage = sum(x['wastage_peso'] for x in store_summaries)
 
@@ -16475,7 +16445,7 @@ def _build_wow_cluster_comparison(selected_date):
                 continue
             if pm_cat is None and p_code is not None:
                 pm_cat, pm_sub = pm_code_cat.get(str(p_code).strip(), (None, None))
-            if _classify_wow_category(pm_cat, pm_sub) != 'GM PRODUCTS':
+            if not _is_wow_kpi_excluded(_classify_wow_category(pm_cat, pm_sub), pm_sub):
                 ei_by_c[cid] += float(ei_val or 0.0)
             wastage_by_c[cid] += float(w_val or 0.0)
             sold_qty_by_c[cid] += int(q_val or 0)

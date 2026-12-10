@@ -191,7 +191,7 @@
           </div>
           <div id="wowKpiVarianceCard" class="rounded-lg {% if ck.variance_peso > 0 %}bg-amber-50 border-amber-200{% else %}bg-emerald-50 border-emerald-200{% endif %} border p-2.5">
             <div class="text-[10px] font-bold uppercase text-slate-500">Variance (+/-)</div>
-            <div id="wowKpiVariance" class="text-sm font-bold {% if ck.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %} mt-0.5">{{ "{:+,.0f}".format(ck.variance_peso) }}</div>
+            <div id="wowKpiVariance" class="text-sm font-bold {% if ck.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %} mt-0.5">{{ "{:+,.0f}".format(ck.variance_peso) }}{% if ck.next_day_tgt > 0 %} | {{ "{:.2f}".format(ck.variance_peso / ck.next_day_tgt) }} days{% endif %}</div>
             <div class="text-[11px] text-slate-500">EI + Del - Tgt</div>
           </div>
           <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
@@ -359,7 +359,7 @@
 
             <!-- Product Rows -->
             {% for sku in grp_items %}
-            <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="{{ sku.product_id or '' }}" data-srp="{{ sku.srp }}" data-group="{{ grp_name }}" data-search="{{ (sku.code ~ ' ' ~ sku.description ~ ' ' ~ grp_name ~ ' ' ~ ('%.2f'|format(sku.srp)))|lower }}">
+            <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="{{ sku.product_id or '' }}" data-srp="{{ sku.srp }}" data-group="{{ grp_name }}" data-kpi-excluded="{{ '1' if sku.kpi_excluded else '0' }}" data-search="{{ (sku.code ~ ' ' ~ sku.description ~ ' ' ~ grp_name ~ ' ' ~ ('%.2f'|format(sku.srp)))|lower }}">
               <td class="px-3 py-2 bg-emerald-50/90 sticky left-0 z-10 border-r border-slate-200 shadow-lg">
                 <div class="font-medium text-slate-900 text-sm leading-snug">{{ sku.description }}</div>
                 <div class="text-xs text-slate-500 truncate max-w-[260px]">{{ sku.code or 'N/A' }} - <span class="font-semibold text-slate-700">Php {{ "{:,.2f}".format(sku.srp) }}</span></div>
@@ -751,7 +751,7 @@ function renderWowV1ListsAndTables() {
     const d5 = Number(s.ending_d5_qty || 0);
     const d4 = Number(s.ending_d4_qty || 0);
     const d3 = Number(s.ending_d3_qty || 0);
-    const d2 = Number(s.ending_d2_qty || 0);
+    const d2 = Number(s.wastage_qty ?? s.ending_d2_qty ?? 0);
     acc.qty_sold += Number(s.qty_sold || 0);
     acc.d5 += d5;
     acc.d4 += d4;
@@ -996,6 +996,7 @@ function updateWowDeliveryPeso(inputEl) {
 function recalcWowTopKpis() {
   let totalDelTom = 0;
   document.querySelectorAll('.wow-del-tom-peso-cell').forEach(cell => {
+    if (cell.closest('tr')?.dataset.kpiExcluded === '1') return;
     totalDelTom += parseFloat(cell.dataset.peso || '0') || 0;
   });
   const delTomEl = document.getElementById('wowKpiDelTom');
@@ -1006,7 +1007,8 @@ function recalcWowTopKpis() {
   const varCard = document.getElementById('wowKpiVarianceCard');
   if (varEl) {
     const sign = variance > 0 ? '+' : '';
-    varEl.textContent = sign + Math.round(variance).toLocaleString();
+    const daysTxt = WOW_NEXT_TGT > 0 ? ` | ${(variance / WOW_NEXT_TGT).toFixed(2)} days` : '';
+    varEl.textContent = sign + Math.round(variance).toLocaleString() + daysTxt;
     varEl.classList.toggle('text-amber-800', variance > 0);
     varEl.classList.toggle('text-emerald-800', variance <= 0);
   }

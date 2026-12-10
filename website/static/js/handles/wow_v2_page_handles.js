@@ -98,7 +98,8 @@ function updateVarianceCard(variance) {
 	let varEl = byId('wowKpiVariance');
 	let varCard = byId('wowKpiVarianceCard');
 	if (varEl) {
-		varEl.textContent = (variance > 0 ? '+' : '') + Math.round(variance).toLocaleString();
+		let daysTxt = state.nextDayTgt > 0 ? ` | ${(variance / state.nextDayTgt).toFixed(2)} days` : '';
+		varEl.textContent = (variance > 0 ? '+' : '') + Math.round(variance).toLocaleString() + daysTxt;
 		varEl.classList.toggle('text-amber-800', variance > 0);
 		varEl.classList.toggle('text-emerald-800', variance <= 0);
 	}
@@ -188,7 +189,7 @@ function renderMatrix(data) {
 			let d3 = Number(sku.ending_d3_qty || 0);
 
 			rowsHtml.push(`
-	  <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="${esc(sku.product_id || '')}" data-srp="${srp}" data-group="${esc(grpName)}" data-search="${esc(searchStr)}">
+	  <tr class="wow-sku-row hover:bg-slate-50 transition-colors" data-product-id="${esc(sku.product_id || '')}" data-srp="${srp}" data-group="${esc(grpName)}" data-kpi-excluded="${sku.kpi_excluded ? '1' : '0'}" data-search="${esc(searchStr)}">
 		<td class="px-3 py-2 bg-emerald-50/90 sticky left-0 z-10 border-r border-slate-200 shadow-lg">
 		  <div class="font-medium text-slate-900 text-sm leading-snug">${esc(sku.description)}</div>
 		  <div class="text-xs text-slate-500 truncate max-w-[260px]">${esc(sku.code || 'N/A')} - <span class="font-semibold text-slate-700">Php ${srp.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></div>
@@ -429,7 +430,7 @@ function renderWowDashboardListsAndTables(data) {
 		let d5 = Number(s.ending_d5_qty || 0);
 		let d4 = Number(s.ending_d4_qty || 0);
 		let d3 = Number(s.ending_d3_qty || 0);
-		let d2 = Number(s.ending_d2_qty || 0);
+		let d2 = Number(s.wastage_qty ?? s.ending_d2_qty ?? 0);
 		acc.qty_sold += Number(s.qty_sold || 0);
 		acc.d5 += d5;
 		acc.d4 += d4;
@@ -889,6 +890,7 @@ window.updateWowDeliveryPeso = function (inputEl) {
 	}
 	let totalDelTom = 0;
 	document.querySelectorAll('.wow-del-tom-peso-cell').forEach(cell => {
+		if (cell.closest('tr')?.dataset.kpiExcluded === '1') return;
 		totalDelTom += parseFloat(cell.dataset.peso || '0') || 0;
 	});
 	let delTomEl = byId('wowKpiDelTom');
