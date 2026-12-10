@@ -98,8 +98,27 @@ function updateVarianceCard(variance) {
 	let varEl = byId('wowKpiVariance');
 	let varCard = byId('wowKpiVarianceCard');
 	if (varEl) {
-		let daysTxt = state.nextDayTgt > 0 ? ` | ${(variance / state.nextDayTgt).toFixed(2)} days` : '';
-		varEl.textContent = (variance > 0 ? '+' : '') + Math.round(variance).toLocaleString() + daysTxt;
+		let amtEl = byId('wowKpiVarianceAmt');
+		let sepEl = byId('wowKpiVarianceSep');
+		let daysEl = byId('wowKpiVarianceDays');
+		let amtTxt = (variance > 0 ? '+' : '') + Math.round(variance).toLocaleString();
+		if (amtEl) {
+			amtEl.textContent = amtTxt;
+		} else {
+			varEl.textContent = amtTxt;
+		}
+		if (daysEl && sepEl) {
+			if (state.nextDayTgt > 0) {
+				let vdays = variance / state.nextDayTgt;
+				sepEl.classList.remove('hidden');
+				daysEl.classList.remove('hidden', 'text-red-700', 'text-emerald-900', 'text-orange-600');
+				daysEl.classList.add((vdays < 1 || vdays >= 2) ? 'text-red-700' : (vdays <= 1.5 ? 'text-emerald-900' : 'text-orange-600'));
+				daysEl.textContent = `${vdays.toFixed(2)} days`;
+			} else {
+				sepEl.classList.add('hidden');
+				daysEl.classList.add('hidden');
+			}
+		}
 		varEl.classList.toggle('text-amber-800', variance > 0);
 		varEl.classList.toggle('text-emerald-800', variance <= 0);
 	}
@@ -155,6 +174,15 @@ function renderPills(groups) {
 
 function renderMatrix(data) {
 	let groups = data.grouped_sku_rows || [];
+	let showRemarks = Boolean(state.storeId);
+	let totalsHdr = byId('wowTotalsGroupHdr');
+	if (totalsHdr) {
+		totalsHdr.colSpan = showRemarks ? 3 : 2;
+		totalsHdr.textContent = showRemarks ? 'TOTALS & REMARKS' : 'TOTALS';
+	}
+	let remarksHdr = byId('wowRemarksHdr');
+	if (remarksHdr) remarksHdr.classList.toggle('hidden', !showRemarks);
+
 	let totalSkus = 0;
 	groups.forEach(g => {
 		totalSkus += (g.items || []).length;
@@ -162,6 +190,7 @@ function renderMatrix(data) {
 	byId('wowSkuCount').textContent = String(totalSkus);
 	renderPills(groups);
 
+	let fmtPeso2 = v => Number(v || 0) > 0 ? Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 	let rowsHtml = [];
 	groups.forEach(g => {
 		let grpName = g.group;
@@ -175,7 +204,7 @@ function renderMatrix(data) {
 		  <span class="px-2 py-0.5 bg-slate-200 text-slate-600 text-xs font-medium rounded-full">${items.length} items</span>
 		</div>
 	  </td>
-	  <td colspan="11" class="bg-slate-100"></td>
+	  <td colspan="${showRemarks ? 11 : 10}" class="bg-slate-100"></td>
 	</tr>
   `);
 
@@ -203,16 +232,16 @@ function renderMatrix(data) {
 				 oninput="updateWowDeliveryPeso(this)"
 				 class="wow-del-tom-input text-sky-950">
 		</td>
-		<td class="wow-del-tom-peso-cell px-2.5 py-2 text-right bg-sky-50/20 text-xs ${delPeso > 0 ? 'text-sky-800 font-semibold' : 'text-slate-400'}" data-field="del_tom_peso" data-peso="${delPeso}">${fmtPeso(delPeso)}</td>
+		<td class="wow-del-tom-peso-cell px-3 pr-4 py-2 text-right bg-sky-50/20 text-xs ${delPeso > 0 ? 'text-sky-800 font-semibold' : 'text-slate-400'}" data-field="del_tom_peso" data-peso="${delPeso}">${fmtPeso2(delPeso)}</td>
 		<td class="px-2.5 py-2 text-center border-l-2 border-emerald-300 bg-rose-50/30 font-semibold ${wQty > 0 ? 'text-rose-700' : 'text-slate-400'}" data-field="wastage_qty">${fmtInt(wQty)}</td>
-		<td class="px-2.5 py-2 text-right bg-rose-50/30 text-xs ${wAmt > 0 ? 'text-rose-700 font-semibold' : 'text-slate-400'}" data-field="wastage_amount">${fmtPeso(wAmt)}</td>
+		<td class="px-3 pr-4 py-2 text-right bg-rose-50/30 text-xs ${wAmt > 0 ? 'text-rose-700 font-semibold' : 'text-slate-400'}" data-field="wastage_amount">${fmtPeso2(wAmt)}</td>
 		<td class="px-2.5 py-2 text-center font-semibold text-slate-800" data-field="quantity_sold">${fmtInt(sku.qty_sold)}</td>
 		<td class="px-2.5 py-2 text-center border-l-2 border-emerald-200 text-slate-700" data-field="ending_d5_qty">${fmtInt(sku.ending_d5_qty)}</td>
 		<td class="px-2.5 py-2 text-center text-slate-700" data-field="ending_d4_qty">${fmtInt(sku.ending_d4_qty)}</td>
 		<td class="px-2.5 py-2 text-center bg-amber-50/40 font-bold ${d3 > 0 ? 'text-amber-700' : 'text-slate-400'}" data-field="ending_d3_qty">${fmtInt(d3)}</td>
 		<td class="px-2.5 py-2 text-center border-l-2 border-indigo-200 bg-indigo-50/40 font-bold text-indigo-950" data-field="total_ending_qty">${fmtInt(sku.total_ending_qty)}</td>
 		<td class="px-2.5 py-2 text-right bg-indigo-50/40 text-xs font-semibold text-indigo-900" data-field="total_peso_srp">${fmtPeso(sku.total_peso_srp)}</td>
-		<td class="px-3 py-2 text-xs text-slate-500 max-w-[200px] truncate" data-field="remarks" title="${esc(sku.remarks)}">${esc(sku.remarks || '')}</td>
+		${showRemarks ? `<td class="px-3 py-2 text-xs text-slate-500 max-w-[200px] truncate" data-field="remarks" title="${esc(sku.remarks)}">${esc(sku.remarks || '')}</td>` : ''}
 	  </tr>
 	`);
 		});
@@ -387,18 +416,15 @@ function renderWowDashboardListsAndTables(data) {
 			container.innerHTML = `<div class="px-4 py-6 text-center text-xs text-slate-400">${emptyLabel}</div>`;
 			return;
 		}
-		let maxVal = Math.max(...top.map(s => Number(s[metricKey] || 0)), 1);
 		container.innerHTML = top.map((s, idx) => {
 			let val = Math.round(Number(s[metricKey] || 0));
-			let pct = Math.max(4, Math.round((val / maxVal) * 100));
+			let catTxt = s.wow_group || s.category || '-';
 			return `
 	  <div class="grid grid-cols-12 items-center px-3 py-2.5 hover:bg-slate-50/70 transition">
 		<div class="col-span-1 text-xs font-semibold text-slate-400 tabular-nums">${idx + 1}</div>
-		<div class="col-span-9 pr-3 min-w-0">
+		<div class="col-span-3 pr-2 text-[11px] font-semibold text-slate-500 truncate" title="${esc(catTxt)}">${esc(catTxt)}</div>
+		<div class="col-span-6 pr-3 min-w-0">
 		  <div class="text-xs font-semibold text-slate-800 truncate" title="${esc(s.description)}">${esc(s.description)}</div>
-		  <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-			<div class="h-full rounded-full ${barColorClass}" style="width: ${pct}%"></div>
-		  </div>
 		</div>
 		<div class="col-span-2 text-right text-xs font-bold text-slate-900 tabular-nums">${fmtInt(val)}</div>
 	  </div>
@@ -883,7 +909,7 @@ window.updateWowDeliveryPeso = function (inputEl) {
 	let pesoCell = row ? row.querySelector('.wow-del-tom-peso-cell') : null;
 	if (pesoCell) {
 		pesoCell.dataset.peso = String(peso);
-		pesoCell.textContent = peso > 0 ? Math.round(peso).toLocaleString() : '';
+		pesoCell.textContent = peso > 0 ? peso.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 		pesoCell.classList.toggle('text-sky-800', peso > 0);
 		pesoCell.classList.toggle('font-semibold', peso > 0);
 		pesoCell.classList.toggle('text-slate-400', peso <= 0);

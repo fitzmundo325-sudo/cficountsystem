@@ -191,7 +191,7 @@
           </div>
           <div id="wowKpiVarianceCard" class="rounded-lg {% if ck.variance_peso > 0 %}bg-amber-50 border-amber-200{% else %}bg-emerald-50 border-emerald-200{% endif %} border p-2.5">
             <div class="text-[10px] font-bold uppercase text-slate-500">Variance (+/-)</div>
-            <div id="wowKpiVariance" class="text-sm font-bold {% if ck.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %} mt-0.5">{{ "{:+,.0f}".format(ck.variance_peso) }}{% if ck.next_day_tgt > 0 %} | {{ "{:.2f}".format(ck.variance_peso / ck.next_day_tgt) }} days{% endif %}</div>
+            <div id="wowKpiVariance" class="text-sm font-bold {% if ck.variance_peso > 0 %}text-amber-800{% else %}text-emerald-800{% endif %} mt-0.5"><span id="wowKpiVarianceAmt">{{ "{:+,.0f}".format(ck.variance_peso) }}</span><span id="wowKpiVarianceSep" class="{% if ck.next_day_tgt <= 0 %}hidden{% endif %}"> / &nbsp;</span>{% if ck.next_day_tgt > 0 %}{% set _vdays = ck.variance_peso / ck.next_day_tgt %}<span id="wowKpiVarianceDays" class="{% if _vdays < 1 or _vdays >= 2 %}text-red-700{% elif _vdays <= 1.5 %}text-emerald-900{% else %}text-orange-600{% endif %}">{{ "{:.2f}".format(_vdays) }} days</span>{% else %}<span id="wowKpiVarianceDays" class="hidden"></span>{% endif %}</div>
             <div class="text-[11px] text-slate-500">EI + Del - Tgt</div>
           </div>
           <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
@@ -205,7 +205,7 @@
       <!-- Right: INV CONSO Aging Summary -->
       <div class="xl:col-span-5 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
         <div class="flex items-center justify-between mb-2">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">INV CONSO (Category Aging)</h2>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Inventory Consolidated (Category Aging)</h2>
           <span class="text-[11px] text-slate-400 font-medium">{{ selected_date_obj.strftime('%b %d, %Y') }}</span>
         </div>
         <div class="overflow-x-auto">
@@ -317,8 +317,8 @@
               <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-emerald-100 text-slate-900 border-l-2 border-emerald-300 border-b border-emerald-200 sticky top-0 z-20">
                 ENDING INVENTORY
               </th>
-              <th colspan="3" class="px-2 py-2.5 text-center text-xs font-bold bg-indigo-100 text-slate-900 border-l-2 border-indigo-200 border-b border-indigo-200 sticky top-0 z-20">
-                TOTALS &amp; REMARKS
+              <th colspan="{{ 3 if store_filter else 2 }}" class="px-2 py-2.5 text-center text-xs font-bold bg-indigo-100 text-slate-900 border-l-2 border-indigo-200 border-b border-indigo-200 sticky top-0 z-20">
+                {{ 'TOTALS & REMARKS' if store_filter else 'TOTALS' }}
               </th>
             </tr>
             <!-- Row 2: Field Labels (Short & Crisp 2-row merged header) -->
@@ -339,7 +339,9 @@
               <th class="px-2.5 py-2 text-center font-semibold bg-amber-50 text-amber-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">{{ d3_label }}</th>
               <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-l-2 border-indigo-200 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total EI</th>
               <th class="px-2.5 py-2 text-center font-semibold bg-indigo-50 text-indigo-900 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Total Peso</th>
+              {% if store_filter %}
               <th class="px-3 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Remarks</th>
+              {% endif %}
             </tr>
           </thead>
 
@@ -354,7 +356,7 @@
                   <span class="px-2 py-0.5 bg-slate-200 text-slate-600 text-xs font-medium rounded-full">{{ grp_items|length }} items</span>
                 </div>
               </td>
-              <td colspan="11" class="bg-slate-100"></td>
+              <td colspan="{{ 11 if store_filter else 10 }}" class="bg-slate-100"></td>
             </tr>
 
             <!-- Product Rows -->
@@ -373,16 +375,18 @@
                        oninput="updateWowDeliveryPeso(this)"
                        class="wow-del-tom-input text-sky-950">
               </td>
-              <td class="wow-del-tom-peso-cell px-2.5 py-2 text-right bg-sky-50/20 text-xs {% if sku.delivery_tom_peso > 0 %}text-sky-800 font-semibold{% else %}text-slate-400{% endif %}" data-field="del_tom_peso" data-peso="{{ sku.delivery_tom_peso }}">{{ "{:,.0f}".format(sku.delivery_tom_peso) if sku.delivery_tom_peso else '' }}</td>
+              <td class="wow-del-tom-peso-cell px-3 pr-4 py-2 text-right bg-sky-50/20 text-xs {% if sku.delivery_tom_peso > 0 %}text-sky-800 font-semibold{% else %}text-slate-400{% endif %}" data-field="del_tom_peso" data-peso="{{ sku.delivery_tom_peso }}">{{ "{:,.2f}".format(sku.delivery_tom_peso) if sku.delivery_tom_peso else '' }}</td>
               <td class="px-2.5 py-2 text-center border-l-2 border-emerald-300 bg-rose-50/30 font-semibold {% if sku.wastage_qty > 0 %}text-rose-700{% else %}text-slate-400{% endif %}" data-field="wastage_qty">{{ sku.wastage_qty if sku.wastage_qty else '' }}</td>
-              <td class="px-2.5 py-2 text-right bg-rose-50/30 text-xs {% if sku.wastage_amount > 0 %}text-rose-700 font-semibold{% else %}text-slate-400{% endif %}" data-field="wastage_amount">{{ "{:,.0f}".format(sku.wastage_amount) if sku.wastage_amount else '' }}</td>
+              <td class="px-3 pr-4 py-2 text-right bg-rose-50/30 text-xs {% if sku.wastage_amount > 0 %}text-rose-700 font-semibold{% else %}text-slate-400{% endif %}" data-field="wastage_amount">{{ "{:,.2f}".format(sku.wastage_amount) if sku.wastage_amount else '' }}</td>
               <td class="px-2.5 py-2 text-center font-semibold text-slate-800" data-field="quantity_sold">{{ sku.qty_sold if sku.qty_sold else '' }}</td>
               <td class="px-2.5 py-2 text-center border-l-2 border-emerald-200 text-slate-700" data-field="ending_d5_qty">{{ sku.ending_d5_qty if sku.ending_d5_qty else '' }}</td>
               <td class="px-2.5 py-2 text-center text-slate-700" data-field="ending_d4_qty">{{ sku.ending_d4_qty if sku.ending_d4_qty else '' }}</td>
               <td class="px-2.5 py-2 text-center bg-amber-50/40 font-bold {% if sku.ending_d3_qty > 0 %}text-amber-700{% else %}text-slate-400{% endif %}" data-field="ending_d3_qty">{{ sku.ending_d3_qty if sku.ending_d3_qty else '' }}</td>
               <td class="px-2.5 py-2 text-center border-l-2 border-indigo-200 bg-indigo-50/40 font-bold text-indigo-950" data-field="total_ending_qty">{{ sku.total_ending_qty if sku.total_ending_qty else '' }}</td>
               <td class="px-2.5 py-2 text-right bg-indigo-50/40 text-xs font-semibold text-indigo-900" data-field="total_peso_srp">{{ "{:,.0f}".format(sku.total_peso_srp) if sku.total_peso_srp else '' }}</td>
+              {% if store_filter %}
               <td class="px-3 py-2 text-xs text-slate-500 max-w-[200px] truncate" data-field="remarks" title="{{ sku.remarks }}">{{ sku.remarks or '' }}</td>
+              {% endif %}
             </tr>
             {% endfor %}
             {% endfor %}
@@ -541,7 +545,8 @@
             <div class="rounded-xl border border-slate-100 overflow-hidden">
               <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
                 <div class="col-span-1">#</div>
-                <div class="col-span-9">Item</div>
+                <div class="col-span-3">Category</div>
+                <div class="col-span-6">Item</div>
                 <div class="col-span-2 text-right">Qty</div>
               </div>
               <div id="wowTopGrpVolumeList" class="divide-y divide-slate-100"></div>
@@ -555,7 +560,8 @@
             <div class="rounded-xl border border-slate-100 overflow-hidden">
               <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
                 <div class="col-span-1">#</div>
-                <div class="col-span-9">Item</div>
+                <div class="col-span-3">Category</div>
+                <div class="col-span-6">Item</div>
                 <div class="col-span-2 text-right">Qty</div>
               </div>
               <div id="wowTopGrpVulnList" class="divide-y divide-slate-100"></div>
@@ -569,7 +575,8 @@
             <div class="rounded-xl border border-slate-100 overflow-hidden">
               <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
                 <div class="col-span-1">#</div>
-                <div class="col-span-9">Item</div>
+                <div class="col-span-3">Category</div>
+                <div class="col-span-6">Item</div>
                 <div class="col-span-2 text-right">Qty</div>
               </div>
               <div id="wowTopPbdVolumeList" class="divide-y divide-slate-100"></div>
@@ -583,7 +590,8 @@
             <div class="rounded-xl border border-slate-100 overflow-hidden">
               <div class="grid grid-cols-12 items-center bg-slate-50/90 border-b border-slate-200/80 px-3 py-2 text-[11px] font-semibold text-slate-500">
                 <div class="col-span-1">#</div>
-                <div class="col-span-9">Item</div>
+                <div class="col-span-3">Category</div>
+                <div class="col-span-6">Item</div>
                 <div class="col-span-2 text-right">Qty</div>
               </div>
               <div id="wowTopPbdVulnList" class="divide-y divide-slate-100"></div>
@@ -721,18 +729,15 @@ function renderWowV1ListsAndTables() {
       container.innerHTML = `<div class="px-4 py-6 text-center text-xs text-slate-400">${emptyLabel}</div>`;
       return;
     }
-    const maxVal = Math.max(...top.map(s => Number(s[metricKey] || 0)), 1);
     container.innerHTML = top.map((s, idx) => {
       const val = Math.round(Number(s[metricKey] || 0));
-      const pct = Math.max(4, Math.round((val / maxVal) * 100));
+      const catTxt = s.wow_group || s.category || '-';
       return `
         <div class="grid grid-cols-12 items-center px-3 py-2.5 hover:bg-slate-50/70 transition">
           <div class="col-span-1 text-xs font-semibold text-slate-400 tabular-nums">${idx + 1}</div>
-          <div class="col-span-9 pr-3 min-w-0">
+          <div class="col-span-3 pr-2 text-[11px] font-semibold text-slate-500 truncate" title="${escHtml(catTxt)}">${escHtml(catTxt)}</div>
+          <div class="col-span-6 pr-3 min-w-0">
             <div class="text-xs font-semibold text-slate-800 truncate" title="${escHtml(s.description)}">${escHtml(s.description)}</div>
-            <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-              <div class="h-full rounded-full ${barColorClass}" style="width: ${pct}%"></div>
-            </div>
           </div>
           <div class="col-span-2 text-right text-xs font-bold text-slate-900 tabular-nums">${val.toLocaleString('en-US')}</div>
         </div>
@@ -985,7 +990,7 @@ function updateWowDeliveryPeso(inputEl) {
   const pesoCell = row ? row.querySelector('.wow-del-tom-peso-cell') : null;
   if (pesoCell) {
     pesoCell.dataset.peso = String(peso);
-    pesoCell.textContent = peso > 0 ? Math.round(peso).toLocaleString() : '';
+    pesoCell.textContent = peso > 0 ? peso.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
     pesoCell.classList.toggle('text-sky-800', peso > 0);
     pesoCell.classList.toggle('font-semibold', peso > 0);
     pesoCell.classList.toggle('text-slate-400', peso <= 0);
@@ -1007,8 +1012,26 @@ function recalcWowTopKpis() {
   const varCard = document.getElementById('wowKpiVarianceCard');
   if (varEl) {
     const sign = variance > 0 ? '+' : '';
-    const daysTxt = WOW_NEXT_TGT > 0 ? ` | ${(variance / WOW_NEXT_TGT).toFixed(2)} days` : '';
-    varEl.textContent = sign + Math.round(variance).toLocaleString() + daysTxt;
+    const amtEl = document.getElementById('wowKpiVarianceAmt');
+    const sepEl = document.getElementById('wowKpiVarianceSep');
+    const daysEl = document.getElementById('wowKpiVarianceDays');
+    if (amtEl) {
+      amtEl.textContent = sign + Math.round(variance).toLocaleString();
+    } else {
+      varEl.textContent = sign + Math.round(variance).toLocaleString();
+    }
+    if (daysEl && sepEl) {
+      if (WOW_NEXT_TGT > 0) {
+        const vdays = variance / WOW_NEXT_TGT;
+        sepEl.classList.remove('hidden');
+        daysEl.classList.remove('hidden', 'text-red-700', 'text-emerald-900', 'text-orange-600');
+        daysEl.classList.add((vdays < 1 || vdays >= 2) ? 'text-red-700' : (vdays <= 1.5 ? 'text-emerald-900' : 'text-orange-600'));
+        daysEl.textContent = `${vdays.toFixed(2)} days`;
+      } else {
+        sepEl.classList.add('hidden');
+        daysEl.classList.add('hidden');
+      }
+    }
     varEl.classList.toggle('text-amber-800', variance > 0);
     varEl.classList.toggle('text-emerald-800', variance <= 0);
   }
