@@ -15981,11 +15981,11 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
     def _empty_conso():
         return {
-            'GREETING CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
-            'ROLLS': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
-            'PREMIUM': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
-            'TOTAL CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
-            'PBD': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'total_ei': 0},
+            'GREETING CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'd2': 0, 'total_ei': 0},
+            'ROLLS': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'd2': 0, 'total_ei': 0},
+            'PREMIUM': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'd2': 0, 'total_ei': 0},
+            'TOTAL CAKES': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'd2': 0, 'total_ei': 0},
+            'PBD': {'qty_sold': 0, 'd5': 0, 'd4': 0, 'd3': 0, 'd2': 0, 'total_ei': 0},
         }
 
     cluster_conso = _empty_conso()
@@ -16097,17 +16097,20 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
 
             bucket = _wow_conso_bucket(entry['wow_group'])
             if bucket:
+                d2 = max(0, total_ei - (d5 + d4 + d3))
                 for target_conso in (cluster_conso, store_conso[sid]):
                     target_conso[bucket]['qty_sold'] += q_sold
                     target_conso[bucket]['d5'] += d5
                     target_conso[bucket]['d4'] += d4
                     target_conso[bucket]['d3'] += d3
+                    target_conso[bucket]['d2'] += d2
                     target_conso[bucket]['total_ei'] += total_ei
                     if bucket in ('GREETING CAKES', 'ROLLS', 'PREMIUM'):
                         target_conso['TOTAL CAKES']['qty_sold'] += q_sold
                         target_conso['TOTAL CAKES']['d5'] += d5
                         target_conso['TOTAL CAKES']['d4'] += d4
                         target_conso['TOTAL CAKES']['d3'] += d3
+                        target_conso['TOTAL CAKES']['d2'] += d2
                         target_conso['TOTAL CAKES']['total_ei'] += total_ei
 
         # Include any Oracle orders whose product wasn't in today's InvenSync items yet

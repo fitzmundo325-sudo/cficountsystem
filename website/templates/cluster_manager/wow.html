@@ -217,6 +217,7 @@
                 <th class="py-1.5 text-right font-bold">{{ d5_label }}</th>
                 <th class="py-1.5 text-right font-bold">{{ d4_label }}</th>
                 <th class="py-1.5 text-right font-bold text-amber-700">{{ d3_label }}</th>
+                <th class="py-1.5 text-right font-bold text-rose-600">{{ d2_label }}</th>
                 <th class="py-1.5 text-right font-bold">Total EI</th>
               </tr>
             </thead>
@@ -229,6 +230,7 @@
                 <td class="py-1.5 text-right text-slate-700">{{ "{:,}".format(row.d5) }}</td>
                 <td class="py-1.5 text-right text-slate-700">{{ "{:,}".format(row.d4) }}</td>
                 <td class="py-1.5 text-right font-bold {% if row.d3 > 0 %}text-amber-700{% else %}text-slate-400{% endif %}">{{ "{:,}".format(row.d3) }}</td>
+                <td class="py-1.5 text-right font-bold {% if row.d2|default(0) > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">{{ "{:,}".format(row.d2|default(0)) }}</td>
                 <td class="py-1.5 text-right font-bold text-slate-900">{{ "{:,}".format(row.total_ei) }}</td>
               </tr>
               {% endfor %}
@@ -704,8 +706,7 @@ function switchWowTab(tab) {
 
 let wowV1Charts = {};
 function renderWowV1ListsAndTables() {
-  const allSkus = [];
-  ({{ wow.grouped_sku_rows|tojson }} || []).forEach(g => ((Array.isArray(g) ? g[1] : g.items) || []).forEach(i => allSkus.push(i)));
+  const allSkus = {{ wow.sku_rows|tojson }} || [];
   const grpGroups = new Set(['GREETING CAKES', 'ROLLS', 'PREMIUM', 'CREMA DE FRUTA']);
   const pbdGroups = new Set(['BREADS', 'TRAY PRODUCTS', 'PBD']);
   const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -817,7 +818,7 @@ function renderWowV1DashboardCharts() {
   const isStoreLevel = !isMultiCluster;
   const conso = {{ wow.cluster_conso|tojson }};
   const topWaste = {{ (wow.alerts|selectattr('wastage_amount', 'gt', 0)|list)[:10]|tojson }};
-  const labels = { d5: {{ d5_label|tojson }}, d4: {{ d4_label|tojson }}, d3: {{ d3_label|tojson }} };
+  const labels = { d5: {{ d5_label|tojson }}, d4: {{ d4_label|tojson }}, d3: {{ d3_label|tojson }}, d2: {{ d2_label|tojson }} };
 
   const titleEl = document.getElementById('wowComparisonTitle');
   if (titleEl) titleEl.textContent = isMultiCluster ? 'Per-Cluster Sold, Best Estimate & Stock' : 'Per-Store Sold, Best Estimate & Stock';
@@ -884,6 +885,7 @@ function renderWowV1DashboardCharts() {
           { label: labels.d5, data: cats.map(c => Number(conso[c]?.d5 || 0)), backgroundColor: 'rgba(16, 185, 129, 0.78)' },
           { label: labels.d4, data: cats.map(c => Number(conso[c]?.d4 || 0)), backgroundColor: 'rgba(14, 165, 233, 0.78)' },
           { label: labels.d3, data: cats.map(c => Number(conso[c]?.d3 || 0)), backgroundColor: 'rgba(245, 158, 11, 0.85)' },
+          { label: labels.d2, data: cats.map(c => Number(conso[c]?.d2 || 0)), backgroundColor: 'rgba(244, 63, 94, 0.85)' },
         ],
       },
       options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } },

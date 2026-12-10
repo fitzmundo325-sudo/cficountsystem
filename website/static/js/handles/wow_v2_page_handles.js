@@ -115,6 +115,7 @@ function renderConso(data) {
 	byId('wowConsoD5Hdr').textContent = labels.d5 || '-';
 	byId('wowConsoD4Hdr').textContent = labels.d4 || '-';
 	byId('wowConsoD3Hdr').textContent = labels.d3 || '-';
+	byId('wowConsoD2Hdr').textContent = labels.d2 || '-';
 	byId('wowTblD2Hdr').textContent = labels.d2 || '-';
 	byId('wowTblD5Hdr').textContent = labels.d5 || '-';
 	byId('wowTblD4Hdr').textContent = labels.d4 || '-';
@@ -134,6 +135,7 @@ function renderConso(data) {
 	<td class="py-1.5 text-right text-slate-700">${Number(r.d5 || 0).toLocaleString()}</td>
 	<td class="py-1.5 text-right text-slate-700">${Number(r.d4 || 0).toLocaleString()}</td>
 	<td class="py-1.5 text-right font-bold ${(r.d3 || 0) > 0 ? 'text-amber-700' : 'text-slate-400'}">${Number(r.d3 || 0).toLocaleString()}</td>
+	<td class="py-1.5 text-right font-bold ${(r.d2 || 0) > 0 ? 'text-rose-600' : 'text-slate-400'}">${Number(r.d2 || 0).toLocaleString()}</td>
 	<td class="py-1.5 text-right font-bold text-slate-900">${Number(r.total_ei || 0).toLocaleString()}</td>
   </tr>`;
 	}).join('');
@@ -715,6 +717,11 @@ function renderWowDashboardCharts(data) {
 						label: labels.d3 || 'D+3',
 						data: cats.map(c => Number(conso[c]?.d3 || 0)),
 						backgroundColor: 'rgba(245, 158, 11, 0.85)'
+					},
+					{
+						label: labels.d2 || 'Day 4',
+						data: cats.map(c => Number(conso[c]?.d2 || 0)),
+						backgroundColor: 'rgba(244, 63, 94, 0.85)'
 					},
 				],
 			},
