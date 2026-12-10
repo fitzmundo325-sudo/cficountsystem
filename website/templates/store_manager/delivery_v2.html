@@ -184,7 +184,7 @@
         </div>
 
         <div id="delivery-tab-panel-rso" class="delivery-tab-panel flex flex-col gap-3">
-          <form id="rso-upload-form" action="{{ url_for('views.review_rso_excel') }}" method="POST" enctype="multipart/form-data" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
+          <form id="rso-upload-form" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
             <input type="hidden" name="report_date" id="rso-upload-report-date" class="rso-report-date-field" value="">
             <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 md:items-end">
               <div>
@@ -274,7 +274,7 @@
         </div>
 
         <div id="delivery-tab-panel-bulk" class="delivery-tab-panel hidden flex flex-col gap-3">
-          <form id="bulk-upload-form" action="{{ url_for('views.review_rso_excel') }}" method="POST" enctype="multipart/form-data" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
+          <form id="bulk-upload-form" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2">
             <input type="hidden" name="report_date" id="bulk-rso-upload-report-date" class="rso-report-date-field" value="">
             <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 md:items-end">
               <div>
@@ -329,7 +329,7 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
           Save Bulk Changes
         </button>
-        <form id="rso-delete-all-form" method="POST" action="{{ url_for('views.delete_all_rso_data') }}">
+        <form id="rso-delete-all-form">
           <input type="hidden" name="report_date" class="rso-report-date-field" value="">
           <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100" title="Delete all saved RSO rows for this date">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -338,19 +338,19 @@
         </form>
       </div>
 
-      <form id="save-delivery-rso-form" action="{{ url_for('views.save_rso_review_data') }}" method="POST" class="hidden">
+      <form id="save-delivery-rso-form" class="hidden">
         <input type="hidden" name="report_date" id="rso-save-report-date" class="rso-report-date-field" value="">
         <input type="hidden" name="upload_source" value="delivery">
       </form>
-      <form id="save-bulk-rso-form" action="{{ url_for('views.save_rso_review_data') }}" method="POST" class="hidden">
+      <form id="save-bulk-rso-form" class="hidden">
         <input type="hidden" name="report_date" class="rso-report-date-field" value="">
         <input type="hidden" name="upload_source" value="bulk">
       </form>
-      <form id="clear-delivery-rso-form" action="{{ url_for('views.clear_rso_review_data') }}" method="POST" class="hidden">
+      <form id="clear-delivery-rso-form" class="hidden">
         <input type="hidden" name="report_date" id="rso-clear-report-date" class="rso-report-date-field" value="">
         <input type="hidden" name="upload_source" value="delivery">
       </form>
-      <form id="clear-bulk-rso-form" action="{{ url_for('views.clear_rso_review_data') }}" method="POST" class="hidden">
+      <form id="clear-bulk-rso-form" class="hidden">
         <input type="hidden" name="report_date" class="rso-report-date-field" value="">
         <input type="hidden" name="upload_source" value="bulk">
       </form>
@@ -496,11 +496,15 @@
 <script>
   let DELIVERY_ROUTES = {
     data: '/apis/store_manager_delivery',
-    page: {{ url_for('views.store_manager_delivery')|tojson }},
+    review: '/apis/store_manager_delivery/review',
+    save: '/apis/store_manager_delivery/save',
+    clear: '/apis/store_manager_delivery/clear',
+    delete_all: '/apis/store_manager_delivery/delete_all',
+    page: {{ url_for('views.store_manager_delivery_v2')|tojson }},
     home: {{ url_for('views.home')|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/store_manager_delivery_handles.js') }}?v=20261209-1"></script>
+<script defer src="{{ url_for('static', filename='js/handles/store_manager_delivery_handles.js') }}?v=20261210-1"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 
 {% endblock %}

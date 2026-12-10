@@ -1,7 +1,7 @@
 let DELIVERY_STATE = null;
 let deliveryTourActive = false;
 let deliveryTourStepIndex = 0;
-let allowRsoSaveSubmit = false;
+let deliveryRequestBusy = false;
 let rsoReceivedDraftKey = '';
 let deliveryTourCompletionKey = '';
 let shouldShowDeliveryTour = false;
@@ -40,6 +40,8 @@ let deliveryTourHelpBtn = byId('delivery-tour-help-btn');
 let deliveryTourSampleCard = byId('delivery-tour-sample-card');
 let saveDeliveryForm = byId('save-delivery-rso-form');
 let saveBulkForm = byId('save-bulk-rso-form');
+let uploadRsoForm = byId('rso-upload-form');
+let uploadBulkForm = byId('bulk-upload-form');
 let deleteAllForm = byId('rso-delete-all-form');
 
 
@@ -135,6 +137,50 @@ function loadDelivery() {
 		.then(readJsonResponse)
 		.then(handleDeliveryLoaded)
 		.catch(handleDeliveryLoadError);
+}
+
+// - Actions -
+
+function resetRsoFileInputs() {
+	document.querySelectorAll('.rso-file-input').forEach(function(input) {
+		input.value = '';
+	});
+}
+
+function handleDeliveryActionResult(data) {
+	deliveryRequestBusy = false;
+	if(!data || data.type !== 'success') {
+		notifyDelivery((data && data.message) || 'Request failed.', 'error');
+		return;
+	}
+	notifyDelivery(data.message, 'success');
+	resetRsoFileInputs();
+	loadDelivery();
+}
+
+function handleDeliveryActionError() {
+	deliveryRequestBusy = false;
+	notifyDelivery('Request failed. Please try again.', 'error');
+}
+
+function postDelivery(url, form) {
+	if(deliveryRequestBusy) return;
+	deliveryRequestBusy = true;
+	fetch(url, {
+			method: 'POST',
+			body: new FormData(form),
+			headers: {
+				'Accept': 'application/json'
+			}
+		})
+		.then(readJsonResponse)
+		.then(handleDeliveryActionResult)
+		.catch(handleDeliveryActionError);
+}
+
+function handleRsoUploadSubmit(event) {
+	event.preventDefault();
+	postDelivery(DELIVERY_ROUTES.review, event.currentTarget);
 }
 
 function isDraftOrSaved(data) {
@@ -548,7 +594,7 @@ function handleCheckButtonClick(button) {
 function handleClearInlineClick(button) {
 	clearRsoReceivedDraft();
 	let form = byId(button.dataset.source === 'bulk' ? 'clear-bulk-rso-form' : 'clear-delivery-rso-form');
-	if(form) form.submit();
+	if(form) postDelivery(DELIVERY_ROUTES.clear, form);
 }
 
 function handleReceivedInput(input) {
@@ -786,13 +832,11 @@ function buildDeliverySavePreview(saveRsoForm, isBulkSave) {
 
 function submitRsoSave(saveRsoForm) {
 	clearRsoReceivedDraft();
-	allowRsoSaveSubmit = true;
-	saveRsoForm.submit();
+	postDelivery(DELIVERY_ROUTES.save, saveRsoForm);
 }
 
 function handleRsoSaveSubmit(event) {
 	let saveRsoForm = event.currentTarget;
-	if(allowRsoSaveSubmit) return;
 	event.preventDefault();
 
 	if(typeof showConfirmationModal === 'function') {
@@ -829,9 +873,9 @@ function handleRsoSaveSubmit(event) {
 
 function handleDeleteAllSubmit(event) {
 	let message = 'Delete ALL saved RSO records for ' + getSelectedDate() + '? Delivery quantities in InvenSync will be cleared.';
-	if(!window.confirm(message)) {
-		event.preventDefault();
-	}
+	event.preventDefault();
+	if(!window.confirm(message)) return;
+	postDelivery(DELIVERY_ROUTES.delete_all, event.currentTarget);
 }
 
 
@@ -1241,6 +1285,8 @@ if(deliveryBody) {
 }
 if(saveDeliveryForm) saveDeliveryForm.addEventListener('submit', handleRsoSaveSubmit);
 if(saveBulkForm) saveBulkForm.addEventListener('submit', handleRsoSaveSubmit);
+if(uploadRsoForm) uploadRsoForm.addEventListener('submit', handleRsoUploadSubmit);
+if(uploadBulkForm) uploadBulkForm.addEventListener('submit', handleRsoUploadSubmit);
 if(deleteAllForm) deleteAllForm.addEventListener('submit', handleDeleteAllSubmit);
 if(deliveryTourStartBtn) deliveryTourStartBtn.addEventListener('click', handleTourStartClick);
 if(deliveryTourHelpBtn) deliveryTourHelpBtn.addEventListener('click', handleTourHelpClick);

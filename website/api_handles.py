@@ -57,8 +57,18 @@ from .views import (
     _rso_source_filter,
     _split_rso_meta_and_items,
     _enrich_rso_items_with_product_code,
-
     
+    
+    _sanitize_rso_items,
+    _extract_rso_items_from_excel,
+    _set_rso_draft,
+    _set_rso_draft_meta,
+    _pop_rso_draft,
+    _pop_rso_draft_meta,
+    _sync_rso_delivery_to_inventory,
+    _match_rso_to_inventory,
+    _recalculate_inventory_item,
+
     
     _extract_pos_sold_items_from_excel,
     _set_pos_sold_draft,
@@ -9976,7 +9986,408 @@ def store_manager_taf_submit():
 
 
 
+# Delivery v2 ====================
+def _delivery_error(message):
+    return {'type': 'error', 'message': message}
 
+
+def _delivery_locked_message(report_date, action):
+    return (
+        f'End of Day is already done for {report_date.strftime("%B %d, %Y")}. '
+        f'Delivery (RSO) can no longer be {action}. Contact an Admin to unfinalize the day.'
+    )
+
+
+def _delivery_log_audit(**kwargs):
+    try:
+        log_audit_event(**kwargs)
+    except Exception:
+        pass
+
+
+def _delivery_parse_request():
+    report_date_str = (request.form.get('report_date') or '').strip()
+    report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+    upload_source = (request.form.get('upload_source') or 'delivery').strip().lower()
+    if upload_source not in ('delivery', 'bulk'):
+        upload_source = 'delivery'
+    return report_date, upload_source
+
+
+@api_handles.route('/store_manager_delivery/review', methods=['POST'])
+@login_required
+def store_manager_delivery_review():
+    if current_user.role != 'Store Manager':
+        return _delivery_error('Access denied.')
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return _delivery_error('You are not assigned to any store.')
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+        if report_date > date.today() + timedelta(days=1):
+            return _delivery_error('Report date cannot be more than 1 day in the future.')
+
+        if _is_operational_day_finalized(store.id, report_date):
+            return _delivery_error(_delivery_locked_message(report_date, 'edited'))
+
+        upload_files = [
+            ('delivery', 'RSO', request.files.get('rso_file')),
+            ('bulk', 'Bulk Order RSO', request.files.get('bulk_order_rso_file')),
+        ]
+        upload_files = [
+            (source, label, upload_file)
+            for source, label, upload_file in upload_files
+            if upload_file and (upload_file.filename or '').strip()
+        ]
+        if not upload_files:
+            return _delivery_error('Please select an RSO or Bulk Order RSO Excel file to upload.')
+
+        active_source = upload_files[0][0]
+        existing_draft_items = _sanitize_rso_items(_get_rso_draft(store.id, report_date, active_source))
+        existing_rso_no, existing_product_items = _split_rso_meta_and_items(existing_draft_items)
+        combined_items = []
+        combined_product_items = list(existing_product_items)
+        rso_numbers = [part.strip() for part in existing_rso_no.split('/') if part.strip()]
+        uploaded_filenames = []
+        for upload_source, upload_label, upload_file in upload_files:
+            filename = (upload_file.filename or '').lower()
+            if not filename.endswith(('.xls', '.xlsx')):
+                return _delivery_error(f'Please upload an Excel file (.xls or .xlsx) for {upload_label}.')
+
+            parsed_items = _extract_rso_items_from_excel(upload_file)
+            parsed_rso_no, parsed_product_items = _split_rso_meta_and_items(parsed_items)
+            for parsed_item in parsed_product_items:
+                if isinstance(parsed_item, dict):
+                    parsed_item['rso_no'] = parsed_rso_no or None
+                    parsed_item['upload_source'] = upload_source
+            if parsed_rso_no and parsed_rso_no not in rso_numbers:
+                rso_numbers.append(parsed_rso_no)
+            combined_product_items.extend(parsed_product_items)
+            uploaded_filenames.append(upload_file.filename)
+
+        if rso_numbers:
+            combined_items.append({
+                'product_name': f'RSO No: {" / ".join(rso_numbers)}',
+                'quantity': 1,
+            })
+        combined_items.extend(combined_product_items)
+        _set_rso_draft(store.id, report_date, combined_items, active_source)
+        _set_rso_draft_meta(store.id, report_date, {
+            'source': active_source,
+            'filename': uploaded_filenames[-1] if uploaded_filenames else '',
+        }, active_source)
+
+        _delivery_log_audit(
+            action='report.rso.review',
+            entity_type='Store',
+            entity_id=store.id,
+            reason='Store manager extracted RSO delivery rows from Excel for review.',
+            details={
+                'store_id': store.id,
+                'report_date': report_date.strftime('%Y-%m-%d'),
+                'filenames': uploaded_filenames,
+                'rows_extracted': len(combined_product_items),
+                'rso_no': ' / '.join(rso_numbers),
+            },
+        )
+        db.session.commit()
+
+        return {
+            'type': 'success',
+            'message': f'Reviewed {len(combined_product_items)} RSO delivery item(s) for {report_date.strftime("%B %d, %Y")}.',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'upload_source': active_source,
+        }
+
+    except ValueError as exc:
+        db.session.rollback()
+        return _delivery_error(str(exc))
+    except Exception as exc:
+        db.session.rollback()
+        return _delivery_error(f'Error uploading RSO file: {str(exc)}')
+
+
+@api_handles.route('/store_manager_delivery/clear', methods=['POST'])
+@login_required
+def store_manager_delivery_clear():
+    if current_user.role != 'Store Manager':
+        return _delivery_error('Access denied.')
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return _delivery_error('You are not assigned to any store.')
+
+        report_date, upload_source = _delivery_parse_request()
+
+        if _is_operational_day_finalized(store.id, report_date):
+            return _delivery_error(_delivery_locked_message(report_date, 'edited'))
+
+        cleared_items = _pop_rso_draft(store.id, report_date, upload_source)
+        _pop_rso_draft_meta(store.id, report_date, upload_source)
+        db.session.commit()
+
+        if cleared_items:
+            return {
+                'type': 'success',
+                'message': 'Extracted RSO review data cleared.',
+                'report_date': report_date.strftime('%Y-%m-%d'),
+                'upload_source': upload_source,
+            }
+        return {
+            'type': 'success',
+            'message': 'No extracted RSO review data found to clear.',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'upload_source': upload_source,
+        }
+    except Exception as exc:
+        db.session.rollback()
+        return _delivery_error(f'Error clearing extracted RSO data: {str(exc)}')
+
+
+@api_handles.route('/store_manager_delivery/save', methods=['POST'])
+@login_required
+def store_manager_delivery_save():
+    if current_user.role != 'Store Manager':
+        return _delivery_error('Access denied.')
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return _delivery_error('You are not assigned to any store.')
+
+        report_date, upload_source = _delivery_parse_request()
+        if report_date > date.today() + timedelta(days=1):
+            return _delivery_error('Report date cannot be more than 1 day in the future.')
+
+        if _is_operational_day_finalized(store.id, report_date):
+            return _delivery_error(_delivery_locked_message(report_date, 'edited'))
+
+        raw_draft_items = _sanitize_rso_items(_get_rso_draft(store.id, report_date, upload_source))
+        rso_no, draft_items = _split_rso_meta_and_items(raw_draft_items)
+        received_qty_values = request.form.getlist('received_qty[]')
+
+        if not draft_items:
+            saved_items = (
+                RsoDelivery.query
+                .filter_by(store_id=store.id, report_date=report_date)
+                .filter(_rso_source_filter(upload_source))
+                .order_by(RsoDelivery.id.asc())
+                .all()
+            )
+            saved_rso_numbers = []
+            for saved_item in saved_items:
+                saved_rso_no = str(saved_item.rso_no or '').strip()
+                if saved_rso_no and saved_rso_no not in saved_rso_numbers:
+                    saved_rso_numbers.append(saved_rso_no)
+                draft_items.append({
+                    'product_name': saved_item.product_name,
+                    'quantity': saved_item.quantity,
+                    'received_quantity': saved_item.received_quantity,
+                    'rso_no': saved_rso_no or None,
+                    'upload_source': upload_source,
+                    'is_manual': saved_rso_no.lower() == 'manual entry',
+                    'manual_note': saved_item.manual_note,
+                })
+            if not rso_no and saved_rso_numbers:
+                rso_no = ' / '.join(saved_rso_numbers)
+
+        manual_product_ids = request.form.getlist('manual_product_id[]')
+        manual_quantities = request.form.getlist('manual_quantity[]')
+        manual_notes = request.form.getlist('manual_note[]')
+        for index, raw_product_id in enumerate(manual_product_ids):
+            raw_quantity = manual_quantities[index] if index < len(manual_quantities) else ''
+            manual_note = str(manual_notes[index] if index < len(manual_notes) else '').strip()
+            if not str(raw_product_id).strip() and not str(raw_quantity).strip():
+                continue
+            try:
+                product_id = int(raw_product_id)
+                quantity = int(raw_quantity)
+            except (TypeError, ValueError):
+                return _delivery_error('Each added product row requires a product and quantity.')
+            product = ProductMaster.query.get(product_id)
+            if not product or quantity <= 0:
+                return _delivery_error('Each added product row requires a valid product and quantity greater than zero.')
+            draft_items.append({
+                'product_name': product.description,
+                'quantity': quantity,
+                'received_quantity': quantity,
+                'rso_no': 'Manual Entry',
+                'upload_source': upload_source,
+                'is_manual': True,
+                'manual_note': manual_note or None,
+            })
+
+        if not draft_items:
+            if rso_no:
+                _pop_rso_draft(store.id, report_date, upload_source)
+                _pop_rso_draft_meta(store.id, report_date, upload_source)
+                db.session.commit()
+                return {
+                    'type': 'success',
+                    'message': f'RSO No {rso_no} reviewed and saved for {report_date.strftime("%B %d, %Y")} with no product rows.',
+                    'report_date': report_date.strftime('%Y-%m-%d'),
+                    'upload_source': upload_source,
+                }
+            return _delivery_error('No reviewed RSO data found to save. Please upload and review first.')
+
+        (
+            RsoDelivery.query
+            .filter_by(store_id=store.id, report_date=report_date)
+            .filter(_rso_source_filter(upload_source))
+            .delete(synchronize_session=False)
+        )
+
+        for index, item in enumerate(draft_items):
+            raw_received_qty = (
+                received_qty_values[index]
+                if index < len(received_qty_values)
+                else item.get('received_quantity', '')
+            )
+            received_quantity = None
+            if str(raw_received_qty).strip():
+                try:
+                    received_quantity = max(0, int(raw_received_qty))
+                except (TypeError, ValueError):
+                    received_quantity = None
+
+            db.session.add(
+                RsoDelivery(
+                    store_id=store.id,
+                    report_date=report_date,
+                    rso_no=(
+                        'Manual Entry'
+                        if item.get('is_manual')
+                        else (str(item.get('rso_no', '') or '').strip() or rso_no or None)
+                    ),
+                    product_name=str(item.get('product_name', '')).strip(),
+                    quantity=int(item.get('quantity', 0) or 0),
+                    received_quantity=received_quantity,
+                    uploaded_by=current_user.id,
+                    delivery_reviewed_date=(None if report_date > date.today() else date.today()),
+                    upload_source=upload_source,
+                    manual_note=str(item.get('manual_note') or '').strip() or None,
+                )
+            )
+
+        _pop_rso_draft(store.id, report_date, upload_source)
+        _pop_rso_draft_meta(store.id, report_date, upload_source)
+
+        if report_date <= date.today():
+            _sync_rso_delivery_to_inventory(store, report_date)
+
+        _delivery_log_audit(
+            action='report.rso.save',
+            entity_type='Store',
+            entity_id=store.id,
+            reason='Store manager saved reviewed RSO delivery rows.',
+            details={
+                'store_id': store.id,
+                'report_date': report_date.strftime('%Y-%m-%d'),
+                'rows_saved': len(draft_items),
+                'received_rows_saved': sum(1 for value in received_qty_values if str(value).strip()),
+                'rso_no': rso_no,
+            },
+        )
+        db.session.commit()
+
+        return {
+            'type': 'success',
+            'message': f'Saved {len(draft_items)} RSO delivery item(s) to database for {report_date.strftime("%B %d, %Y")}.',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+            'upload_source': upload_source,
+        }
+    except Exception as exc:
+        db.session.rollback()
+        return _delivery_error(f'Error saving RSO data: {str(exc)}')
+
+
+@api_handles.route('/store_manager_delivery/delete_all', methods=['POST'])
+@login_required
+def store_manager_delivery_delete_all():
+    if current_user.role != 'Store Manager':
+        return _delivery_error('Access denied.')
+
+    try:
+        store = Store.query.filter_by(manager_id=current_user.id).first()
+        if not store:
+            return _delivery_error('You are not assigned to any store.')
+
+        report_date_str = (request.form.get('report_date') or '').strip()
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date() if report_date_str else date.today()
+
+        if _is_operational_day_finalized(store.id, report_date):
+            return _delivery_error(_delivery_locked_message(report_date, 'deleted'))
+
+        rso_records = RsoDelivery.query.filter_by(
+            store_id=store.id,
+            report_date=report_date
+        ).all()
+
+        if not rso_records:
+            return {
+                'type': 'success',
+                'message': 'No RSO data found to delete for this date.',
+                'report_date': report_date.strftime('%Y-%m-%d'),
+            }
+
+        deleted_count = len(rso_records)
+
+        inventory = DailyEndingInventory.query.filter_by(
+            store_id=store.id,
+            inventory_date=report_date
+        ).first()
+
+        inventory_cleared_count = 0
+        if inventory:
+            items = DailyEndingInventoryItem.query.filter_by(inventory_id=inventory.id).all()
+            for item in items:
+                if item.product_master_id:
+                    product = ProductMaster.query.get(item.product_master_id)
+                    if product:
+                        for rso_record in rso_records:
+                            if _match_rso_to_inventory(rso_record, product):
+                                item.delivery_qty = 0
+                                item.delivery_reviewed_date = None
+                                _recalculate_inventory_item(item)
+                                inventory_cleared_count += 1
+                                break
+
+        forecast_cleared_count = 0
+
+        RsoDelivery.query.filter_by(
+            store_id=store.id,
+            report_date=report_date
+        ).delete(synchronize_session=False)
+
+        _sync_rso_delivery_to_inventory(store, report_date)
+
+        _delivery_log_audit(
+            action='report.rso.delete',
+            entity_type='Store',
+            entity_id=store.id,
+            reason='Store manager deleted all RSO delivery records and cleared reflected inventory data.',
+            details={
+                'store_id': store.id,
+                'report_date': report_date.strftime('%Y-%m-%d'),
+                'rso_records_deleted': deleted_count,
+                'inventory_items_cleared': inventory_cleared_count,
+                'forecast_items_cleared': forecast_cleared_count,
+            },
+        )
+
+        db.session.commit()
+        return {
+            'type': 'success',
+            'message': f'Deleted {deleted_count} RSO record(s). Cleared delivery data from inventory ({inventory_cleared_count} items).',
+            'report_date': report_date.strftime('%Y-%m-%d'),
+        }
+    except Exception as exc:
+        db.session.rollback()
+        return _delivery_error(f'Error deleting RSO data: {str(exc)}')
 
 
 # ================================
