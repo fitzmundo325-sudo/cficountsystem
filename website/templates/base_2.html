@@ -848,7 +848,8 @@
       </a>
       
       <!-- Stores Menu (always expanded) -->
-      <div class="nav-item-group">
+      <div class="nav-item-group" id="_raw_data_v2_">
+	  
         <div class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_stores_menu_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group">
           <div class="shrink-0 {% if is_stores_menu_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>
@@ -859,7 +860,13 @@
         <div id="stores-submenu" class="ml-4 mt-1 space-y-1">
           {% if cluster_stores %}
             {% for store in cluster_stores %}
-            <a href="{{ cluster_store_href_base }}?store_id={{ store.id }}{% if cluster_context_id %}&cluster_id={{ cluster_context_id }}{% endif %}" class="nav-item w-full flex items-center gap-3 p-2 pl-4 rounded-lg {% if current_store_id|string == store.id|string and ((force_cluster_sidebar and is_cluster_data_active) or ((not force_cluster_sidebar) and is_raw_data_active)) %}bg-slate-800 text-white{% else %}hover:bg-slate-800/50 hover:text-white{% endif %} transition-all text-sm group">
+            <a 
+			
+			onclick="goToStoreData(this, {{ store.id }}, '{% if cluster_context_id %}&cluster_id={{ cluster_context_id }}{% endif %}')"
+			
+			clickable="_raw_data_v2_store_id_{{ store.id }}"
+			
+			_href="{{ cluster_store_href_base }}?store_id={{ store.id }}{% if cluster_context_id %}&cluster_id={{ cluster_context_id }}{% endif %}" class="nav-item w-full flex items-center gap-3 p-2 pl-4 rounded-lg {% if current_store_id|string == store.id|string and ((force_cluster_sidebar and is_cluster_data_active) or ((not force_cluster_sidebar) and is_raw_data_active)) %}bg-slate-800 text-white{% else %}hover:bg-slate-800/50 hover:text-white{% endif %} transition-all text-sm group">
               <div class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></div>
               <span class="nav-label whitespace-nowrap truncate">
                 {{ store.name }}

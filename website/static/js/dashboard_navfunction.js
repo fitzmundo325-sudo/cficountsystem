@@ -25,8 +25,16 @@ function activate(elm){
 	
 	elm.classList.add("active_nav");
 	
-	let clickable_id = elm.getAttribute("id").replace(/^_/, '');
-	
+	let clickable_id = elm.getAttribute("id");
+		
+		if(!clickable_id){
+			clickable_id = elm.getAttribute("clickable");
+		}
+		
+		if(clickable_id){
+			clickable_id = clickable_id.replace(/^_/, '');
+		}
+		
 	let url = new URL(window.location.href);
     url.searchParams.set('m', clickable_id);
     
@@ -355,7 +363,18 @@ function showClusterDataClusterUser(elm){
 }
 
 
-
+function goToStoreData(elm, store_id,  cluster_id){
+	activate(elm);
+	
+	let link = "/cluster-manager/raw_data_v2?store_id="+ store_id;
+	
+	let page = open_modal(link, 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, false);
+	closeAllPages(page,false);
+	hideDashboardContents(true);
+	
+	
+	
+}
 
 
 // =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
