@@ -7209,7 +7209,7 @@ def update_taf_edit(transfer_id):
 # Users Section Start
 # ================================
 
-_common_file = Path(__file__).parent / 'common_passwords.txt'
+_common_file = Path(__file__).parent / 'common_passwords_.txt'
 if _common_file.exists():
     COMMON_PASSWORDS = [l.strip().lower() for l in _common_file.read_text(encoding='utf-8').splitlines() if l.strip()]
 else:
