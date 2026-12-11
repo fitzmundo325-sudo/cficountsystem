@@ -52,6 +52,11 @@ from .views import (
     _build_drive_image_preview_url,
     
     
+    _apply_pos_qty_from_pos_categories,
+    _apply_ending_inventory_from_invensync,
+    _apply_store_scope_filter,
+
+    
     _get_rso_draft,
     _get_rso_draft_meta,
     _rso_source_filter,
@@ -87,6 +92,10 @@ from .views import (
     _reconcile_pos_sold_quantities_to_inventory,
     _ensure_daily_report_exists,
     _commit_pos_sold_from_staging_items,
+    
+        
+    _get_area_manager_cluster_ids,
+    _apply_taf_wastage_amounts,
     
     _get_team_name,
     _build_cluster_sidebar_stores,
@@ -11013,6 +11022,503 @@ def cluster_manager_cluster_data_v2():
     }
 
 
+
+_RD_MONTH_ABBR = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+_RD_MONEY_FIELDS = [
+    'pos_gross_sales', 'ci_regular_gross_sales',
+    'gds_sales', 'grab_sales', 'foodpanda_sales', 'maxim_sales',
+    'boothselling_sales', 'bulk_order_sales', 'reseller_sales', 'tieup_sales',
+    'gow_sales', 'ambulant_sales', 'other_sbi_sales',
+    'senior_pwd_discount', 'promo_ldts_discount', 'bulk_orders_discount',
+]
+
+_RD_INT_FIELDS = [
+    'gds_tc', 'grab_tc', 'foodpanda_tc', 'maxim_tc',
+    'boothselling_tc', 'bulk_order_tc', 'reseller_tc', 'tieup_tc',
+    'gow_tc', 'ambulant_tc', 'other_sbi_tc',
+    'pos_qty_gc', 'pos_qty_rolls', 'pos_qty_premium',
+    'pos_qty_cheesy_ensay', 'pos_qty_slices', 'pos_qty_mamon',
+    'ending_inv_gc', 'ending_inv_rolls', 'ending_inv_premium',
+]
+
+_RD_CALC_FIELDS = [
+    'total_gross_sales', 'vs_tgt', 'net_sales', 'ar', 'vs_ly', 'tc_total', 'ac',
+    'wastage_amount', 'wastage_percent', 'total_discount', 'discount_percent',
+]
+
+_RD_NUMERIC_UPDATE_FIELDS = [
+    'pos_gross_sales', 'pos_net_sales', 'ci_regular_gross_sales', 'ci_regular_net_sales',
+    'boothselling_sales', 'bulk_order_sales', 'reseller_sales',
+    'tieup_sales', 'gow_sales', 'ambulant_sales', 'extended_hours_sales',
+    'gds_sales', 'grab_sales', 'foodpanda_sales', 'paymaya_sales',
+    'gcash_sales', 'ci_sales_discount', 'total_net_spoilage',
+    'spoilage_percentage', 'mtd_percentage', 'spoilage_gc',
+    'spoilage_rolls', 'spoilage_premium', 'spoilage_others',
+    'senior_pwd_discount', 'promo_ldts_discount', 'bulk_orders_discount',
+    'total_discount', 'discount_percentage',
+]
+
+_RD_INT_UPDATE_FIELDS = [
+    'pos_tc', 'ci_tc', 'boothselling_tc', 'bulk_order_tc',
+    'reseller_tc', 'tieup_tc', 'gow_tc', 'ambulant_tc', 'extended_hours_tc',
+    'gds_tc', 'grab_tc', 'foodpanda_tc', 'paymaya_tc', 'gcash_tc',
+    'ldts_gc', 'ldts_rolls', 'ldts_premium',
+]
+
+_RD_COMPUTED_UPDATE_FIELDS = ['ending_inv_gc', 'ending_inv_rolls', 'ending_inv_premium']
+
+
+
+def _rd_error(message):
+    return {'type': 'error', 'message': message}
+
+
+def _rd_read(source, key):
+    if source is None:
+        return 0
+    if isinstance(source, dict):
+        value = source.get(key, 0)
+    else:
+        value = getattr(source, key, 0)
+    return 0 if value is None else value
+
+
+def _rd_num(source, key):
+    try:
+        return float(_rd_read(source, key) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _rd_int(source, key):
+    try:
+        return int(float(_rd_read(source, key) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _rd_serialize_report(report):
+    row = {
+        'id': int(report.id),
+        'store_id': int(report.store_id),
+        'status': report.status,
+    }
+    for field in _RD_MONEY_FIELDS:
+        row[field] = _rd_num(report, field)
+    for field in _RD_INT_FIELDS:
+        row[field] = _rd_int(report, field)
+    calc = getattr(report, 'calc', None)
+    row['calc'] = {field: _rd_num(calc, field) for field in _RD_CALC_FIELDS}
+    row['calc']['tc_total'] = _rd_int(calc, 'tc_total')
+    return row
+
+
+def _rd_nullable_percent(value):
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _rd_day_metrics(date_str, daily_targets, acc_daily_targets, acc_daily_sales, mtd_metrics_by_day):
+    target = daily_targets.get(date_str, {}) or {}
+    acc_target = acc_daily_targets.get(date_str, {}) or {}
+    acc_sales = acc_daily_sales.get(date_str, {}) or {}
+    mtd = mtd_metrics_by_day.get(date_str, {}) or {}
+    return {
+        'target_net': float(target.get('target_net', 0.0) or 0.0),
+        'last_year_net': float(target.get('last_year_net', 0.0) or 0.0),
+        'gbi_target': float(target.get('gbi_target', 0.0) or 0.0),
+        'acc_net_sales': float(acc_sales.get('net_sales', 0.0) or 0.0),
+        'acc_target_net': float(acc_target.get('target_net', 0.0) or 0.0),
+        'acc_ly_net': float(acc_target.get('last_year_net', 0.0) or 0.0),
+        'acc_gbi': float(acc_target.get('gbi_target', 0.0) or 0.0),
+        'mtd_vs_tgt': _rd_nullable_percent(mtd.get('mtd_vs_tgt')),
+        'mtd_vs_ly': _rd_nullable_percent(mtd.get('mtd_vs_ly')),
+    }
+
+
+def _rd_build_pos_payload(store_ids, store_name_by_id):
+    pos_scope_reports = (
+        DailyReport.query
+        .join(PosSold, PosSold.daily_report_id == DailyReport.id)
+        .filter(DailyReport.store_id.in_(store_ids))
+        .group_by(DailyReport.id)
+        .order_by(DailyReport.report_date.desc(), DailyReport.id.desc())
+        .all()
+    )
+    report_ids = [int(report.id) for report in pos_scope_reports]
+    items_by_report = {}
+    if report_ids:
+        pos_items = (
+            PosSold.query
+            .filter(PosSold.daily_report_id.in_(report_ids))
+            .order_by(PosSold.daily_report_id.asc(), PosSold.id.asc())
+            .all()
+        )
+        for item in pos_items:
+            if _is_grand_total_product_name(item.product_name):
+                continue
+            items_by_report.setdefault(int(item.daily_report_id), []).append({
+                'product_name': item.product_name,
+                'quantity': int(item.quantity or 0),
+                'net_sales': float(item.net_sales or 0.0),
+            })
+
+    payload = []
+    for report in pos_scope_reports:
+        payload.append({
+            'report_id': int(report.id),
+            'store_id': int(report.store_id),
+            'store_name': store_name_by_id.get(int(report.store_id), f'Store {report.store_id}'),
+            'date': report.report_date.strftime('%Y-%m-%d') if report.report_date else '',
+            'label': report.report_date.strftime('%B %d, %Y') if report.report_date else '',
+            'items': items_by_report.get(int(report.id), []),
+        })
+    return payload
+
+
+
+
+
+@api_handles.route('/cluster_manager_raw_data', methods=['GET', 'POST'])
+@login_required
+def cluster_manager_raw_data_api():
+    if current_user.role != 'Cluster Manager':
+        return _rd_error('Access denied. Only Cluster Managers can access this page.')
+
+    cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+    if not cluster:
+        return _rd_error('You are not assigned to any cluster yet.')
+
+    today = date.today()
+    try:
+        month_int = int(request.values.get('month') or today.month)
+        year_int = int(request.values.get('year') or today.year)
+        if month_int < 1 or month_int > 12:
+            raise ValueError('month')
+        num_days = monthrange(year_int, month_int)[1]
+    except (ValueError, TypeError):
+        return _rd_error('Invalid month or year')
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).all()
+    stores = _apply_store_scope_filter(stores, request)
+    store_ids = [store.id for store in stores]
+
+    store_filter = (request.values.get('store_id') or '').strip()
+    selected_store_name = ''
+    if store_filter:
+        try:
+            requested_id = int(store_filter)
+        except (ValueError, TypeError):
+            requested_id = None
+        if requested_id in store_ids:
+            store_ids = [requested_id]
+            selected_store_name = next((store.name or '' for store in stores if store.id == requested_id), '')
+        else:
+            store_filter = ''
+
+    start_date = date(year_int, month_int, 1)
+    end_date = date(year_int, month_int, num_days)
+
+    reports = DailyReport.query.filter(
+        DailyReport.store_id.in_(store_ids),
+        DailyReport.report_date >= start_date,
+        DailyReport.report_date <= end_date,
+    ).all()
+    _coalesce_numeric_fields_for_reports(reports)
+    _apply_pos_qty_from_pos_categories(reports)
+    _apply_ending_inventory_from_invensync(reports)
+    _apply_taf_wastage_amounts(reports)
+
+    targets = StoreTarget.query.filter(
+        StoreTarget.store_id.in_(store_ids),
+        StoreTarget.target_date >= start_date,
+        StoreTarget.target_date <= end_date,
+    ).all()
+
+    daily_targets = _aggregate_targets_by_day(targets)
+    acc_daily_targets = _build_acc_targets_by_day(year_int, month_int, daily_targets)
+    acc_daily_sales = _build_acc_sales_by_day(year_int, month_int, reports)
+    mtd_metrics_by_day = _build_mtd_metrics_by_day(year_int, month_int, acc_daily_sales, acc_daily_targets)
+    _attach_report_calc_fields(
+        reports,
+        daily_targets,
+        acc_targets_by_day=acc_daily_targets,
+        acc_sales_by_day=acc_daily_sales,
+    )
+    summary = _build_cluster_manager_summary(reports, targets)
+    reports_by_date = _group_reports_by_date(reports)
+
+    cutoff_day = today.day if (year_int == today.year and month_int == today.month) else 0
+
+    days = []
+    for day in range(1, num_days + 1):
+        date_str = f'{year_int}-{month_int:02d}-{day:02d}'
+        day_reports = reports_by_date.get(date_str, [])
+        has_settled = any(report.status in ('Approved', 'Rejected') for report in day_reports)
+        all_pending = all(report.status == 'Pending' for report in day_reports)
+        days.append({
+            'date': date_str,
+            'day': day,
+            'label': f'{_RD_MONTH_ABBR[month_int]} {day:02d}, {year_int}',
+            'is_missing': day <= cutoff_day,
+            'show_empty_row': (not has_settled) and (not day_reports or all_pending),
+            'metrics': _rd_day_metrics(date_str, daily_targets, acc_daily_targets, acc_daily_sales, mtd_metrics_by_day),
+            'reports': [_rd_serialize_report(report) for report in day_reports],
+        })
+
+    store_name_by_id = {int(store.id): (store.name or '') for store in stores}
+
+    return {
+        'type': 'success',
+        'cluster_id': int(cluster.id),
+        'team_name': _get_team_name(cluster),
+        'stores': [{'id': int(store.id), 'name': store.name or ''} for store in stores],
+        'filters': {
+            'month': f'{month_int:02d}',
+            'year': str(year_int),
+            'store_id': store_filter,
+        },
+        'selected_store_name': selected_store_name,
+        'cutoff_day': cutoff_day,
+        'today': {'year': today.year, 'month': today.month, 'day': today.day},
+        'summary': summary,
+        'days': days,
+        'pos_modal': _rd_build_pos_payload(store_ids, store_name_by_id),
+    }
+
+
+def _rd_resolve_cluster_id(raw_cluster_id, allowed_cluster_ids):
+    if raw_cluster_id not in (None, ''):
+        try:
+            cluster_id = int(raw_cluster_id)
+        except (TypeError, ValueError):
+            return None, 'Invalid cluster'
+        if cluster_id not in allowed_cluster_ids:
+            return None, 'Report is outside your assigned cluster'
+        return cluster_id, None
+    if len(allowed_cluster_ids) == 1:
+        return next(iter(allowed_cluster_ids)), None
+    return None, 'Cluster ID is required'
+
+
+def _rd_get_or_create_report(target_date, raw_store_id, raw_cluster_id, allowed_cluster_ids):
+    if raw_store_id not in (None, '', 0, '0'):
+        try:
+            store_id = int(raw_store_id)
+        except (TypeError, ValueError):
+            return None, 'Invalid store'
+        target_store = Store.query.get(store_id)
+        if not target_store or target_store.cluster_id not in allowed_cluster_ids:
+            return None, 'Store is outside your assigned cluster'
+    else:
+        cluster_id, error = _rd_resolve_cluster_id(raw_cluster_id, allowed_cluster_ids)
+        if error:
+            return None, error
+        target_store = Store.query.filter_by(cluster_id=cluster_id).order_by(Store.id.asc()).first()
+
+    if not target_store:
+        return None, 'Store not found'
+
+    existing = (
+        DailyReport.query
+        .filter_by(store_id=target_store.id, report_date=target_date)
+        .order_by(DailyReport.id.asc())
+        .first()
+    )
+    if existing:
+        return existing, None
+
+    new_report = DailyReport(
+        store_id=target_store.id,
+        report_date=target_date,
+        status='Pending',
+        submitted_by=current_user.id,
+    )
+    db.session.add(new_report)
+    db.session.flush()
+    return new_report, None
+
+
+def _rd_audit(**kwargs):
+    try:
+        log_audit_event(**kwargs)
+    except Exception:
+        pass
+
+
+@api_handles.route('/cluster_manager_report_update', methods=['POST'])
+@login_required
+def cluster_manager_report_update_api():
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Area Manager'):
+        return _rd_error('Access denied')
+
+    if role == 'Cluster Manager':
+        managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        allowed_cluster_ids = {managed_cluster.id} if managed_cluster else set()
+    else:
+        allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+
+    try:
+        data = request.get_json(silent=True) or request.form.to_dict()
+        report_id = data.get('report_id')
+        field_name = data.get('field_name')
+        new_value = data.get('value')
+        raw_cluster_id = data.get('cluster_id')
+        raw_report_date = (data.get('report_date') or '').strip()
+        raw_store_id = data.get('store_id')
+
+        if not field_name or new_value is None or (not report_id and not raw_report_date):
+            return _rd_error('Missing required fields')
+
+        source_reports = []
+        report = None
+
+        if not report_id or str(report_id).strip() in ('', '0'):
+            try:
+                parsed_date = datetime.strptime(raw_report_date, '%Y-%m-%d').date()
+            except ValueError:
+                return _rd_error('Invalid report date')
+            report, error = _rd_get_or_create_report(parsed_date, raw_store_id, raw_cluster_id, allowed_cluster_ids)
+            if error:
+                return _rd_error(error)
+            source_reports = [report]
+        else:
+            try:
+                report_id = int(report_id)
+            except (TypeError, ValueError):
+                return _rd_error('Report not found')
+
+            if report_id < 0:
+                report_date = date.fromordinal(-report_id)
+                if not allowed_cluster_ids:
+                    return _rd_error('Cluster not found')
+                target_cluster_id, error = _rd_resolve_cluster_id(raw_cluster_id, allowed_cluster_ids)
+                if error:
+                    return _rd_error(error)
+
+                source_reports = (
+                    DailyReport.query
+                    .join(Store, DailyReport.store_id == Store.id)
+                    .filter(
+                        Store.cluster_id == target_cluster_id,
+                        DailyReport.report_date == report_date,
+                        DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
+                    )
+                    .order_by(DailyReport.id.asc())
+                    .all()
+                )
+                if source_reports:
+                    report = source_reports[0]
+                else:
+                    report, error = _rd_get_or_create_report(report_date, raw_store_id, raw_cluster_id, allowed_cluster_ids)
+                    if error:
+                        return _rd_error(error)
+                    source_reports = [report]
+            else:
+                report = DailyReport.query.get(report_id)
+
+        if not report:
+            return _rd_error('Report not found')
+
+        if not source_reports:
+            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
+                return _rd_error('Report is outside your assigned cluster')
+            source_reports = [report]
+
+        if report.status not in ('Pending', 'Approved', 'Rejected'):
+            return _rd_error('Only pending, approved, or rejected reports can be edited')
+
+        if field_name in _RD_COMPUTED_UPDATE_FIELDS:
+            return _rd_error('Ending inventory is automated from InvenSync')
+
+        if field_name in _RD_NUMERIC_UPDATE_FIELDS:
+            try:
+                new_value = float(new_value) if new_value else 0.0
+            except ValueError:
+                return _rd_error(f'{field_name} must be a number')
+        elif field_name in _RD_INT_UPDATE_FIELDS:
+            try:
+                new_value = int(new_value) if new_value else 0
+            except ValueError:
+                return _rd_error(f'{field_name} must be an integer')
+
+        if not hasattr(report, field_name):
+            return _rd_error(f'Field {field_name} not found')
+
+        aggregate_value = sum(float(getattr(item, field_name, 0) or 0) for item in source_reports)
+        previous_value = getattr(report, field_name)
+        if len(source_reports) > 1:
+            setattr(report, field_name, float(previous_value or 0) + (float(new_value) - aggregate_value))
+        else:
+            setattr(report, field_name, new_value)
+
+        _rd_audit(
+            action='report.update_field',
+            entity_type='DailyReport',
+            entity_id=report.id,
+            reason='Cluster manager updated a report field.',
+            details={
+                'field_name': field_name,
+                'previous_value': previous_value,
+                'new_value': new_value,
+                'report_status': report.status,
+            },
+        )
+
+        db.session.commit()
+        return {'type': 'success', 'message': 'Value updated successfully'}
+
+    except Exception as error:
+        db.session.rollback()
+        return _rd_error(str(error))
+
+
+@api_handles.route('/cluster_manager_report_approve', methods=['POST'])
+@login_required
+def cluster_manager_report_approve_api():
+    if current_user.role != 'Cluster Manager':
+        return _rd_error('Access denied')
+
+    try:
+        data = request.get_json(silent=True) or request.form.to_dict()
+        report_id = data.get('report_id')
+        if not report_id:
+            return _rd_error('Missing report_id')
+
+        report = DailyReport.query.get(report_id)
+        if not report:
+            return _rd_error('Report not found')
+
+        managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
+            return _rd_error('Report is outside your assigned cluster')
+        if report.status != 'Pending':
+            return _rd_error('Only pending reports can be approved')
+
+        previous_status = report.status
+        report.status = 'Approved'
+        _rd_audit(
+            action='report.approve',
+            entity_type='DailyReport',
+            entity_id=report.id,
+            reason='Cluster manager approved report.',
+            details={
+                'previous_status': previous_status,
+                'new_status': report.status,
+            },
+        )
+        db.session.commit()
+        return {'type': 'success', 'message': 'Report approved successfully'}
+
+    except Exception as error:
+        db.session.rollback()
+        return _rd_error(str(error))
 
 
 # ================================

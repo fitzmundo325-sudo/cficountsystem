@@ -15462,6 +15462,29 @@ def cluster_manager_invensync_v2():
     )
 
 
+
+@views.route('/cluster-manager/raw_data_v2')
+@login_required
+def raw_data_v2_page():
+    if current_user.role != 'Cluster Manager':
+        flash('Access denied. Only Cluster Managers can access this page.', category='error')
+        return redirect(url_for('views.home'))
+
+    cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+    if not cluster:
+        flash('You are not assigned to any cluster yet.', category='error')
+        return redirect(url_for('views.home'))
+
+    today = date.today()
+    return render_template(
+        'cluster_manager/raw_data_v2.html',
+        current_month=request.args.get('month', today.strftime('%m')),
+        current_year=request.args.get('year', str(today.year)),
+        store_filter=request.args.get('store_id', ''),
+    )
+
+
+
     
 # ================================================
 # Store Manager Section
