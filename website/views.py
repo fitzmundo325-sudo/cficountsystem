@@ -15607,7 +15607,7 @@ def cluster_manager_cluster_data_v2_page():
 @views.route('/chatbot')
 @login_required
 def chatbot():
-    if (current_user.role or '').strip() not in ('Admin', 'Superadmin','Store Manager'):
+    if (current_user.role or '').strip() not in ('Admin', 'Superadmin','Store Manager', 'Cluster Manager'):
         flash('Access denied. You are not allowed to access the said page.', category='error')
         return redirect(url_for('views.home'))
     

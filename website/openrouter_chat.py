@@ -46,6 +46,7 @@ ORACLE_DAILY_AVERAGES_PATH = "/apis/oracle_daily_averages"
 CLUSTER_ORACLE_DAILY_AVERAGES_PATH = "/apis/cluster_oracle_daily_averages"
 
 STORE_DASHBOARD_PATH = "/apis/general_dashboard_data" # for Store Manager
+CM_DASHBOARD_PATH = "/apis/cluster_dashboard_v2" # for Cluster Manager
 
 
 MAX_MESSAGES = 40
@@ -110,6 +111,11 @@ def _tool_prompt_for_role(role):
         lead = (
             "Use get_store_dashboard_data for your store's sales, targets, variance, wastage, "
             "discounts, inventory, aggregators, product mix and upload status. "
+        )
+    elif norm == "cluster manager":
+        lead = (
+            "Use get_cm_dashboard_data for your cluster's sales, targets, variance, per-store performance, "
+            "wastage, discounts, inventory, aggregators, product mix and upload status. "
         )
     elif norm in ("admin", "superadmin"):
         lead = (
@@ -2999,6 +3005,94 @@ def _tool_get_store_dashboard_data(args, ctx):
         "type": "success",
         "data": {name: STORE_DASHBOARD_SECTIONS[name][1](raw) for name in sections},
     }
+    
+    
+
+# Cluster Manager Dashboard sections & tool -
+
+def _section_cm_overview(d):
+    summary = d.get("summary") or {}
+    cluster = d.get("cluster") or {}
+    return {
+        "scope": cluster.get("name"),
+        "dashboard": d.get("team_name"),
+        "range": {"start": d.get("selected_start_date"), "end": d.get("selected_end_date")},
+        "overview": summary.get("overview"),
+        "sales": summary.get("sales"),
+    }
+
+
+def _section_cm_product_mix(d):
+    out = []
+    for entry in d.get("store_product_mix") or []:
+        out.append({
+            "store_name": entry.get("store_name"),
+            "total_units": entry.get("total_units"),
+            "categories": [
+                {"category": seg.get("label"), "units": seg.get("value")}
+                for seg in entry.get("segments") or []
+            ],
+        })
+    return {"stores": out}
+
+
+CM_DASHBOARD_SECTIONS = {
+    **DASHBOARD_SECTIONS,
+    "overview": (
+        "your cluster's headline month-to-date and year-to-date sales, targets, variance, net sales, transaction counts, vs last year and vs target",
+        _section_cm_overview,
+    ),
+    "performance": (
+        "per store in your cluster: actual vs target, average daily sales, growth and status, top attainment and top ADS rankings, plus ICU alert stores that are critically below target",
+        _section_store_performance,
+    ),
+    "product_mix": (
+        "category-level product mix (units sold per product category) for each store in your cluster",
+        _section_cm_product_mix,
+    ),
+}
+
+
+def _fetch_cm_dashboard(ctx, start_date, end_date):
+    params = {}
+    if start_date:
+        params["start_date"] = start_date
+    if end_date:
+        params["end_date"] = end_date
+    return _fetch_internal_api(ctx, CM_DASHBOARD_PATH, params)
+
+
+def _tool_get_cm_dashboard_data(args, ctx):
+    if _norm_role(ctx.get("user_role")) != "cluster manager":
+        return _tool_error("get_cm_dashboard_data is only available to Cluster Manager accounts.")
+
+    start_date = args.get("start_date") or None
+    end_date = args.get("end_date") or None
+
+    problem = _check_dates(start_date, end_date)
+    if problem:
+        return _tool_error(problem)
+
+    sections = args.get("sections")
+    if isinstance(sections, str):
+        sections = [sections]
+    if not isinstance(sections, list):
+        sections = []
+    sections = [s for s in dict.fromkeys(sections) if s in CM_DASHBOARD_SECTIONS] or ["overview"]
+
+    cache = ctx.setdefault("cm_dashboard_cache", {})
+    key = (start_date or "", end_date or "")
+    raw = cache.get(key)
+    if raw is None:
+        raw, problem = _fetch_cm_dashboard(ctx, start_date, end_date)
+        if problem:
+            return _tool_error(problem)
+        cache[key] = raw
+
+    return {
+        "type": "success",
+        "data": {name: CM_DASHBOARD_SECTIONS[name][1](raw) for name in sections},
+    }
 
 # =======================================
 # Store Manager Tool Sets End ===========
@@ -3881,11 +3975,39 @@ TOOL_SPECS = [
             },
         },
     },
+
+    # Cluster Manager Tools:
+
+    {
+        "type": "function",
+        "function": {
+            "name": "get_cm_dashboard_data",
+            "description": (
+                "Read the signed-in Cluster Manager's own cluster dashboard for a date range. Choose only the sections needed. Sections: "
+                + "; ".join(f"{name} = {desc}" for name, (desc, _) in CM_DASHBOARD_SECTIONS.items())
+                + ". Provide start_date and end_date (YYYY-MM-DD), a single date, or omit both for this month to date."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_date": {"type": "string", "description": "Start date, YYYY-MM-DD"},
+                    "end_date": {"type": "string", "description": "End date, YYYY-MM-DD"},
+                    "sections": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": list(CM_DASHBOARD_SECTIONS)},
+                        "description": "Sections to return. Defaults to overview.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
 ]
 
-CORE_TOOLS = ("get_dashboard_data", "get_store_dashboard_data", "load_tools", "ask_user")
+CORE_TOOLS = ("get_dashboard_data", "get_store_dashboard_data", "get_cm_dashboard_data", "load_tools", "ask_user")
 CORE_TOOL_ROLES = {
     "get_dashboard_data": ("Admin", "Superadmin"),
+    "get_cm_dashboard_data": ("Cluster Manager",),
     "get_store_dashboard_data": ("Store Manager",),
 }
 SPEC_BY_NAME = {s["function"]["name"]: s for s in TOOL_SPECS}
@@ -4001,6 +4123,7 @@ TOOL_FUNCS = {
     "export_excel": _tool_export_excel,
     
     "get_store_dashboard_data": _tool_get_store_dashboard_data,
+    "get_cm_dashboard_data": _tool_get_cm_dashboard_data,
 }
 
 
@@ -4169,8 +4292,19 @@ def _describe_call(name, args):
                 span = f" ({start or end})"
             else:
                 span = ""
-            return "Checking store dashboard data" + span       
-        
+            return "Checking store dashboard data" + span
+
+    if name == "get_cm_dashboard_data":
+        start = args.get("start_date")
+        end = args.get("end_date")
+        if start and end:
+            span = f" ({start} to {end})"
+        elif start or end:
+            span = f" ({start or end})"
+        else:
+            span = ""
+        return "Checking cluster dashboard data" + span
+
         
     # Export to Excel ==============
         
