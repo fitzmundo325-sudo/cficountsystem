@@ -1,4 +1,4 @@
-// Modalizer JS by Atomtech v1.4
+// Modalizer JS by Atomtech v1.4.1
 
 // left: 37, up: 38, right: 39, down: 40,
 // spacebar: 32, pageup: 33, pagedown: 34, end: 35, home: 36
@@ -432,9 +432,19 @@ if(typeof(zxf) == 'undefined'){
 //Auto click a Button/Link when ?m=page is found on the url Link
 try {
     if (getparam("m")) {
-        _("_" + getparam("m").toLowerCase()).click();
+		
+		let modParam = "_" + getparam("m").toLowerCase();
+		
+		if(_(modParam)){
+			_("_" + getparam("m").toLowerCase()).click();
+		}else if(document.querySelectorAll(`[clickable="${modParam}"]`)[0]){
+			document.querySelectorAll(`[clickable="${modParam}"]`)[0].click();
+		}
+		
     }
 } catch (e) {
+	
+	console.log(e);
     console.warn("'m' param was present, but failed to call function-click on an element with id: " + "_" + getparam("m").toLowerCase());
 
     // Remove the 'm' param from the URL without reloading the page
