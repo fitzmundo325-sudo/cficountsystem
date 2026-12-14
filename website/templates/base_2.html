@@ -862,6 +862,8 @@
             {% for store in cluster_stores %}
             <a 
 			
+			data-store-scope="{{ (store.scope|default('official'))|lower }}"
+			
 			onclick="goToStoreData(this, {{ store.id }}, '{% if cluster_context_id %}&cluster_id={{ cluster_context_id }}{% endif %}')"
 			
 			clickable="_raw_data_v2_store_id_{{ store.id }}"
@@ -977,7 +979,7 @@
     <header id="header_title" class="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 _bg-white/90 border-b border-slate-200 backdrop-blur-sm primary_background primary_color"
       style="min-height: 54px;">
       <!-- Mobile hamburger / Desktop collapse toggle -->
-      <button id="sidebar-toggle-btn" aria-label="Toggle sidebar">
+      <button id="sidebar-toggle-btn" aria-label="Toggle sidebar" onclick="toggleSidebarCollapse()" >
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <!-- Three-bar menu that also serves as the collapse indicator -->

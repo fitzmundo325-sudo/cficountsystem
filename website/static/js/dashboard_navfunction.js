@@ -368,8 +368,8 @@ function goToStoreData(elm, store_id,  cluster_id){
 	
 	let link = "/cluster-manager/raw_data_v2?store_id="+ store_id;
 	
-	let page = open_modal(link, 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, false);
-	closeAllPages(page,false);
+	let page = open_modal(link, 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	closeAllPages(page,true);
 	hideDashboardContents(true);
 	
 	

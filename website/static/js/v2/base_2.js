@@ -397,3 +397,34 @@
 
   onReady(initStoreScope);
 })(window);
+
+
+// Store Scope toggles on Dynamic links ============
+
+let storeScopeLast = null;
+
+function getStoreScope() {
+  let match = document.cookie.match(/(?:^|;\s*)store_scope=([^;]+)/);
+  return match ? decodeURIComponent(match[1]).toLowerCase() : 'official';
+}
+
+function isStarlinkLink(link) {
+  return (link.textContent || '').toLowerCase().indexOf('(starlink)') !== -1;
+}
+
+function applyStoreScopeToSubmenu() {
+  let scope = getStoreScope();
+  if (scope === storeScopeLast) {
+    return;
+  }
+  storeScopeLast = scope;
+
+  let links = document.querySelectorAll('#stores-submenu a');
+  for (let i = 0; i < links.length; i++) {
+    let show = (scope === 'starlink') ? isStarlinkLink(links[i]) : !isStarlinkLink(links[i]);
+    links[i].style.display = show ? '' : 'none';
+  }
+}
+
+applyStoreScopeToSubmenu();
+setInterval(applyStoreScopeToSubmenu, 500);
