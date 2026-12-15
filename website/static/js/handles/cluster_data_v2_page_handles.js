@@ -53,6 +53,11 @@ let INVENTORY_FIELDS = [
   ['ending_inv_gc', 'int'], ['ending_inv_rolls', 'int'], ['ending_inv_premium', 'int']
 ];
 
+let SALES_EDITABLE = {
+  pos_gross_sales: {fields: ['pos_gross_sales'], border: false},
+  ci_regular_gross_sales: {fields: ['ci_regular_gross_sales'], border: false},
+  tc: {fields: ['pos_tc'], border: false}
+};
 let AGGREGATOR_EDITABLE = buildSimpleEditable(fieldNames(AGGREGATOR_FIELDS));
 let SBI_EDITABLE = buildSimpleEditable(fieldNames(SBI_FIELDS));
 let COST_EDITABLE = {
@@ -89,7 +94,7 @@ let FOOTER_FORMATS = {
 };
 
 let TAB_CONFIG = {
-  sales: {bodyId: 'salesBody', footerId: 'salesFooter', templateId: 'salesRowTemplate', pinPending: false, rowMode: 'report', dateBorder: false, fill: fillSalesRow, editable: null, pendingTitleCells: []},
+  sales: {bodyId: 'salesBody', footerId: 'salesFooter', templateId: 'salesRowTemplate', pinPending: true, rowMode: 'report', dateBorder: false, fill: fillSalesRow, editable: SALES_EDITABLE, pendingTitleCells: []},
   aggregators: {bodyId: 'aggregatorsBody', footerId: 'aggregatorsFooter', templateId: 'aggregatorsRowTemplate', pinPending: true, rowMode: 'report', dateBorder: false, fill: fillAggregatorsRow, editable: AGGREGATOR_EDITABLE, pendingTitleCells: []},
   sbi: {bodyId: 'sbiBody', footerId: 'sbiFooter', templateId: 'sbiRowTemplate', pinPending: true, rowMode: 'report', dateBorder: false, fill: fillSbiRow, editable: SBI_EDITABLE, pendingTitleCells: []},
   cost: {bodyId: 'costBody', footerId: 'costFooter', templateId: 'costRowTemplate', pinPending: true, rowMode: 'report', dateBorder: true, fill: fillCostRow, editable: COST_EDITABLE, pendingTitleCells: []},
@@ -285,7 +290,7 @@ function fillInventoryRow(row, report) {
 }
 
 /* - Row building - */
-function markEditable(row, editable) {
+function markEditable(row, editable, isPending) {
   if (!editable) return;
   Object.keys(editable).forEach(function (name) {
     let cell = getCell(row, name);
@@ -296,7 +301,7 @@ function markEditable(row, editable) {
     spec.fields.forEach(function (field, index) {
       cell.setAttribute(index === 0 ? 'data-field' : 'data-field' + (index + 1), field);
     });
-    if (spec.border) cell.classList.add('border-2', 'border-yellow-400');
+    if (isPending && spec.border) cell.classList.add('border-2', 'border-yellow-400');
   });
 }
 
@@ -340,11 +345,12 @@ function buildRow(tab, report, day, mode) {
 
   row.replaceChild(buildDateCell(config, day, report, mode), getCell(row, 'dateCell'));
   config.fill(row, report, dateKey);
+  row.dataset.dateKey = dateKey;
 
   if (mode === 'pending') {
     row.classList.add('editable-row');
     row.dataset.reportId = report.id;
-    markEditable(row, config.editable);
+    markEditable(row, config.editable, true);
     config.pendingTitleCells.forEach(function (name) {
       let cell = getCell(row, name);
       if (cell) cell.title = 'Automated from InvenSync';
@@ -357,6 +363,10 @@ function buildRow(tab, report, day, mode) {
     row.classList.add('report-row', 'editable-row');
     row.dataset.reportId = report.id;
     row.dataset.reportStatus = report.status;
+    markEditable(row, config.editable, false);
+  } else if (mode === 'blank' && config.editable) {
+    row.classList.add('editable-row');
+    markEditable(row, config.editable, false);
   }
   return row;
 }
@@ -870,6 +880,144 @@ byId('pos-filter-latest').addEventListener('click', handlePosLatest);
 
 byId('openExportClusterDataModal').addEventListener('click', openExportModal);
 byId('exportClusterDataForm').addEventListener('submit', handleExportSubmit);
+
+/* - Edit & Approve handlers for v2 - */
+function showV2Toast(msg, type) {
+  if (typeof showToast === 'function') {
+    showToast(msg, type || 'info');
+    return;
+  }
+  if (type === 'error') window.alert(msg);
+}
+
+function openV2ApproveModal(btn) {
+  let row = btn.closest('tr[data-report-id]');
+  let reportId = row ? row.dataset.reportId : '';
+  if (!reportId) return;
+  let existing = byId('v2-approve-modal');
+  if (existing) existing.remove();
+  document.body.insertAdjacentHTML('beforeend', `
+    <div id="v2-approve-modal" class="fixed inset-0 z-[120] flex items-center justify-center">
+      <div id="v2-approve-overlay" class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+      <div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200"><h3 class="text-lg font-bold text-slate-900">Approve Report</h3></div>
+        <div class="px-6 py-4"><p class="text-sm text-slate-600">Change status from <strong>Pending</strong> to <strong>Approved</strong>?</p></div>
+        <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+          <button type="button" id="v2-approve-cancel" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">Cancel</button>
+          <button type="button" id="v2-approve-confirm" class="px-4 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">Approve</button>
+        </div>
+      </div>
+    </div>
+  `);
+  let modal = byId('v2-approve-modal');
+  let close = () => modal && modal.remove();
+  byId('v2-approve-overlay').addEventListener('click', close);
+  byId('v2-approve-cancel').addEventListener('click', close);
+  byId('v2-approve-confirm').addEventListener('click', () => {
+    close();
+    fetch('/cluster-manager/raw-data/approve', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report_id: reportId })
+    })
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success) {
+          showV2Toast('Report approved successfully', 'success');
+          loadClusterData(false);
+        } else {
+          showV2Toast((res && res.error) || 'Failed to approve report', 'error');
+        }
+      })
+      .catch(() => showV2Toast('An error occurred while approving', 'error'));
+  });
+}
+
+function openV2EditModal(cell) {
+  let row = cell.closest('tr.editable-row');
+  if (!row) return;
+  let fieldName = cell.getAttribute('data-field');
+  if (!fieldName) return;
+  let reportId = row.dataset.reportId || '';
+  let reportDate = row.dataset.dateKey || '';
+  if (!reportId && !reportDate) return;
+  let raw = (cell.textContent || '').replace(/[₱,%]/g, '').replace(/,/g, '').trim();
+  let curVal = (raw === '' || isNaN(parseFloat(raw))) ? '0' : raw;
+  let label = fieldName.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  let existing = byId('v2-edit-modal');
+  if (existing) existing.remove();
+  document.body.insertAdjacentHTML('beforeend', `
+    <div id="v2-edit-modal" class="fixed inset-0 z-[120] flex items-center justify-center">
+      <div id="v2-edit-overlay" class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+      <div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200"><h3 class="text-lg font-bold text-slate-900">Edit ${label}</h3></div>
+        <div class="px-6 py-5">
+          <label class="block text-sm font-medium text-slate-700 mb-2">Value</label>
+          <input id="v2-edit-input" type="number" step="0.01" value="${curVal}" class="w-full px-4 py-3 text-lg font-semibold text-slate-900 bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-indigo-500 focus:bg-white focus:outline-none">
+        </div>
+        <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+          <button type="button" id="v2-edit-cancel" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">Cancel</button>
+          <button type="button" id="v2-edit-save" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">Save Changes</button>
+        </div>
+      </div>
+    </div>
+  `);
+  let modal = byId('v2-edit-modal');
+  let inp = byId('v2-edit-input');
+  let close = () => modal && modal.remove();
+  byId('v2-edit-overlay').addEventListener('click', close);
+  byId('v2-edit-cancel').addEventListener('click', close);
+  let submitEdit = () => {
+    let val = inp.value;
+    close();
+    let payload = {
+      report_id: reportId || null,
+      field_name: fieldName,
+      value: val,
+      cluster_id: (clusterState.data && clusterState.data.cluster) ? clusterState.data.cluster.id : (byId('clusterIdInput')?.value || initialClusterId || null)
+    };
+    if (!reportId && reportDate) payload.report_date = reportDate;
+    let sid = byId('storeFilter')?.value || initialStoreId;
+    if (sid) payload.store_id = sid;
+    fetch('/cluster-manager/raw-data/update', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success) {
+          showV2Toast('Value updated successfully', 'success');
+          loadClusterData(false);
+        } else {
+          showV2Toast((res && res.error) || 'Failed to update value', 'error');
+        }
+      })
+      .catch(() => showV2Toast('An error occurred while saving', 'error'));
+  };
+  byId('v2-edit-save').addEventListener('click', submitEdit);
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitEdit(); }
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  inp.focus();
+  inp.select();
+}
+
+byId('main-content').addEventListener('click', (event) => {
+  let approveBtn = event.target.closest('.approve-btn');
+  if (approveBtn) {
+    event.stopPropagation();
+    openV2ApproveModal(approveBtn);
+    return;
+  }
+  let cell = event.target.closest('td.editable-cell');
+  if (cell && clusterState.editMode) {
+    openV2EditModal(cell);
+  }
+});
 
 window.addEventListener('popstate', handlePopState);
 

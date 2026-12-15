@@ -10254,17 +10254,35 @@ def submit_daily_report():
 @views.route('/cluster-manager/raw-data')
 @login_required
 def cluster_manager_raw_data():
-    if current_user.role != 'Cluster Manager':
-        flash('Access denied. Only Cluster Managers can access this page.', category='error')
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
-    
-    # Get the cluster managed by this user
+
     from .models import Cluster
-    cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
-    
-    if not cluster:
-        flash('You are not assigned to any cluster yet.', category='error')
-        return redirect(url_for('views.home'))
+    cluster = None
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            flash('You are not assigned to any cluster yet.', category='error')
+            return redirect(url_for('views.home'))
+    else:
+        cluster_id = request.args.get('cluster_id', type=int)
+        if not cluster_id:
+            req_store_id = request.args.get('store_id', type=int)
+            if req_store_id:
+                req_store = Store.query.get(req_store_id)
+                if req_store and req_store.cluster_id:
+                    cluster_id = req_store.cluster_id
+        if not cluster_id:
+            flash('Please choose a cluster to view data.', category='error')
+            return redirect(url_for('admin.clusters'))
+        if role == 'Area Manager':
+            allowed_cluster_ids = _get_area_manager_cluster_ids(current_user)
+            if cluster_id not in allowed_cluster_ids:
+                flash('Access denied. You are not assigned to this cluster.', category='error')
+                return redirect(url_for('views.home'))
+        cluster = Cluster.query.get_or_404(cluster_id)
     
     # Get stores in this cluster
     stores = Store.query.filter_by(cluster_id=cluster.id).all()
@@ -12125,14 +12143,16 @@ def cluster_manager_cluster_sbase():
 def update_report_value():
     """API endpoint to update a report value"""
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Area Manager', 'Admin', 'Superadmin', 'General Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
 
     if role == 'Cluster Manager':
         managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
         allowed_cluster_ids = {managed_cluster.id} if managed_cluster else set()
-    else:
+    elif role == 'Area Manager':
         allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+    else:
+        allowed_cluster_ids = None
 
     try:
         data = request.get_json()
@@ -12154,7 +12174,7 @@ def update_report_value():
                 except (TypeError, ValueError):
                     return None, jsonify({'success': False, 'error': 'Invalid store'}), 400
                 target_store = Store.query.get(sid)
-                if not target_store or target_store.cluster_id not in allowed_cluster_ids:
+                if not target_store or (allowed_cluster_ids is not None and target_store.cluster_id not in allowed_cluster_ids):
                     return None, jsonify({'success': False, 'error': 'Store is outside your assigned cluster'}), 403
             else:
                 target_cid = None
@@ -12163,9 +12183,9 @@ def update_report_value():
                         target_cid = int(raw_cluster_id)
                     except (TypeError, ValueError):
                         return None, jsonify({'success': False, 'error': 'Invalid cluster'}), 400
-                    if target_cid not in allowed_cluster_ids:
+                    if allowed_cluster_ids is not None and target_cid not in allowed_cluster_ids:
                         return None, jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
-                elif len(allowed_cluster_ids) == 1:
+                elif allowed_cluster_ids is not None and len(allowed_cluster_ids) == 1:
                     target_cid = next(iter(allowed_cluster_ids))
                 else:
                     return None, jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
@@ -12213,7 +12233,7 @@ def update_report_value():
 
             if report_id < 0:
                 report_date = date.fromordinal(-report_id)
-                if not allowed_cluster_ids:
+                if allowed_cluster_ids is not None and not allowed_cluster_ids:
                     return jsonify({'success': False, 'error': 'Cluster not found'}), 404
 
                 target_cluster_id = None
@@ -12222,9 +12242,9 @@ def update_report_value():
                         target_cluster_id = int(raw_cluster_id)
                     except (TypeError, ValueError):
                         return jsonify({'success': False, 'error': 'Invalid cluster'}), 400
-                    if target_cluster_id not in allowed_cluster_ids:
+                    if allowed_cluster_ids is not None and target_cluster_id not in allowed_cluster_ids:
                         return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
-                elif len(allowed_cluster_ids) == 1:
+                elif allowed_cluster_ids is not None and len(allowed_cluster_ids) == 1:
                     target_cluster_id = next(iter(allowed_cluster_ids))
                 else:
                     return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
@@ -12254,7 +12274,7 @@ def update_report_value():
             return jsonify({'success': False, 'error': 'Report not found'}), 404
 
         if not source_reports:
-            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
+            if not report.store or (allowed_cluster_ids is not None and report.store.cluster_id not in allowed_cluster_ids):
                 return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
             source_reports = [report]
         
@@ -12340,7 +12360,8 @@ def update_report_value():
 @login_required
 def approve_report():
     """API endpoint to approve a report"""
-    if current_user.role != 'Cluster Manager':
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
     
     try:
@@ -12356,9 +12377,14 @@ def approve_report():
             return jsonify({'success': False, 'error': 'Report not found'}), 404
 
         from .models import Cluster
-        managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
-        if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
-            return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
+        if role == 'Cluster Manager':
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
+                return jsonify({'success': False, 'error': 'Report is outside your assigned cluster'}), 403
+        elif role == 'Area Manager':
+            allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
+                return jsonify({'success': False, 'error': 'Report is outside your assigned area'}), 403
         if report.status != 'Pending':
             return jsonify({'success': False, 'error': 'Only pending reports can be approved'}), 400
         # Update status to Approved
@@ -12368,7 +12394,7 @@ def approve_report():
             action='report.approve',
             entity_type='DailyReport',
             entity_id=report.id,
-            reason='Cluster manager approved report.',
+            reason=f'{role} approved report.',
             details={
                 'previous_status': previous_status,
                 'new_status': report.status,

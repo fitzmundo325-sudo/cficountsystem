@@ -10,6 +10,11 @@
 		background:var(--primary_background) !important;
 		border:solid var(--primary_background_darker) 1px;
 	}
+	#main-content.edit-mode-on td.editable-cell { cursor: pointer; }
+	#main-content.edit-mode-on td.editable-cell:hover { background-color: #eef2ff; box-shadow: inset 0 0 0 2px #818cf8; }
+	#main-content.edit-mode-on td.editable-cell::after { content: '\270E'; margin-left: 4px; color: #6366f1; opacity: 0; transition: opacity 0.15s; }
+	#main-content.edit-mode-on td.editable-cell:hover::after { opacity: 1; }
+	.date-cell-pending { background-color: #fef3c7 !important; color: #92400e !important; border-left: 3px solid #f59e0b !important; }
 
 </style>
 
@@ -652,6 +657,6 @@ let initialStoreScope = {{ request.args.get('store_scope', '')|tojson }};
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 
-<script defer src="{{ url_for('static', filename='js/handles/cluster_data_v2_page_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/handles/cluster_data_v2_page_handles.js') }}?v=20261215-1"></script>
 
 {% endblock %}
