@@ -11521,6 +11521,130 @@ def cluster_manager_report_approve_api():
         return _rd_error(str(error))
 
 
+#Cluster Manager CL Base =======
+@api_handles.route('/cluster_manager_cluster_sbase', methods=['GET'])
+@login_required
+def cluster_manager_cluster_sbase_data():
+    from calendar import monthrange
+    from datetime import date
+    from .models import Cluster, Store, DailyReport, StoreTarget
+    from .views import (
+        _get_area_manager_cluster_ids, _apply_store_scope_filter, _get_team_name,
+        _coalesce_numeric_fields_for_reports, _apply_pos_qty_from_pos_categories,
+        _aggregate_targets_by_day, _build_acc_targets_by_day, _build_acc_sales_by_day,
+        _build_mtd_metrics_by_day, _attach_report_calc_fields,
+        _build_cluster_manager_summary, _group_reports_by_date
+    )
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        return {'type': 'error', 'message': 'Access denied.'}
+
+    cluster_id = request.args.get('cluster_id', type=int)
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return {'type': 'error', 'message': 'You are not assigned to any cluster yet.'}
+    else:
+        if not cluster_id:
+            return {'type': 'error', 'message': 'Please choose a cluster to view data.'}
+        if role == 'Area Manager' and cluster_id not in _get_area_manager_cluster_ids(current_user):
+            return {'type': 'error', 'message': 'Access denied. You are not assigned to this cluster.'}
+        cluster = Cluster.query.get(cluster_id)
+        if not cluster:
+            return {'type': 'error', 'message': 'Cluster not found.'}
+
+    today = date.today()
+    try:
+        month_int = int(request.args.get('month') or today.month)
+        year_int = int(request.args.get('year') or today.year)
+        start_date = date(year_int, month_int, 1)
+    except (ValueError, TypeError):
+        month_int, year_int = today.month, today.year
+        start_date = date(year_int, month_int, 1)
+    end_date = date(year_int, month_int, monthrange(year_int, month_int)[1])
+
+    stores = Store.query.filter_by(cluster_id=cluster.id, is_one_year_already=True).all()
+    stores = _apply_store_scope_filter(stores, request)
+    store_ids = [s.id for s in stores]
+
+    store_filter = request.args.get('store_id', '')
+    if store_filter:
+        try:
+            selected_store_id = int(store_filter)
+        except (ValueError, TypeError):
+            return {'type': 'error', 'message': 'Invalid store selection.'}
+        if selected_store_id not in store_ids:
+            return {'type': 'error', 'message': 'Selected store does not belong to CL Sbase scope.'}
+        store_ids = [selected_store_id]
+
+    base_filters = (
+        DailyReport.store_id.in_(store_ids),
+        DailyReport.report_date >= start_date,
+        DailyReport.report_date <= end_date
+    )
+    reports = DailyReport.query.filter(*base_filters, DailyReport.status == 'Approved').all()
+    _coalesce_numeric_fields_for_reports(reports)
+    _apply_pos_qty_from_pos_categories(reports)
+
+    targets = StoreTarget.query.filter(
+        StoreTarget.store_id.in_(store_ids),
+        StoreTarget.target_date >= start_date,
+        StoreTarget.target_date <= end_date
+    ).all()
+
+    daily_targets = _aggregate_targets_by_day(targets)
+    acc_daily_targets = _build_acc_targets_by_day(year_int, month_int, daily_targets)
+    acc_daily_sales = _build_acc_sales_by_day(year_int, month_int, reports)
+    mtd_metrics_by_day = _build_mtd_metrics_by_day(year_int, month_int, acc_daily_sales, acc_daily_targets)
+    _attach_report_calc_fields(
+        reports, daily_targets,
+        acc_targets_by_day=acc_daily_targets,
+        acc_sales_by_day=acc_daily_sales
+    )
+    summary = _build_cluster_manager_summary(reports, targets)
+
+    fields = [
+        'id', 'status',
+        'pos_gross_sales', 'ci_regular_gross_sales', 'pos_net_sales', 'ci_regular_net_sales', 'pos_tc', 'ci_tc',
+        'gds_sales', 'gds_tc', 'grab_sales', 'grab_tc', 'foodpanda_sales', 'foodpanda_tc',
+        'boothselling_sales', 'boothselling_tc', 'bulk_order_sales', 'bulk_order_tc',
+        'reseller_sales', 'reseller_tc', 'tieup_sales', 'tieup_tc', 'ambulant_sales', 'ambulant_tc',
+        'spoilage_gc', 'spoilage_rolls', 'spoilage_premium', 'spoilage_others',
+        'senior_pwd_discount', 'promo_ldts_discount', 'bulk_orders_discount',
+        'pos_qty_gc', 'pos_qty_rolls', 'pos_qty_premium', 'pos_qty_cheesy_ensay', 'pos_qty_slices', 'pos_qty_mamon',
+        'ending_inv_gc', 'ending_inv_rolls', 'ending_inv_premium'
+    ]
+
+    reports_by_date = {}
+    for date_key, day_reports in _group_reports_by_date(reports).items():
+        rows = []
+        for report in day_reports:
+            row = {f: getattr(report, f, None) for f in fields}
+            row['calc'] = report.calc if isinstance(report.calc, dict) else vars(report.calc)
+            rows.append(row)
+        reports_by_date[date_key] = rows
+
+    return {
+        'type': 'success',
+        'cluster': {'id': cluster.id, 'name': cluster.name},
+        'team_name': _get_team_name(cluster),
+        'stores': [{'id': s.id, 'name': s.name} for s in stores],
+        'store_filter': store_filter,
+        'current_month': f'{month_int:02d}',
+        'current_year': str(year_int),
+        'today': {'day': today.day, 'month': today.month, 'year': today.year},
+        'force_cluster_sidebar': role in ('Admin', 'Superadmin', 'General Manager'),
+        'reports_by_date': reports_by_date,
+        'daily_targets': daily_targets,
+        'acc_daily_targets': acc_daily_targets,
+        'acc_daily_sales': acc_daily_sales,
+        'mtd_metrics_by_day': mtd_metrics_by_day,
+        'total_reports': DailyReport.query.filter(*base_filters).count(),
+        'approved_reports_count': len(reports),
+        'summary': summary
+    }
+
 # ================================
 # Cluster Manager Section End
 # ================================

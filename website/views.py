@@ -15511,6 +15511,20 @@ def raw_data_v2_page():
 
 
 
+@views.route('/cluster-manager/cluster_sbase_v2')
+@login_required
+def cluster_manager_cluster_sbase_v2():
+    from .views import _get_area_manager_cluster_ids
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+        flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
+        return redirect(url_for('views.home'))
+
+
+    return render_template('cluster_manager/cluster_sbase_v2.html', user=current_user)
+
+
     
 # ================================================
 # Store Manager Section
