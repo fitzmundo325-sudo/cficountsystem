@@ -970,7 +970,8 @@ function syncAdminUnlockScope(action, scope, inputs = []) {
 		})
 		.then(async response => {
 			let data = await response.json();
-			if (!response.ok || !data.success) throw new Error(data.message || 'Unable to update store unlock state.');
+			let isSuccess = data.type === 'success' || data.success === true;
+			if (!response.ok || !isSuccess) throw new Error(data.message || 'Unable to update store unlock state.');
 			notify(data.message, action === 'unlock' ? 'success' : 'info');
 			return data;
 		})
@@ -4996,6 +4997,7 @@ function closeInvensyncExportModal() {
 	if (!modal || !openBtn) return;
 
 	let exportModal = new Modal('exportInvenSyncModal');
+	window.invenSyncExportModal = exportModal;
 	let form = document.getElementById('exportInvenSyncForm');
 	let submitBtn = form ? form.querySelector('button[type="submit"]') : null;
 	let originalBtnHtml;
@@ -5122,7 +5124,14 @@ async function downloadInvenSyncExport() {
 		toast.success('Export downloaded.');
 
 		setTimeout(() => {
-			document.getElementById('exportInvenSyncModal').classList.add('hidden');
+			if (window.invenSyncExportModal) {
+				window.invenSyncExportModal.close();
+			} else {
+				document.getElementById('exportInvenSyncModal').classList.add('hidden');
+				document.body.classList.remove('overflow-hidden');
+				document.body.style.overflow = '';
+				document.documentElement.style.overflow = '';
+			}
 			fieldsView.classList.remove('hidden');
 			progressView.classList.add('hidden');
 			submitBtn.disabled = false;
