@@ -15613,17 +15613,21 @@ def cluster_manager_cluster_data_v2_page():
 
     today = date.today()
     use_sidebar = role in ('Admin', 'Superadmin', 'General Manager', 'Area Manager')
-    return render_template(
-        'cluster_manager/cluster_data_cm_v2.html',
-        user=current_user,
-        current_month=request.args.get('month', today.strftime('%m')),
-        current_year=request.args.get('year', str(today.year)),
-        cluster_id=cluster_id or '',
-        store_id=request.args.get('store_id', ''),
-        store_scope=request.args.get('store_scope', ''),
-        force_cluster_sidebar=use_sidebar,
-        cluster_sidebar_cluster_id=cluster_id if use_sidebar else ''
-    )
+    template_ctx = {
+        'user': current_user,
+        'current_month': request.args.get('month', today.strftime('%m')),
+        'current_year': request.args.get('year', str(today.year)),
+        'cluster_id': cluster_id or '',
+        'store_id': request.args.get('store_id', ''),
+        'store_scope': request.args.get('store_scope', ''),
+        'force_cluster_sidebar': use_sidebar,
+        'cluster_sidebar_cluster_id': cluster_id if use_sidebar else '',
+    }
+    if use_sidebar and cluster_id:
+        template_ctx['cluster_sidebar_stores'] = _build_cluster_sidebar_stores(
+            _apply_store_scope_filter(Store.query.filter_by(cluster_id=cluster_id).order_by(Store.name.asc()).all(), request)
+        )
+    return render_template('cluster_manager/cluster_data_cm_v2.html', **template_ctx)
 
 
     

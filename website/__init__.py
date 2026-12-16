@@ -344,6 +344,24 @@ def create_app():
             'pending_trans_in_count': pending_trans_in_count,
         }
 
+    @app.context_processor
+    def inject_cluster_sidebar_stores():
+        try:
+            path = request.path or ''
+            if path.startswith('/static/') or path.startswith('/apis/') or path.startswith('/api/'):
+                return {}
+            if current_user.is_authenticated and (getattr(current_user, 'role', '') or '').strip() == 'Cluster Manager':
+                from .models import Cluster, Store
+                from .views import _apply_store_scope_filter, _build_cluster_sidebar_stores
+                cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+                if cluster:
+                    stores = Store.query.filter_by(cluster_id=cluster.id).order_by(Store.name.asc()).all()
+                    stores = _apply_store_scope_filter(stores, request)
+                    return {'cluster_sidebar_stores': _build_cluster_sidebar_stores(stores)}
+        except Exception:
+            pass
+        return {}
+
     def _safe_error_form_snapshot():
         sensitive_markers = ('password', 'secret', 'token', 'csrf')
         snapshot = {}
