@@ -688,20 +688,24 @@ document.getElementById('product-search-input').addEventListener('input', functi
 
 
 // --- Master fetch + orchestration ---
+let invenSyncLoadSeq = 0;
+
 function loadInvenSyncDetailData() {
-
-
 	let storeId = new URLSearchParams(window.location.search).get('store_id') || initialStoreId;
 	let dateStr = new URLSearchParams(window.location.search).get('date') || initialDate || '';
 	let params = new URLSearchParams();
 	if (storeId) params.set('store_id', storeId);
 	if (dateStr) params.set('date', dateStr);
 
+	let mySeq = ++invenSyncLoadSeq;
+
 	fetch(`/apis/get_invensync_detail_data?${params.toString()}`, {
 			credentials: 'same-origin'
 		})
 		.then(response => response.json())
 		.then(async data => {
+			if (mySeq !== invenSyncLoadSeq) return;
+
 			if (data.type !== 'success') {
 				console.error('[InvenSync] API returned error:', data.message);
 				toast.error(data.message || 'Unable to load inventory.');
@@ -716,16 +720,22 @@ function loadInvenSyncDetailData() {
 			renderCategoryFilters(data.category_groups);
 			renderTableHead(data);
 			await renderTableBody(data);
-			// initial load, in loadInvenSyncDetailData():
-			unobserveRowVisibility();
-			observeRowVisibility(null, document.getElementById('invensyncTableBody'));
 
-			renderMissingDatesModal(data);
-			if (data.motif_charge_payload && data.motif_charge_payload.detected) {
-				renderMotifGroups(data.motif_charge_payload.quantity || 0);
-			}
+			if (mySeq !== invenSyncLoadSeq) return;
 
 			initScriptState(data);
+
+			try {
+				unobserveRowVisibility();
+				observeRowVisibility(null, document.getElementById('invensyncTableBody'));
+				renderMissingDatesModal(data);
+				if (data.motif_charge_payload && data.motif_charge_payload.detected) {
+					renderMotifGroups(data.motif_charge_payload.quantity || 0);
+				}
+			} catch (err) {
+				console.error('[InvenSync] optional render step failed:', err);
+			}
+
 			initInventoryPageAfterRender();
 			unblurProductTable();
 		})
@@ -733,6 +743,7 @@ function loadInvenSyncDetailData() {
 			console.error('[InvenSync] fetch/render failed:', error);
 			toast.error(error.message || 'Failed to load inventory.');
 			unblurProductTable();
+			removeLoadingOnDate();
 		});
 }
 
@@ -782,8 +793,33 @@ let pageStoreName;
 let pageSelectedDate;
 let isViewOnlyRole;
 
+function resetAdminCorrectionState() {
+	adminOriginalValues.clear();
+	adminUndoStack = [];
+	adminSelectedInput = null;
+	adminSelectedInputs = [];
+	adminAllCellsUnlocked = false;
+	document.querySelectorAll('[data-admin-all-toggle]').forEach(button => {
+		let label = button.querySelector('span');
+		if (label) label.textContent = 'Unlock All';
+		button.title = 'Unlock every input cell on this page';
+		button.classList.remove('border-slate-300', 'bg-slate-100', 'text-slate-800', 'hover:bg-slate-200');
+		button.classList.add('border-sky-300', 'bg-sky-50', 'text-sky-800', 'hover:bg-sky-100');
+	});
+	document.querySelectorAll('[data-admin-selected-toggle]').forEach(button => {
+		let label = button.querySelector('span');
+		if (label) label.textContent = 'Unlock Selected';
+		button.title = 'Unlock the selected cells, row, or column';
+		button.classList.remove('ring-2', 'ring-violet-400');
+	});
+	document.querySelectorAll('[data-admin-save-corrections]').forEach(button => {
+		button.disabled = true;
+	});
+}
+
 function initScriptState(data) {
 	inventoryId = data.inventory.id;
+	resetAdminCorrectionState();
 	try {
 		localStorage.removeItem('invensyncInventoryDraft:undefined');
 		localStorage.removeItem('invensyncInventoryDraft:null');
@@ -1051,7 +1087,7 @@ function showAdminCellInstructionOnce() {
 }
 
 function refreshAdminCorrectionButton() {
-	let changed = Array.from(adminOriginalValues.entries()).some(([input, original]) => input.value !== original);
+	let changed = Array.from(adminOriginalValues.entries()).some(([input, original]) => input.isConnected && input.value !== original);
 	document.querySelectorAll('[data-admin-save-corrections]').forEach(button => {
 		button.disabled = !changed;
 	});
@@ -1183,6 +1219,7 @@ document.addEventListener('click', event => {
 function saveAdminCorrections() {
 	let changes = [];
 	adminOriginalValues.forEach((original, input) => {
+		if (!input.isConnected) return;
 		if (input.value === original) return;
 		let row = input.closest('tr[data-product-id]');
 		let cell = input.closest('td[data-field]');
