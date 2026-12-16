@@ -4504,6 +4504,158 @@ def home():
     return redirect(url_for('auth.logout'))
 
 
+def _build_icount_tool_tracker(stores, start_date, end_date, today=None):
+    """Build Icount Tool Tracker summary for Daily Reports (not submitted + pending approval), InvenSync, and Oracle."""
+    from .models import DailyReport, DailyEndingInventory, StoreProductBuffer
+
+    ref_today = today or _get_dashboard_effective_today()
+    expected_dates = []
+    tracker_end_date = min(end_date, ref_today)
+    cursor = start_date
+    while cursor <= tracker_end_date:
+        expected_dates.append(cursor)
+        cursor += timedelta(days=1)
+
+    sorted_stores = sorted(stores, key=lambda item: (item.name or '').lower())
+    store_ids = [int(s.id) for s in sorted_stores if s and s.id is not None]
+    total_stores = len(store_ids)
+
+    daily_report_dates_by_store = {}
+    daily_report_pending_dates_by_store = {}
+    invensync_dates_by_store = {}
+    oracle_store_count = 0
+
+    if store_ids:
+        report_rows = (
+            db.session.query(DailyReport.store_id, DailyReport.report_date, DailyReport.status)
+            .filter(
+                DailyReport.store_id.in_(store_ids),
+                DailyReport.report_date >= start_date,
+                DailyReport.report_date <= end_date,
+            )
+            .all()
+        )
+        for sid, r_date, status in report_rows:
+            if not sid or not r_date:
+                continue
+            sid_int = int(sid)
+            daily_report_dates_by_store.setdefault(sid_int, set()).add(r_date)
+            if (status or '').strip() == 'Pending':
+                daily_report_pending_dates_by_store.setdefault(sid_int, set()).add(r_date)
+
+        inv_rows = (
+            db.session.query(DailyEndingInventory.store_id, DailyEndingInventory.inventory_date)
+            .filter(
+                DailyEndingInventory.store_id.in_(store_ids),
+                DailyEndingInventory.inventory_date >= start_date,
+                DailyEndingInventory.inventory_date <= end_date,
+                DailyEndingInventory.is_finalized.is_(True),
+            )
+            .distinct()
+            .all()
+        )
+        for sid, inv_date in inv_rows:
+            if sid and inv_date:
+                invensync_dates_by_store.setdefault(int(sid), set()).add(inv_date)
+
+        oracle_store_count = (
+            db.session.query(func.count(func.distinct(StoreProductBuffer.store_id)))
+            .filter(StoreProductBuffer.store_id.in_(store_ids))
+            .scalar()
+        ) or 0
+
+    def _summarize_dates(dates):
+        if not dates:
+            return []
+        dates_sorted = sorted(set(dates))
+        ranges = []
+        range_start = previous = dates_sorted[0]
+
+        def _fmt(a, b):
+            first = f"{a.strftime('%b')} {a.day}"
+            last = f"{b.strftime('%b')} {b.day}"
+            if a == b:
+                return f"{first}, {a.year}"
+            if a.year == b.year and a.month == b.month:
+                return f"{first}-{b.day}, {a.year}"
+            if a.year == b.year:
+                return f"{first} - {last}, {a.year}"
+            return f"{first}, {a.year} - {last}, {b.year}"
+
+        for cur in dates_sorted[1:]:
+            if cur != previous + timedelta(days=1):
+                ranges.append(_fmt(range_start, previous))
+                range_start = cur
+            previous = cur
+        ranges.append(_fmt(range_start, previous))
+        return ranges
+
+    daily_report_missing_rows = []
+    daily_report_pending_rows = []
+    invensync_missing_rows = []
+    incomplete_report_store_ids = set()
+
+    for store in sorted_stores:
+        sid = int(store.id)
+        submitted = daily_report_dates_by_store.get(sid, set())
+        missing = [d for d in expected_dates if d not in submitted]
+        if missing:
+            incomplete_report_store_ids.add(sid)
+            daily_report_missing_rows.append({
+                'store_name': store.name,
+                'missing_count': len(missing),
+                'date_ranges': _summarize_dates(missing),
+                'status_type': 'missing',
+            })
+        pending = sorted(daily_report_pending_dates_by_store.get(sid, set()))
+        if pending:
+            incomplete_report_store_ids.add(sid)
+            daily_report_pending_rows.append({
+                'store_name': store.name,
+                'missing_count': len(pending),
+                'date_ranges': _summarize_dates(pending),
+                'status_type': 'pending',
+            })
+
+        inv_dates = invensync_dates_by_store.get(sid, set())
+        inv_missing = [d for d in expected_dates if d not in inv_dates]
+        if inv_missing:
+            invensync_missing_rows.append({
+                'store_name': store.name,
+                'missing_count': len(inv_missing),
+                'date_ranges': _summarize_dates(inv_missing),
+                'status_type': 'missing',
+            })
+
+    return {
+        'total_stores': total_stores,
+        'daily_reports': {
+            'label': 'Daily Reports',
+            'count': total_stores - len(incomplete_report_store_ids),
+            'subtitle': 'stores with approved uploads',
+            'missing_rows': daily_report_missing_rows,
+            'pending_rows': daily_report_pending_rows,
+            'show_missing_details': True,
+        },
+        'invensync': {
+            'label': 'Invensync',
+            'count': total_stores - len(invensync_missing_rows),
+            'subtitle': 'stores with complete updates',
+            'missing_rows': invensync_missing_rows,
+            'pending_rows': [],
+            'show_missing_details': True,
+        },
+        'oracle': {
+            'label': 'Oracle',
+            'count': oracle_store_count,
+            'subtitle': 'stores with Oracle buffer setup',
+            'missing_rows': [],
+            'pending_rows': [],
+            'show_missing_details': False,
+        },
+    }
+
+
 @views.route('/cluster-dashboard')
 @login_required
 def cluster_dashboard():
@@ -4897,30 +5049,7 @@ def cluster_dashboard():
         .count()
         if store_ids else 0
     )
-    icount_tool_tracker = {
-        'total_stores': dashboard_store_count,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': daily_report_store_count,
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': invensync_store_count,
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    icount_tool_tracker = _build_icount_tool_tracker(stores, start_date, end_date, today=today)
     
     cluster_sidebar_stores = _build_cluster_sidebar_stores(cluster_stores, start_date, end_date)
 
@@ -5298,30 +5427,7 @@ def api_cluster_dashboard_data():
         .count()
         if store_ids else 0
     )
-    icount_tool_tracker = {
-        'total_stores': dashboard_store_count,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': daily_report_store_count,
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': invensync_store_count,
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    icount_tool_tracker = _build_icount_tool_tracker(stores, start_date, end_date, today=today)
 
     return jsonify({
         'summary': summary,
@@ -15784,7 +15890,7 @@ def _resolve_cluster_wow_scope(allow_default_first=False):
             if effective_cluster_ids is not None else area_cluster_ids
         )
 
-    if raw_cluster_id == 'all' or (area_id and not cluster_id):
+    if raw_cluster_id == 'all' or (area_id and not cluster_id) or (not cluster_id and (allow_default_first or role == 'Area Manager')):
         q = Cluster.query
         if effective_cluster_ids is not None:
             if not effective_cluster_ids:

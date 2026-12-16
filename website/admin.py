@@ -2289,30 +2289,8 @@ def dashboard():
         .count()
         if dashboard_store_ids else 0
     )
-    icount_tool_tracker = {
-        'total_stores': dashboard_store_count,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': daily_report_store_count,
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': invensync_store_count,
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    from .views import _build_icount_tool_tracker
+    icount_tool_tracker = _build_icount_tool_tracker(stores, start_date, end_date, today=today)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id.in_(dashboard_store_ids),
@@ -2879,30 +2857,8 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         .count()
         if dashboard_store_ids else 0
     )
-    icount_tool_tracker = {
-        'total_stores': dashboard_store_count,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': daily_report_store_count,
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': invensync_store_count,
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    from .views import _build_icount_tool_tracker
+    icount_tool_tracker = _build_icount_tool_tracker(stores, start_date, end_date, today=today)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id.in_(dashboard_store_ids),

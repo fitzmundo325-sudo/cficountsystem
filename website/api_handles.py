@@ -7799,30 +7799,8 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     daily_report_missing_rows = _build_missing_tool_rows(daily_report_dates_by_store)
     invensync_missing_rows = _build_missing_tool_rows(invensync_dates_by_store)
-    icount_tool_tracker = {
-        'total_stores': dashboard_store_count,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': dashboard_store_count - len(daily_report_missing_rows),
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': dashboard_store_count - len(invensync_missing_rows),
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    from .views import _build_icount_tool_tracker
+    icount_tool_tracker = _build_icount_tool_tracker(sorted_stores, start_date, end_date, today=today)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id.in_(dashboard_store_ids),
@@ -8385,30 +8363,8 @@ def api_general_dashboard_data():
 
     daily_report_missing_rows = _build_missing_tool_rows(daily_report_dates)
     invensync_missing_rows = _build_missing_tool_rows(invensync_dates)
-    icount_tool_tracker = {
-        'total_stores': 1,
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': 1 - len(daily_report_missing_rows),
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': daily_report_missing_rows,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': 1 - len(invensync_missing_rows),
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing_rows,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_store_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    from .views import _build_icount_tool_tracker
+    icount_tool_tracker = _build_icount_tool_tracker([store], start_date, end_date, today=today)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id == store_id,
@@ -10671,30 +10627,8 @@ def cluster_dashboard_v2():
         if store_ids else 0
     )
 
-    icount_tool_tracker = {
-        'total_stores': len(store_ids),
-        'daily_reports': {
-            'label': 'Daily Reports',
-            'count': len(store_ids) - len(report_missing),
-            'subtitle': 'stores with complete uploads',
-            'missing_rows': report_missing,
-            'show_missing_details': True,
-        },
-        'invensync': {
-            'label': 'Invensync',
-            'count': len(store_ids) - len(invensync_missing),
-            'subtitle': 'stores with complete updates',
-            'missing_rows': invensync_missing,
-            'show_missing_details': True,
-        },
-        'oracle': {
-            'label': 'Oracle',
-            'count': oracle_count,
-            'subtitle': 'stores with Oracle buffer setup',
-            'missing_rows': [],
-            'show_missing_details': False,
-        },
-    }
+    from .views import _build_icount_tool_tracker
+    icount_tool_tracker = _build_icount_tool_tracker(stores, start_date, end_date, today=today)
 
     return {
         'type': 'success',
@@ -11716,7 +11650,7 @@ def wow_v2_data():
         if area_cids is not None:
             effective_ids = (effective_ids & area_cids) if effective_ids is not None else area_cids
 
-        if raw_cluster_id == 'all' or (area_id and not cluster_id):
+        if raw_cluster_id == 'all' or (area_id and not cluster_id) or not cluster_id:
             q = Cluster.query
             if effective_ids is not None:
                 if not effective_ids:

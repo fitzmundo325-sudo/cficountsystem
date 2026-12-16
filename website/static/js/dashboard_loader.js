@@ -875,7 +875,10 @@
     var icountHtml = '';
     ['daily_reports', 'invensync', 'oracle'].forEach(function (key) {
       var item = ic[key];
-      var isComplete = item && (!item.show_missing_details || !item.missing_rows || item.missing_rows.length === 0);
+      var missingRows = (item && item.missing_rows) ? item.missing_rows : [];
+      var pendingRows = (item && item.pending_rows) ? item.pending_rows : [];
+      var hasIssues = missingRows.length > 0 || pendingRows.length > 0;
+      var isComplete = item && (!item.show_missing_details || !hasIssues);
       var badgeCls = isComplete ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700';
       var dotCls = isComplete ? 'bg-emerald-500' : 'bg-amber-500';
 
@@ -884,14 +887,26 @@
         icountHtml += '<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ' + badgeCls + '"><span class="h-2 w-2 rounded-full ' + dotCls + '"></span>' + item.count + '/' + (ic.total_stores || 0) + '</span>';
       }
       icountHtml += '</div>';
-      if (item && item.show_missing_details && item.missing_rows && item.missing_rows.length > 0) {
-        icountHtml += '<div class="mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">' + item.missing_rows.length + ' store' + (item.missing_rows.length === 1 ? '' : 's') + ' need update</div>';
+      if (item && item.show_missing_details && hasIssues) {
+        var summaryParts = [];
+        if (missingRows.length > 0) summaryParts.push(missingRows.length + ' not submitted');
+        if (pendingRows.length > 0) summaryParts.push(pendingRows.length + ' pending approval');
+        icountHtml += '<div class="mt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">' + summaryParts.join(' · ') + '</div>';
         icountHtml += '<div class="icount-scroll-wrap relative mt-2 flex-1"><div class="icount-tracker-scroll max-h-64 overflow-y-auto overscroll-contain pr-3 text-left"><div class="space-y-1.5">';
-        item.missing_rows.forEach(function (m) {
-          icountHtml += '<div class="icount-tracker-missing-card rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><div class="status-title flex items-center gap-2 text-sm font-semibold text-amber-800"><span class="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500"></span><span class="min-w-0 flex-1 truncate">' + esc(m.store_name) + '</span></div><p class="status-copy mt-1 text-xs text-amber-800/80">' + m.missing_count + ' missing date' + (m.missing_count === 1 ? '' : 's') + ' in the selected period.</p>';
+        missingRows.forEach(function (m) {
+          icountHtml += '<div class="icount-tracker-missing-card rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5"><div class="status-title flex items-center gap-2 text-sm font-semibold text-amber-800"><span class="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500"></span><span class="min-w-0 flex-1 truncate">' + esc(m.store_name) + '</span><span class="rounded-full bg-amber-200/70 px-2 py-0.5 text-[10px] font-bold text-amber-900">Not Submitted</span></div><p class="status-copy mt-1 text-xs text-amber-800/80">' + m.missing_count + ' missing date' + (m.missing_count === 1 ? '' : 's') + ' in the selected period.</p>';
           if (m.date_ranges && m.date_ranges.length) {
             icountHtml += '<div class="mt-2 flex flex-wrap gap-1.5">';
             m.date_ranges.forEach(function (dr) { icountHtml += '<span class="status-pill rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">' + esc(dr) + '</span>'; });
+            icountHtml += '</div>';
+          }
+          icountHtml += '</div>';
+        });
+        pendingRows.forEach(function (p) {
+          icountHtml += '<div class="icount-tracker-pending-card rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5"><div class="status-title flex items-center gap-2 text-sm font-semibold text-sky-900"><span class="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500"></span><span class="min-w-0 flex-1 truncate">' + esc(p.store_name) + '</span><span class="rounded-full bg-sky-200/70 px-2 py-0.5 text-[10px] font-bold text-sky-900">Pending Approval</span></div><p class="status-copy mt-1 text-xs text-sky-800/80">' + p.missing_count + ' submitted date' + (p.missing_count === 1 ? '' : 's') + ' not yet approved.</p>';
+          if (p.date_ranges && p.date_ranges.length) {
+            icountHtml += '<div class="mt-2 flex flex-wrap gap-1.5">';
+            p.date_ranges.forEach(function (dr) { icountHtml += '<span class="status-pill rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-sky-800 ring-1 ring-sky-200">' + esc(dr) + '</span>'; });
             icountHtml += '</div>';
           }
           icountHtml += '</div>';

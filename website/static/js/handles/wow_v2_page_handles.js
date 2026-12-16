@@ -537,6 +537,60 @@ function renderWowDashboardListsAndTables(data) {
 
 	renderAgeTable('wowGrpAgeBody', grpRows, grpTotal);
 	renderAgeTable('wowPbdAgeBody', pbdRows, pbdTotal);
+
+	let invClassGrid = byId('wowInvLevelClassGrid');
+	if (invClassGrid) {
+		let storeList = data.store_summaries || [];
+		let buckets = [
+			{ key: 'manageable', title: 'MANAGEABLE', headerCls: 'bg-emerald-600 text-white', wrapCls: 'border-emerald-300 bg-emerald-50/40', rows: [] },
+			{ key: 'low', title: 'CRITICALLY LOW', headerCls: 'bg-orange-600 text-white', wrapCls: 'border-orange-300 bg-orange-50/40', rows: [] },
+			{ key: 'vulnerable', title: 'VULNERABLE', headerCls: 'bg-amber-500 text-white', wrapCls: 'border-amber-300 bg-amber-50/40', rows: [] },
+			{ key: 'high', title: 'CRITICALLY HIGH', headerCls: 'bg-red-700 text-white', wrapCls: 'border-red-300 bg-red-50/40', rows: [] },
+		];
+		storeList.forEach(st => {
+			let ntgt = Number(st.next_day_tgt || 0);
+			if (ntgt <= 0) return;
+			let vpeso = Number(st.variance_peso || 0);
+			let vdays = vpeso / ntgt;
+			let item = { name: st.name || '-', variance_peso: vpeso, days: vdays };
+			if (vdays < 1) buckets[1].rows.push(item);
+			else if (vdays <= 1.5) buckets[0].rows.push(item);
+			else if (vdays < 2) buckets[2].rows.push(item);
+			else buckets[3].rows.push(item);
+		});
+		let fmtPesoVar = v => `${v >= 0 ? '+' : '-'}₱${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
+		invClassGrid.innerHTML = buckets.map(b => {
+			b.rows.sort((a, c) => c.days - a.days);
+			let countLabel = `${b.rows.length} ${b.rows.length === 1 ? 'Store' : 'Stores'}`;
+			let bodyHtml = b.rows.length
+				? b.rows.map(r => `
+					<tr class="border-t border-slate-200/70 hover:bg-white/70">
+					  <td class="py-1.5 px-2 font-semibold text-slate-800">${esc(r.name)}</td>
+					  <td class="py-1.5 px-2 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">${fmtPesoVar(r.variance_peso)}</td>
+					  <td class="py-1.5 px-2 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">${r.days.toFixed(2)}</td>
+					</tr>`).join('')
+				: `<tr><td colspan="3" class="py-5 text-center text-xs text-slate-400">No stores</td></tr>`;
+			return `
+				<div class="rounded-xl border ${b.wrapCls} overflow-hidden shadow-sm flex flex-col">
+				  <div class="${b.headerCls} px-3 py-2 text-center">
+					<div class="text-xs font-extrabold tracking-wide uppercase">${b.title}</div>
+					<div class="text-[11px] font-semibold opacity-90">(${countLabel})</div>
+				  </div>
+				  <div class="overflow-x-auto bg-white/80 flex-1">
+					<table class="min-w-full text-xs">
+					  <thead>
+						<tr class="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold text-slate-600">
+						  <th class="py-1.5 px-2 text-left">Store</th>
+						  <th class="py-1.5 px-2 text-right">Peso Var</th>
+						  <th class="py-1.5 px-2 text-right">Days</th>
+						</tr>
+					  </thead>
+					  <tbody>${bodyHtml}</tbody>
+					</table>
+				  </div>
+				</div>`;
+		}).join('');
+	}
 	return {
 		grpTotal,
 		pbdTotal
