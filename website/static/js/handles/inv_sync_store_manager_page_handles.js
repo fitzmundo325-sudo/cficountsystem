@@ -103,10 +103,6 @@ function renderHeaderStoreInfo(data) {
 		scope: 'month'
 	});
 	document.getElementById('invExportMonthLink').href = `${window.INVENSYNC_URLS.dataExportBase}?${monthParams.toString()}`;
-
-
-	hidePageSkeleton();
-
 }
 
 // --- Category filter buttons (rendered from fetched categories; filterInventoryCategory/
@@ -195,17 +191,39 @@ function makeFieldTh(field, label, id, extraBorderClass, useSpinner) {
 
 
 let rowVisibilityObserver = null;
+let pendingRowVisibility = new Map();
+let rowVisibilityRaf = null;
+
+function flushRowVisibility() {
+	rowVisibilityRaf = null;
+	pendingRowVisibility.forEach((hide, el) => {
+		if (el.classList.contains('hide_child_inputs') !== hide) {
+			el.classList.toggle('hide_child_inputs', hide);
+		}
+	});
+	pendingRowVisibility.clear();
+}
+
+function resetRowVisibilityPending() {
+	if (rowVisibilityRaf) {
+		cancelAnimationFrame(rowVisibilityRaf);
+		rowVisibilityRaf = null;
+	}
+	pendingRowVisibility.clear();
+}
 
 function observeRowVisibility(rootElement, container) {
 	if (rowVisibilityObserver) {
 		rowVisibilityObserver.disconnect();
 	}
+	resetRowVisibilityPending();
 	if (!container) return;
 
 	rowVisibilityObserver = new IntersectionObserver((entries) => {
-		entries.forEach(entry => {
-			entry.target.classList.toggle('hide_child_inputs', !entry.isIntersecting);
-		});
+		for (let i = 0; i < entries.length; i++) {
+			pendingRowVisibility.set(entries[i].target, !entries[i].isIntersecting);
+		}
+		if (!rowVisibilityRaf) rowVisibilityRaf = requestAnimationFrame(flushRowVisibility);
 	}, {
 		root: rootElement || null,
 		rootMargin: '400px 300px',
@@ -223,6 +241,7 @@ function unobserveRowVisibility() {
 		rowVisibilityObserver.disconnect();
 		rowVisibilityObserver = null;
 	}
+	resetRowVisibilityPending();
 }
 
 
@@ -427,7 +446,7 @@ function renderTableHead(data) {
 	thead.dataset.spacerColspan = totalVisible + visibleForecast.length + (showAdjustCols ? 4 : 0);
 }
 
-async function renderTableBody(data) {
+async function renderTableBody(data, isStale = () => false) {
 	let categoryGroups = data.category_groups;
 	let config = data.global_config_data;
 	let tbody = document.getElementById('invensyncTableBody');
@@ -443,6 +462,8 @@ async function renderTableBody(data) {
 	let showTrace = !!data.show_trans_trace;
 
 	let frag = document.createDocumentFragment();
+	let ROW_BATCH = 15;
+	let rowsSinceFlush = 0;
 
 	for (let group of categoryGroups) {
 		if (!group.products.length) continue;
@@ -456,7 +477,7 @@ async function renderTableBody(data) {
 		catNode.querySelector('[data-cell="count"]').textContent = `${group.products.length} items`;
 		frag.appendChild(catNode);
 
-		group.products.forEach(row => {
+		for (let row of group.products) {
 			let product = row;
 			let item = row.inventory_item;
 			let rowNode = rowTemplate.content.cloneNode(true);
@@ -621,7 +642,21 @@ async function renderTableBody(data) {
 			}
 
 			frag.appendChild(rowNode);
-		});
+			rowsSinceFlush++;
+			if (rowsSinceFlush >= ROW_BATCH) {
+				tbody.appendChild(frag);
+				frag = document.createDocumentFragment();
+				rowsSinceFlush = 0;
+				await sleep(2);
+				if (isStale()) return;
+			}
+		}
+
+		tbody.appendChild(frag);
+		frag = document.createDocumentFragment();
+		rowsSinceFlush = 0;
+		await sleep(2);
+		if (isStale()) return;
 
 
 
@@ -709,6 +744,8 @@ function loadInvenSyncDetailData() {
 			if (data.type !== 'success') {
 				console.error('[InvenSync] API returned error:', data.message);
 				toast.error(data.message || 'Unable to load inventory.');
+				removeLoadingOnDate();
+				hidePageSkeleton();
 				return;
 			}
 			data = computePageState(data);
@@ -719,7 +756,8 @@ function loadInvenSyncDetailData() {
 			renderFirstTimeModal(data);
 			renderCategoryFilters(data.category_groups);
 			renderTableHead(data);
-			await renderTableBody(data);
+			inventoryId = data.inventory.id;
+			await renderTableBody(data, () => mySeq !== invenSyncLoadSeq);
 
 			if (mySeq !== invenSyncLoadSeq) return;
 
@@ -738,12 +776,14 @@ function loadInvenSyncDetailData() {
 
 			initInventoryPageAfterRender();
 			unblurProductTable();
+			hidePageSkeleton();
 		})
 		.catch(error => {
 			console.error('[InvenSync] fetch/render failed:', error);
 			toast.error(error.message || 'Failed to load inventory.');
 			unblurProductTable();
 			removeLoadingOnDate();
+			hidePageSkeleton();
 		});
 }
 
@@ -2712,7 +2752,96 @@ function applyFinalOrderRangeState(input) {
 	input.setAttribute('aria-label', `Final order quantity. Oracle range ${min} to ${max}; center ${center}.${status ? ` ${status}` : ''}`);
 }
 
+let fullscreenOriginalRows = new Map();
+let fullscreenCloneRows = new Map();
+
+let _rowTailTimer = null;
+let _rowTailRows = new Set();
+let _rowTailForecast = false;
+let _rowTailDraft = false;
+
+function resolveFullscreenOriginalInput(input) {
+	let tr = input.closest('tr[data-product-id]');
+	let productId = tr ? tr.dataset.productId : '';
+	let fieldCls = input.classList && input.classList.length ? input.classList[0] : '';
+	if (!productId || !fieldCls) return null;
+	let originalRow = fullscreenOriginalRows.get(productId) || document.querySelector(`#invensyncTableBody tr[data-product-id="${productId}"]`);
+	return originalRow ? originalRow.querySelector(`.${fieldCls}`) : null;
+}
+
+function scheduleRowTail(row, isForecast) {
+	if (row) _rowTailRows.add(row);
+	if (isForecast) {
+		_rowTailForecast = true;
+	} else {
+		_rowTailDraft = true;
+	}
+	if (!_rowTailTimer) _rowTailTimer = setTimeout(flushRowTail, 30);
+}
+
+function flushRowTail() {
+	if (_rowTailTimer) {
+		clearTimeout(_rowTailTimer);
+		_rowTailTimer = null;
+	}
+	let rows = Array.from(_rowTailRows).filter(row => row.isConnected);
+	_rowTailRows.clear();
+	let doForecast = _rowTailForecast;
+	let doDraft = _rowTailDraft;
+	_rowTailForecast = false;
+	_rowTailDraft = false;
+
+	if (rows.length) refreshVarianceDisplays(rows);
+	if (doForecast && typeof refreshForecastSummary === 'function') refreshForecastSummary();
+	if (doDraft && typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot) {
+		if (typeof saveInventoryDraft === 'function') saveInventoryDraft();
+		if (typeof refreshBeginningSaveMode === 'function') refreshBeginningSaveMode();
+		if (typeof refreshSaveButtonState === 'function') refreshSaveButtonState();
+	}
+}
+
+let VARIANCE_COLOR_CLASSES = ['bg-green-100', 'text-green-800', 'bg-violet-100', 'text-violet-800', 'bg-red-100', 'text-red-800'];
+let FULLSCREEN_MIRROR_SELECTORS = ['.total-ending', '.total-peso', '.theo-ending', '.wastage-amount', '.variance', '.variance-peso', '.tp-peso-value', '.sp-peso-value'];
+
+function mirrorRowsToFullscreen(rows) {
+	if (!fullscreenCloneRows.size) return;
+	let modal = document.getElementById('fullscreen-modal');
+	if (!modal || modal.classList.contains('hidden')) return;
+	let list = rows || Array.from(document.querySelectorAll('#invensyncTableBody tr[data-product-id]'));
+	for (let i = 0; i < list.length; i++) {
+		let row = list[i];
+		let clone = fullscreenCloneRows.get(row.dataset.productId);
+		if (!clone) continue;
+		for (let s = 0; s < FULLSCREEN_MIRROR_SELECTORS.length; s++) {
+			let sel = FULLSCREEN_MIRROR_SELECTORS[s];
+			let from = row.querySelector(sel);
+			let to = clone.querySelector(sel);
+			if (!from || !to) continue;
+			if (to.textContent !== from.textContent) to.textContent = from.textContent;
+			if (sel === '.variance' || sel === '.variance-peso') {
+				for (let c = 0; c < VARIANCE_COLOR_CLASSES.length; c++) {
+					let cls = VARIANCE_COLOR_CLASSES[c];
+					let has = from.classList.contains(cls);
+					if (to.classList.contains(cls) !== has) to.classList.toggle(cls, has);
+				}
+			}
+		}
+		let fromBeg = row.querySelector('.beginning-input');
+		let toBeg = clone.querySelector('.beginning-input');
+		if (fromBeg && toBeg && toBeg.value !== fromBeg.value && document.activeElement !== toBeg) {
+			toBeg.value = fromBeg.value;
+		}
+	}
+}
+
 function updateInventoryRow(input) {
+	if (input.closest('#fullscreen-modal')) {
+		let originalInput = resolveFullscreenOriginalInput(input);
+		if (!originalInput) return;
+		if (originalInput.value !== input.value) originalInput.value = input.value;
+		if (input.classList.contains('final-order-input')) applyFinalOrderRangeState(input);
+		input = originalInput;
+	}
 	let row = input.closest('tr');
 	if (rowNeedsBeginningBeforeInput(row, input)) {
 		showMissingBeginningPopup(row);
@@ -2756,19 +2885,9 @@ function updateInventoryRow(input) {
 	let spPesoEl = row.querySelector('.sp-peso-value');
 	if (tpPesoEl) tpPesoEl.textContent = (finalOrderQty * tpPrice).toFixed(2);
 	if (spPesoEl) spPesoEl.textContent = (finalOrderQty * srpPrice).toFixed(2);
-	if (input && input.classList && input.classList.contains('forecast-input')) {
-		scheduleForecastRowSave(row);
-		if (typeof refreshForecastSummary === 'function') refreshForecastSummary();
-	}
-
-	// Re-apply variance cells (includes swap adjustments, if any)
-	refreshVarianceDisplays();
-
-	if (typeof inventoryInitialSnapshot !== 'undefined' && inventoryInitialSnapshot && !(input && input.classList && input.classList.contains('forecast-input'))) {
-		if (typeof saveInventoryDraft === 'function') saveInventoryDraft();
-		if (typeof refreshBeginningSaveMode === 'function') refreshBeginningSaveMode();
-		if (typeof refreshSaveButtonState === 'function') refreshSaveButtonState();
-	}
+	let isForecastInput = !!(input && input.classList && input.classList.contains('forecast-input'));
+	if (isForecastInput) scheduleForecastRowSave(row);
+	scheduleRowTail(row, isForecastInput);
 }
 
 const _forecastSaveTimers = new Map();
@@ -2929,8 +3048,26 @@ function getActiveSwap(row) {
 // Re-render every row's Variance / Var Peso cells. Rows with an active
 // Swapping adjustment show variance minus the swap qty; the same-price
 // product row they point to shows variance plus the swap qty.
-function refreshVarianceDisplays() {
-	let rows = Array.from(document.querySelectorAll('tbody tr[data-product-id]'));
+let _hasActiveSwaps = true;
+
+function applyRowVarianceDisplay(row) {
+	let data = computeRowVariance(row);
+	let displayVariance = data.baseVariance;
+	let displayPeso = displayVariance * data.srp;
+	row.querySelector('.variance').textContent = displayVariance;
+	row.querySelector('.variance-peso').textContent = displayPeso.toFixed(2);
+	updateCellColors(row, data.theoEnding, displayVariance, displayPeso);
+}
+
+function refreshVarianceDisplays(onlyRows) {
+	let tbody = document.getElementById('invensyncTableBody');
+	if (!tbody) return;
+	if (Array.isArray(onlyRows) && onlyRows.length && !_hasActiveSwaps && !onlyRows.some(row => getActiveSwap(row) > 0)) {
+		onlyRows.forEach(applyRowVarianceDisplay);
+		mirrorRowsToFullscreen(onlyRows);
+		return;
+	}
+	let rows = Array.from(tbody.querySelectorAll('tr[data-product-id]'));
 	if (!rows.length) return;
 	let base = {};
 	let swapsOut = {};
@@ -2958,6 +3095,8 @@ function refreshVarianceDisplays() {
 		row.querySelector('.variance-peso').textContent = displayPeso.toFixed(2);
 		updateCellColors(row, data.theoEnding, displayVariance, displayPeso);
 	});
+	_hasActiveSwaps = Object.keys(swapsOut).length > 0;
+	mirrorRowsToFullscreen(null);
 }
 
 // ==== Auto-link reciprocal Swapping adjustments ====
@@ -3257,11 +3396,13 @@ function saveInventoryDraft() {
 if (!window._invensyncDraftLifecycleBound) {
 	window._invensyncDraftLifecycleBound = true;
 	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'hidden' && _rowTailTimer) flushRowTail();
 		if (document.visibilityState === 'hidden' && _saveDraftDebounceTimer) {
 			flushInventoryDraftNow();
 		}
 	});
 	window.addEventListener('pagehide', () => {
+		if (_rowTailTimer) flushRowTail();
 		if (_saveDraftDebounceTimer) {
 			flushInventoryDraftNow();
 		}
@@ -4349,6 +4490,8 @@ function toggleFullscreen() {
 		localStorage.removeItem('dailyCombinedFullscreen');
 		let modalContent = document.getElementById('modal-content');
 		if (modalContent) modalContent.innerHTML = '';
+		fullscreenOriginalRows = new Map();
+		fullscreenCloneRows = new Map();
 
 		observeRowVisibility(null, document.getElementById('invensyncTableBody'));
 	}
@@ -4356,6 +4499,56 @@ function toggleFullscreen() {
 
 
 
+
+function bindFullscreenDelegation(modalContent) {
+	if (!modalContent || modalContent.dataset.fsDelegated === '1') return;
+	modalContent.dataset.fsDelegated = '1';
+
+	let syncInput = function (event) {
+		let target = event.target;
+		if (!target || target.tagName !== 'INPUT') return;
+		if (!target.closest('tr[data-product-id]')) return;
+		let originalInput = resolveFullscreenOriginalInput(target);
+		if (!originalInput) {
+			let tableContainer = document.querySelector('#main-content .inventory-scroll-container');
+			let tr = target.closest('tr');
+			let td = target.closest('td');
+			let rowIndex = Array.from(tr.closest('tbody').querySelectorAll('tr')).indexOf(tr);
+			let cellIndex = Array.from(tr.querySelectorAll('td')).indexOf(td);
+			let originalRow = tableContainer?.querySelectorAll('table tbody tr')[rowIndex];
+			let originalCell = originalRow?.querySelectorAll('td')[cellIndex];
+			originalInput = originalCell ? originalCell.querySelector('input') : null;
+		}
+		if (originalInput && originalInput.value !== target.value) {
+			originalInput.value = target.value;
+			updateInventoryRow(originalInput);
+		}
+	};
+
+	let syncSelect = function (event) {
+		let target = event.target;
+		if (!target || target.tagName !== 'SELECT') return;
+		let tr = target.closest('tr');
+		let td = target.closest('td');
+		if (!tr || !td) return;
+		let tableContainer = document.querySelector('#main-content .inventory-scroll-container');
+		let rowIndex = Array.from(tr.closest('tbody').querySelectorAll('tr')).indexOf(tr);
+		let cellIndex = Array.from(tr.querySelectorAll('td')).indexOf(td);
+		let originalRow = tableContainer?.querySelectorAll('table tbody tr')[rowIndex];
+		let originalCell = originalRow?.querySelectorAll('td')[cellIndex];
+		let originalSelect = originalCell ? originalCell.querySelector('select') : null;
+		if (originalSelect) {
+			originalSelect.value = target.value;
+			originalSelect.dispatchEvent(new Event('change', {
+				bubbles: true
+			}));
+		}
+	};
+
+	modalContent.addEventListener('input', syncInput);
+	modalContent.addEventListener('change', syncInput);
+	modalContent.addEventListener('change', syncSelect);
+}
 
 function updateFullscreenContent() {
 	let modalContent = document.getElementById('modal-content');
@@ -4373,57 +4566,15 @@ function updateFullscreenContent() {
 		clonedTable.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
 
 
-		// Make inputs in cloned table functional
-		clonedTable.querySelectorAll('input').forEach(input => {
-			let syncToOriginal = function () {
-				let tr = this.closest('tr[data-product-id]');
-				let productId = tr?.dataset.productId;
-				let fieldCls = this.classList && this.classList.length ? this.classList[0] : '';
-				let originalInput = null;
-				if (productId && fieldCls) {
-					originalInput = document.querySelector(`#invensyncTableBody tr[data-product-id="${productId}"] .${fieldCls}`);
-				}
-				if (!originalInput) {
-					let rowIndex = Array.from(this.closest('tbody').querySelectorAll('tr')).indexOf(this.closest('tr'));
-					let cellIndex = Array.from(this.closest('tr').querySelectorAll('td')).indexOf(this.closest('td'));
-					let originalTable = tableContainer.querySelector('table');
-					let originalRow = originalTable?.querySelectorAll('tbody tr')[rowIndex];
-					let originalCell = originalRow?.querySelectorAll('td')[cellIndex];
-					originalInput = originalCell ? originalCell.querySelector('input') : null;
-				}
-				if (originalInput && originalInput.value !== this.value) {
-					originalInput.value = this.value;
-					updateInventoryRow(originalInput);
-				}
-			};
-
-			input.addEventListener('input', syncToOriginal);
-			input.addEventListener('change', syncToOriginal);
-		});
-
-		clonedTable.querySelectorAll('select').forEach(select => {
-			let syncToOriginal = function () {
-				let rowIndex = Array.from(this.closest('tbody').querySelectorAll('tr')).indexOf(this.closest('tr'));
-				let cellIndex = Array.from(this.closest('tr').querySelectorAll('td')).indexOf(this.closest('td'));
-
-				let originalTable = tableContainer.querySelector('table');
-				let originalRow = originalTable.querySelectorAll('tbody tr')[rowIndex];
-				if (originalRow) {
-					let originalCell = originalRow.querySelectorAll('td')[cellIndex];
-					let originalSelect = originalCell ? originalCell.querySelector('select') : null;
-					if (originalSelect) {
-						originalSelect.value = this.value;
-						originalSelect.dispatchEvent(new Event('change', {
-							bubbles: true
-						}));
-					}
-				}
-			};
-
-			select.addEventListener('change', syncToOriginal);
-		});
+		bindFullscreenDelegation(modalContent);
 
 		modalContent.appendChild(clonedTable);
+
+		fullscreenOriginalRows = new Map();
+		fullscreenCloneRows = new Map();
+		table.querySelectorAll('tbody tr[data-product-id]').forEach(tr => fullscreenOriginalRows.set(tr.dataset.productId, tr));
+		clonedTable.querySelectorAll('tbody tr[data-product-id]').forEach(tr => fullscreenCloneRows.set(tr.dataset.productId, tr));
+
 		attachEnterNavigation(modalContent);
 
 		// Inventory Adjustments: rebind product search/suggest in the cloned table

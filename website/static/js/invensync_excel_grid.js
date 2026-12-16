@@ -39,6 +39,8 @@
 	let liveCalcTimer = null;
 	let isDraggingRange = false;
 	let isDraggingFill = false;
+	let dragRowsCache = null;
+	let dragCellsCache = null;
 	let selectedCellsList = [];
 	let selectedHeadersList = [];
 	let fillPreviewList = [];
@@ -184,6 +186,7 @@
 
 	function getVisibleRows(table) {
 		if (!table) return [];
+		if (dragRowsCache && dragRowsCache.has(table)) return dragRowsCache.get(table);
 		let rows = table.querySelectorAll('tbody tr[data-product-id]');
 		let visible = [];
 		for (let i = 0; i < rows.length; i++) {
@@ -192,11 +195,13 @@
 				visible.push(tr);
 			}
 		}
+		if (dragRowsCache) dragRowsCache.set(table, visible);
 		return visible;
 	}
 
 	function getVisibleRowCells(tr) {
 		if (!tr) return [];
+		if (dragCellsCache && dragCellsCache.has(tr)) return dragCellsCache.get(tr);
 		let visible = [];
 		let firstTd = tr.querySelector('td:first-child');
 		if (firstTd && firstTd.style.display !== 'none' && !firstTd.classList.contains('hidden')) {
@@ -209,6 +214,7 @@
 				visible.push(td);
 			}
 		}
+		if (dragCellsCache) dragCellsCache.set(tr, visible);
 		return visible;
 	}
 
@@ -259,17 +265,64 @@
 		if (fillHandleEl.parentNode) fillHandleEl.parentNode.removeChild(fillHandleEl);
 	}
 
+	function markCellReadonly(td) {
+		let inp = getCellInput(td);
+		if (!inp || inp.readOnly || inp.disabled) {
+			td.classList.add('excel-cell-readonly');
+		} else {
+			td.classList.remove('excel-cell-readonly');
+		}
+	}
+
 	function refreshReadonlyMarkers(root) {
 		let cells = (root || document).querySelectorAll('tbody tr[data-product-id] td[data-field]');
 		for (let i = 0; i < cells.length; i++) {
-			let td = cells[i];
-			let inp = getCellInput(td);
-			if (!inp || inp.readOnly || inp.disabled) {
-				td.classList.add('excel-cell-readonly');
-			} else {
-				td.classList.remove('excel-cell-readonly');
-			}
+			markCellReadonly(cells[i]);
 		}
+	}
+
+	function watchGridContainer(container, onElementsAdded) {
+		let pendingRoots = new Set();
+		let pendingInputs = new Set();
+		let scheduled = false;
+		let observer = new MutationObserver((mutations) => {
+			for (let i = 0; i < mutations.length; i++) {
+				let m = mutations[i];
+				if (m.type === 'attributes') {
+					pendingInputs.add(m.target);
+					continue;
+				}
+				for (let j = 0; j < m.addedNodes.length; j++) {
+					let n = m.addedNodes[j];
+					if (n.nodeType === 1 && n !== fillHandleEl) pendingRoots.add(n);
+				}
+			}
+			if (!pendingRoots.size && !pendingInputs.size) return;
+			if (scheduled) return;
+			scheduled = true;
+			requestAnimationFrame(() => {
+				scheduled = false;
+				let roots = Array.from(pendingRoots);
+				let inputs = Array.from(pendingInputs);
+				pendingRoots.clear();
+				pendingInputs.clear();
+				if (roots.length && onElementsAdded) onElementsAdded();
+				for (let i = 0; i < roots.length; i++) {
+					if (roots[i].isConnected) refreshReadonlyMarkers(roots[i]);
+				}
+				for (let i = 0; i < inputs.length; i++) {
+					let td = inputs[i].closest ? inputs[i].closest('tbody tr[data-product-id] td[data-field]') : null;
+					if (td) markCellReadonly(td);
+				}
+			});
+		});
+		observer.observe(container, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['readonly', 'disabled']
+		});
+		return observer;
 	}
 
 	function updateFormulaBar(selectedCells) {
@@ -762,6 +815,8 @@
 			if (handle && activeCell) {
 				e.preventDefault();
 				isDraggingFill = true;
+				dragRowsCache = new Map();
+				dragCellsCache = new Map();
 				return;
 			}
 			let productTopTh = e.target.closest('thead tr:first-child th:first-child');
@@ -794,6 +849,8 @@
 				return;
 			}
 			isDraggingRange = true;
+			dragRowsCache = new Map();
+			dragCellsCache = new Map();
 		});
 
 		container.addEventListener('dblclick', (e) => {
@@ -885,6 +942,8 @@
 		}
 		isDraggingRange = false;
 		isDraggingFill = false;
+		dragRowsCache = null;
+		dragCellsCache = null;
 	});
 
 	document.addEventListener('keydown', (e) => {
@@ -1007,41 +1066,14 @@
 		let mainContent = document.getElementById('main-content');
 		if (mainContent) {
 			attachGridEvents(mainContent);
-			let rafPending = false;
-			let bodyObs = new MutationObserver((mutations) => {
-				// Ignore our own fill-handle append/remove
-				if (mutations.every(m => m.target.classList?.contains('excel-cell-active') || Array.from(m.addedNodes).concat(Array.from(m.removedNodes)).every(n => n === fillHandleEl))) {
-					return;
-				}
-				if (rafPending) return;
-				rafPending = true;
-				requestAnimationFrame(() => {
-					rafPending = false;
-					refreshReadonlyMarkers(mainContent);
-				});
-			});
-			bodyObs.observe(mainContent, {
-				childList: true,
-				subtree: true
-			});
+			watchGridContainer(mainContent, null);
 		}
 
 		let fsModal = document.getElementById('fullscreen-modal');
 		if (fsModal) {
-			let fsRafPending = false;
-			let obs = new MutationObserver(() => {
-				if (fsRafPending) return;
-				fsRafPending = true;
-				requestAnimationFrame(() => {
-					fsRafPending = false;
-					attachGridEvents(fsModal);
-					ensureFullscreenFormulaBar(fsModal);
-					refreshReadonlyMarkers(fsModal);
-				});
-			});
-			obs.observe(fsModal, {
-				childList: true,
-				subtree: true
+			watchGridContainer(fsModal, () => {
+				attachGridEvents(fsModal);
+				ensureFullscreenFormulaBar(fsModal);
 			});
 		}
 	}
