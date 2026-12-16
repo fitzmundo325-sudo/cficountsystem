@@ -178,7 +178,10 @@ def _get_wastage_amount_from_components(report):
 
 
 def _apply_taf_wastage_amounts(reports):
-    """Attach Wastage Transfer TAF totals to matching daily report rows."""
+    """Attach Wastage Transfer TAF totals (valued at SP) to matching daily report rows."""
+    from sqlalchemy.orm import selectinload
+    from .models import ProductAlias, ProductMaster
+
     report_keys = {
         (int(report.store_id), report.report_date)
         for report in reports
@@ -189,21 +192,58 @@ def _apply_taf_wastage_amounts(reports):
 
     store_ids = {store_id for store_id, _ in report_keys}
     report_dates = {report_date for _, report_date in report_keys}
-    taf_totals = {
-        (int(store_id), transaction_date): float(total_amount or 0)
-        for store_id, transaction_date, total_amount in (
-            db.session.query(
-                TafTransfer.store_id,
-                TafTransfer.transaction_date,
-                func.sum(TafTransfer.grand_total),
-            )
-            .filter(TafTransfer.store_id.in_(store_ids))
-            .filter(TafTransfer.transaction_date.in_(report_dates))
-            .filter(func.lower(func.trim(TafTransfer.transaction_type)) == 'wastage transfer')
-            .group_by(TafTransfer.store_id, TafTransfer.transaction_date)
+    transfers = (
+        TafTransfer.query
+        .options(selectinload(TafTransfer.items))
+        .filter(TafTransfer.store_id.in_(store_ids))
+        .filter(TafTransfer.transaction_date.in_(report_dates))
+        .filter(func.lower(func.trim(TafTransfer.transaction_type)) == 'wastage transfer')
+        .all()
+    )
+    if not transfers:
+        return
+
+    store_group_map = {
+        int(sid): store_group
+        for sid, store_group in (
+            db.session.query(Store.id, Store.store_group)
+            .filter(Store.id.in_(store_ids))
             .all()
         )
     }
+    products = ProductMaster.query.all()
+    product_by_id = {int(p.id): p for p in products if p.id is not None}
+    product_by_name = {}
+    for p in products:
+        norm = _normalize_product_name(p.description)
+        if norm and norm not in product_by_name:
+            product_by_name[norm] = p
+    alias_to_product = {}
+    for alias_row in ProductAlias.query.all():
+        norm_alias = _normalize_product_name(alias_row.normalized_alias or alias_row.alias_name)
+        prod = product_by_id.get(int(alias_row.product_master_id)) if alias_row.product_master_id else None
+        if norm_alias and prod and norm_alias not in alias_to_product:
+            alias_to_product[norm_alias] = prod
+
+    taf_totals = {}
+    for transfer in transfers:
+        sid = int(transfer.store_id)
+        key = (sid, transfer.transaction_date)
+        store_group = store_group_map.get(sid)
+        if transfer.items:
+            transfer_total = 0.0
+            for item in transfer.items:
+                qty = float(getattr(item, 'quantity', 0) or 0)
+                if qty == 0:
+                    continue
+                norm_item = _normalize_product_name(getattr(item, 'item_name', ''))
+                product = product_by_name.get(norm_item) or alias_to_product.get(norm_item)
+                sp_price = Store.price_for_product(product, store_group) if product else None
+                unit_price = float(sp_price) if (sp_price is not None and float(sp_price) > 0) else float(getattr(item, 'unit_cost', 0) or 0)
+                transfer_total += qty * unit_price
+        else:
+            transfer_total = float(getattr(transfer, 'grand_total', 0) or 0)
+        taf_totals[key] = taf_totals.get(key, 0.0) + transfer_total
 
     for report in reports:
         key = (int(report.store_id), report.report_date)
@@ -598,7 +638,7 @@ def _build_wastage_performance(reports, start_date, end_date, store_lookup=None)
         })
     per_store_rows = sorted(
         per_store_rows,
-        key=lambda row: (row.get('store_name') or '').lower()
+        key=lambda row: (-float(row.get('percent') or 0.0), (row.get('store_name') or '').lower())
     )
 
     per_store_total_gross = sum(float(row.get('gross_sales', 0) or 0) for row in per_store_rows)
@@ -1719,14 +1759,14 @@ def _parse_iso_date(value):
 
 
 def _get_dashboard_effective_today(now_manila=None):
-    """Return the effective dashboard date using a 10:00 PM Asia/Manila cutoff.
+    """Return the effective dashboard date using a 9:00 PM Asia/Manila cutoff.
 
-    Before 10:00 PM (hour < 22), the dashboard defaults to yesterday's date.
-    At or after 10:00 PM (hour >= 22), it switches to today's date.
+    Before 9:00 PM (hour < 21), the dashboard defaults to yesterday's date.
+    At or after 9:00 PM (hour >= 21), it switches to today's date.
     """
     if now_manila is None:
         now_manila = datetime.now(ZoneInfo('Asia/Manila'))
-    if now_manila.hour < 22:
+    if now_manila.hour < 21:
         return (now_manila - timedelta(days=1)).date()
     return now_manila.date()
 
