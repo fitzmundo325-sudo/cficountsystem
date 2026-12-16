@@ -1864,7 +1864,7 @@ def cluster_data_v2():
     _apply_pos_qty_from_pos_categories(reports)
     _apply_ending_inventory_from_invensync(reports)
     _apply_taf_wastage_amounts(reports)
-    consolidated_reports = _consolidate_cluster_reports_by_date(reports)
+    consolidated_reports = reports if scope['store_filter'] else _consolidate_cluster_reports_by_date(reports)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id.in_(store_ids),
@@ -10869,7 +10869,7 @@ def cluster_manager_cluster_data_v2():
     _apply_pos_qty_from_pos_categories(reports)
     _apply_ending_inventory_from_invensync(reports)
     _apply_taf_wastage_amounts(reports)
-    consolidated_reports = _consolidate_cluster_reports_by_date(reports)
+    consolidated_reports = reports if selected_store_id else _consolidate_cluster_reports_by_date(reports)
 
     targets = StoreTarget.query.filter(
         StoreTarget.store_id.in_(store_ids),

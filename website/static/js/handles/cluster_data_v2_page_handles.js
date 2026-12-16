@@ -54,9 +54,9 @@ let INVENTORY_FIELDS = [
 ];
 
 let SALES_EDITABLE = {
-  pos_gross_sales: {fields: ['pos_gross_sales'], border: false},
-  ci_regular_gross_sales: {fields: ['ci_regular_gross_sales'], border: false},
-  tc: {fields: ['pos_tc'], border: false}
+  pos_gross_sales: {fields: ['pos_gross_sales'], border: true},
+  ci_regular_gross_sales: {fields: ['ci_regular_gross_sales'], border: true},
+  tc: {fields: ['pos_tc'], border: true}
 };
 let AGGREGATOR_EDITABLE = buildSimpleEditable(fieldNames(AGGREGATOR_FIELDS));
 let SBI_EDITABLE = buildSimpleEditable(fieldNames(SBI_FIELDS));
