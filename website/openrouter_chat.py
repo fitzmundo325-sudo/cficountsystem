@@ -274,6 +274,9 @@ TOOL_GROUPS = {
             "For stores, skus, alerts and the comparison sections pass fields to keep only some columns; "
             "without fields you get a small sample plus available_fields, which lists the valid field names. "
             "For skus narrow the rows with groups or product_name. "
+            "For rankings such as the top wastage stores or SKUs, pass sort_by (name, sales, sold, wastage, wastage_qty, wastage_pct, ei, delivery, vs_tgt, vs_ly), "
+            "optionally sort_dir (desc by default, asc for name) and limit; stores and skus support different keys, "
+            "and skus are ranked across all groups, so the first rows are the overall top. "
             "Each call reads one date, so compare many dates sparingly."
         ),
         "tools": ["get_wow_data"],
@@ -2682,6 +2685,36 @@ def _tool_get_cluster_data(args, ctx):
 
 # WOW v2 Tool sets ==============
 
+# sort_by: (store field, SKU field), same keys as the wow_v2 endpoint
+WOW_SORT_FIELDS = {
+    "name": ("name", "description"),
+    "sales": ("actual", None),
+    "sold": ("sold_qty", "qty_sold"),
+    "wastage": ("wastage_peso", "wastage_amount"),
+    "wastage_qty": (None, "wastage_qty"),
+    "wastage_pct": ("wastage_pct", None),
+    "ei": ("ei_peso", "total_peso_srp"),
+    "delivery": ("delivery_tom", "delivery_tom_peso"),
+    "vs_tgt": ("vs_tgt_pct", None),
+    "vs_ly": ("vs_ly_pct", None),
+}
+
+
+def _wow_sort_flat(rows, key, descending):
+    filled = [r for r in rows if r[1].get(key) is not None]
+    empty = [r for r in rows if r[1].get(key) is None]
+
+    def sort_key(r):
+        v = r[1].get(key)
+        return (1, v.casefold()) if isinstance(v, str) else (0, v)
+
+    try:
+        filled.sort(key=sort_key, reverse=descending)
+    except TypeError:
+        return rows
+    return filled + empty
+
+
 def _wow_int(value, label):
     if value is None or value == "":
         return None, None
@@ -2708,7 +2741,7 @@ def _wow_rows(value, o):
     if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
         return value
     fields = o["fields"]
-    limit = MAX_WOW_ROWS if fields else PEEK_WOW_ROWS
+    limit = o["limit"] or (MAX_WOW_ROWS if fields else PEEK_WOW_ROWS)
     shown = value[:limit]
     out = {
         "total": len(value),
@@ -2717,7 +2750,7 @@ def _wow_rows(value, o):
         "rows": [_pick(r, fields) for r in shown] if fields else shown,
     }
     if len(value) > len(shown):
-        out["note"] = "More rows exist. Pass fields to keep only the columns you need."
+        out["note"] = "More rows exist. Pass limit, or fields to keep only the columns you need."
     return out
 
 
@@ -2725,7 +2758,7 @@ def _wow_skus(d, o):
     wanted = [w.lower() for w in o["groups"]]
     needle = (o["product_name"] or "").strip().lower()
     fields = o["fields"]
-    limit = MAX_WOW_ROWS if (wanted or needle or fields) else PEEK_WOW_ROWS
+    limit = o["limit"] or (MAX_WOW_ROWS if (wanted or needle or fields) else PEEK_WOW_ROWS)
 
     names = []
     rows = []
@@ -2742,6 +2775,9 @@ def _wow_skus(d, o):
                 continue
             rows.append((group, row))
 
+    if o["sort_sku"]:
+        rows = _wow_sort_flat(rows, o["sort_sku"][0], o["sort_sku"][1])
+
     shown = rows[:limit]
     out = {
         "groups": names,
@@ -2751,7 +2787,7 @@ def _wow_skus(d, o):
         "rows": [{"group": g, **(_pick(r, fields) if fields else r)} for g, r in shown],
     }
     if len(rows) > len(shown):
-        out["note"] = "More rows match. Narrow with groups, product_name or fields."
+        out["note"] = "More rows match. Narrow with groups, product_name, limit or fields."
     return out
 
 
@@ -2798,12 +2834,34 @@ def _tool_get_wow_data(args, ctx):
         "groups": _as_str_list(args.get("groups")),
         "product_name": str(args.get("product_name") or "").strip(),
         "fields": _as_str_list(args.get("fields")) or None,
+        "limit": None,
+        "sort_sku": None,
     }
+
+    limit, problem = _wow_int(args.get("limit"), "limit")
+    if problem:
+        return _tool_error(problem)
+    if limit:
+        opts["limit"] = max(1, min(limit, MAX_WOW_ROWS))
+
+    sort_by = str(args.get("sort_by") or "").strip().lower()
+    if sort_by and sort_by not in WOW_SORT_FIELDS:
+        return _tool_error("sort_by must be one of: " + ", ".join(WOW_SORT_FIELDS))
+    sort_dir = str(args.get("sort_dir") or "").strip().lower()
+    if sort_dir and sort_dir not in ("asc", "desc"):
+        return _tool_error("sort_dir must be asc or desc.")
+    if sort_by and not sort_dir:
+        sort_dir = "asc" if sort_by == "name" else "desc"
 
     role = _norm_role(ctx.get("user_role"))
     params = {}
     if date_str:
         params["date"] = date_str
+    if sort_by:
+        params["sort_by"] = sort_by
+        params["sort_dir"] = sort_dir
+        if WOW_SORT_FIELDS[sort_by][1]:
+            opts["sort_sku"] = (WOW_SORT_FIELDS[sort_by][1], sort_dir == "desc")
 
     store_name = (args.get("store_name") or "").strip() or None
     store_id = None
@@ -2866,6 +2924,16 @@ def _tool_get_wow_data(args, ctx):
                 return _tool_error(problem)
 
     data = {"cluster": raw.get("cluster"), "date": (raw.get("filters") or {}).get("date")}
+    if sort_by:
+        store_key, sku_key = WOW_SORT_FIELDS[sort_by]
+        data["sorted_by"] = {"sort_by": sort_by, "sort_dir": sort_dir}
+        notes = []
+        if "stores" in sections and not store_key:
+            notes.append(f"sort_by '{sort_by}' does not apply to stores, so they are not sorted by it.")
+        if "skus" in sections and not sku_key:
+            notes.append(f"sort_by '{sort_by}' does not apply to skus, so they are not sorted by it.")
+        if notes:
+            data["sort_note"] = " ".join(notes)
     for name in sections:
         data[name] = WOW_SECTIONS[name][1](raw, opts)
     return {"type": "success", "data": data}
@@ -3783,6 +3851,23 @@ TOOL_SPECS = [
                         "items": {"type": "string"},
                         "description": "Row sections (stores, skus, alerts, comparisons): keep just these fields of each row (names come from available_fields).",
                     },
+                    "sort_by": {
+                        "type": "string",
+                        "enum": list(WOW_SORT_FIELDS),
+                        "description": (
+                            "Sort the stores and skus sections. Stores support name, sales, sold, wastage, wastage_pct, ei, delivery, vs_tgt, vs_ly. "
+                            "Skus support name, sold, wastage, wastage_qty, ei, delivery and are ranked across all groups."
+                        ),
+                    },
+                    "sort_dir": {
+                        "type": "string",
+                        "enum": ["asc", "desc"],
+                        "description": "Sort direction. Defaults to desc, or asc for name.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": f"Row sections: return at most this many rows (max {MAX_WOW_ROWS}). Combine with sort_by for a top or bottom N.",
+                    },
                 },
                 "required": [],
             },
@@ -4494,7 +4579,8 @@ def _describe_call(name, args):
             or args.get("cluster_name") or (f"Cluster #{args['cluster_id']}" if args.get("cluster_id") else "War on Wastage")
         day = args.get("date")
         span = f" ({day})" if day else ""
-        return f"Checking War on Wastage data: {target}{span}"
+        rank = f", sorted by {args['sort_by']}" if args.get("sort_by") else ""
+        return f"Checking War on Wastage data: {target}{span}{rank}"
 
     # Charge Slips ==============
     
