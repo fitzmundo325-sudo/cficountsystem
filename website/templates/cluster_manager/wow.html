@@ -1,4 +1,4 @@
-{% extends "admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager', 'Area Manager'] and not force_cluster_sidebar|default(false)) else "base.html" %}
+{% extends "admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'] and not force_cluster_sidebar|default(false)) else "base.html" %}
 
 {% block title %}WOW (War on Wastage) - {{ cluster.name }}{% endblock %}
 
@@ -158,7 +158,7 @@
     </div>
 
     <div class="flex items-center gap-2.5">
-      {% if user and user.role in ['Superadmin', 'General Manager', 'Area Manager'] and force_cluster_sidebar|default(false) %}
+      {% if user and user.role in ['Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'] and force_cluster_sidebar|default(false) %}
       <a href="/admin/clusters" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600 transition-colors">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
         <span>Back to Clusters</span>

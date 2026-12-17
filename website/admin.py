@@ -310,7 +310,7 @@ def _resolve_dashboard_month_year(month_arg, year_arg):
 @admin.route('/admin/pos-sold')
 @login_required
 def pos_sold():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Admins, Superadmins, General Managers, and Auditors can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -640,7 +640,7 @@ def pos_sold():
 @login_required
 def export_pos_sold_excel():
     """Export POS Sold consolidated data to Excel - supports date range or all dates"""
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -1428,7 +1428,7 @@ def _clear_delivery_from_inventory_for_rso_records(store_id, report_date, rso_re
 @admin.route('/admin/delivery')
 @login_required
 def delivery():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Admins, Superadmins, General Managers, and Auditors can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -1628,7 +1628,7 @@ def delivery():
 @login_required
 def export_delivery_excel():
     """Export Delivery consolidated data to Excel - supports date range or all dates"""
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -2119,12 +2119,12 @@ def toggle_maintenance_mode():
 @admin.route('/admin/dashboard')
 @login_required
 def dashboard():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Admins, Superadmins, General Managers, and Auditors can access this page.', category='error')
         return redirect(url_for('views.home'))
 
     #redirect Admin Accounts to the new v2 dashboard
-    if current_user.role in ('Superadmin', 'Admin'):
+    if current_user.role in ('Superadmin', 'Admin', 'Operations Manager'):
         return redirect(url_for('views.v2_main'))
 
     month_arg = request.args.get('month')
@@ -2689,7 +2689,7 @@ def dashboard():
 @admin.route('/api/admin-dashboard-data')
 @login_required
 def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clusters', team_name_label=None):
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         return jsonify({'error': 'Access denied'}), 403
 
     from .views import (
@@ -5672,7 +5672,7 @@ def _build_admin_invensync_update_status(store_id, month_start, cutoff_date):
 @login_required
 def invensync():
     """Admin view for Invensync ending inventory from all stores"""
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
     
@@ -5785,7 +5785,7 @@ def invensync():
 def export_invensync_store_excel_v2(store_id):
     from flask import current_app
     try:
-        if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+        if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
             return {'type': 'error', 'message': 'Access denied.'}
 
         from sqlalchemy import func
@@ -6008,7 +6008,7 @@ def export_invensync_store_excel_v2(store_id):
 @login_required
 def export_invensync_excel():
     """Export InvenSync store summaries to Excel"""
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -6188,7 +6188,7 @@ def export_invensync_excel():
 def export_invensync_store_excel(store_id):
     """Export single store's InvenSync detail to Excel - supports single date, date range, or all dates"""
     try:
-        if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+        if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
             flash('Access denied.', category='error')
             return redirect(url_for('views.home'))
 
@@ -6420,7 +6420,7 @@ def export_invensync_store_excel(store_id):
 @admin.route('/admin/oracle')
 @login_required
 def admin_oracle():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -6513,7 +6513,7 @@ def admin_oracle():
     oracle_pending_approvals = [item for item in serialized_oracle_orders if item['status'] == 'pending']
     oracle_approval_history = [item for item in serialized_oracle_orders if item['status'] in ('approved', 'rejected') and item['reviewedAt']]
 
-    can_approve = current_user.role in ('Superadmin', 'Admin', 'General Manager', 'Area Manager')
+    can_approve = current_user.role in ('Superadmin', 'Admin', 'General Manager', 'Area Manager', 'Operations Manager')
 
     return render_template(
         'admin/oracle.html',

@@ -105,7 +105,7 @@ function loadInvenSyncData() {
 // --- Tab switching ---
 
 function initTabsFromRole() {
-    let restrictedRoles = ('General Manager', 'Auditor', 'Area Manager');
+    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager'];
     if (!restrictedRoles.includes(currentUserRole)) {
         document.getElementById('configTabBtn').style.display = '';
         document.getElementById('storeConfigTabBtn').style.display = '';
@@ -113,7 +113,7 @@ function initTabsFromRole() {
 }
 
 function switchInvenSyncTab(tab, pushState) {
-    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager'];
+    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager'];
     if (restrictedRoles.includes(currentUserRole) && (tab === 'config' || tab === 'store_config')) {
         tab = 'summary';
     }

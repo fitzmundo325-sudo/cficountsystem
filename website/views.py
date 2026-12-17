@@ -4524,6 +4524,8 @@ def home():
         return redirect(url_for('admin.dashboard'))
     if role == 'General Manager':
         return redirect(url_for('admin.dashboard'))
+    if role == 'Operations Manager':
+        return redirect(url_for('views.v2_main'))
     if role == 'Admin':
         return redirect(url_for('admin.users'))
     if role == 'Auditor':
@@ -5097,7 +5099,7 @@ def cluster_dashboard():
                            user=current_user,
                            cluster=cluster,
                            team_name=_get_team_name(cluster),
-                           force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager')),
+                           force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager')),
                            cluster_sidebar_cluster_id=cluster.id if role in ('Admin', 'Superadmin', 'General Manager') else '',
                            cluster_sidebar_stores=cluster_sidebar_stores,
                            sales_data=sales_data,
@@ -10401,7 +10403,7 @@ def submit_daily_report():
 @login_required
 def cluster_manager_raw_data():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -10574,7 +10576,7 @@ def cluster_manager_raw_data():
 @login_required
 def cluster_manager_cluster_data():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -10772,7 +10774,7 @@ today_day=today.day,
 @login_required
 def cluster_manager_cluster_data_export_excel():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -11415,7 +11417,7 @@ def cluster_manager_invensync():
     """Cluster Manager view for Invensync ending inventory from assigned stores only"""
     from datetime import date as _date
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
         
@@ -11489,7 +11491,7 @@ def cluster_manager_invensync():
         selected_date=selected_date.strftime('%Y-%m-%d'),
         today=_date.today().strftime('%Y-%m-%d'),
         cluster_sidebar_stores=cluster_sidebar_stores,
-        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager')),
+        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager')),
         cluster_sidebar_cluster_id=cluster.id if role in ('Admin', 'Superadmin', 'General Manager') else '',
     )
 
@@ -11749,7 +11751,7 @@ def store_manager_delete_oracle_order(order_id):
 @login_required
 def cluster_manager_decide_oracle_order(order_id):
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         return jsonify({'ok': False, 'error': 'Access denied'}), 403
     order = OracleOrder.query.get_or_404(order_id)
     store = Store.query.get(order.store_id)
@@ -12126,7 +12128,7 @@ def store_manager_export_oracle_daily_averages():
 @login_required
 def cluster_manager_cluster_sbase():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -12263,7 +12265,7 @@ def cluster_manager_cluster_sbase():
         cluster=cluster,
         team_name=_get_team_name(cluster),
         stores=stores,
-        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager')),
+        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager')),
         cluster_sidebar_cluster_id=cluster.id if role in ('Admin', 'Superadmin', 'General Manager') else '',
         cluster_sidebar_stores=cluster_sidebar_stores,
         current_month=current_month,
@@ -12507,7 +12509,7 @@ def update_report_value():
 def approve_report():
     """API endpoint to approve a report"""
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
     
     try:
@@ -15400,7 +15402,7 @@ def invensync_v2():
 @views.route('/store-manager/invensync_details_v2', methods=['GET'])
 @login_required
 def invensync_details_v2():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager','Store Manager', 'Cluster Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager', 'Store Manager', 'Cluster Manager'):
         flash('Access denied.', category='error')
         return redirect(url_for('views.home'))
 
@@ -15560,7 +15562,7 @@ def cluster_data_v2_page():
 
 
 
-INVENSYNC_CLUSTER_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager')
+INVENSYNC_CLUSTER_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager')
 
 
 def _resolve_cluster_for_invensync(user, cluster_id):
@@ -15630,7 +15632,7 @@ def cluster_manager_invensync_v2():
         'cluster_manager/invensync_v2.html',
         user=current_user,
         cluster=cluster,
-        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager')),
+        force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager')),
     )
 
 
@@ -15663,7 +15665,7 @@ def cluster_manager_cluster_sbase_v2():
     from .views import _get_area_manager_cluster_ids
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -15762,7 +15764,7 @@ def transaction_activity_form_v2_page():
 @login_required
 def cluster_manager_cluster_data_v2_page():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
         flash('Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.', category='error')
         return redirect(url_for('views.home'))
 
@@ -15882,7 +15884,7 @@ def _resolve_cluster_wow_scope(allow_default_first=False):
     """Resolve (cluster, stores, error_response) for Cluster Manager / Admin WOW routes."""
     from types import SimpleNamespace
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
         flash('Access denied.', category='error')
         return None, None, redirect(url_for('views.home'))
 
@@ -15977,7 +15979,7 @@ def _get_accessible_wow_clusters():
     """Return ordered list of clusters the current user can switch between in WOW."""
     from .models import Cluster
     role = (current_user.role or '').strip()
-    if role in ('Admin', 'Superadmin', 'General Manager'):
+    if role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager'):
         return Cluster.query.order_by(Cluster.name.asc()).all()
     if role == 'Area Manager':
         allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
@@ -16882,7 +16884,7 @@ def cluster_manager_wow_save_delivery_tomorrow():
     from .models import Cluster, Store, ProductMaster, WowDeliveryTomorrow
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
 
     data = request.get_json(silent=True) or {}

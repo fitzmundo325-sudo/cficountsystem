@@ -507,7 +507,7 @@ def _cached_product_masters():
 def invensync_transfer_trace():
     """Return the TafTransfer records behind a Trans-In / Trans-Out cell.
     Admin roles only."""
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         return jsonify({'ok': False, 'message': 'Access denied.'}), 403
 
     store_id = request.args.get('store_id', type=int)
@@ -1178,13 +1178,13 @@ def get_price_history_by_product_id():
 # ================================
 
 
-CLUSTER_VIEW_ROLES = ('Superadmin', 'Admin', 'General Manager')
+CLUSTER_VIEW_ROLES = ('Superadmin', 'Admin', 'General Manager', 'Operations Manager')
 CLUSTER_MANAGE_ROLES = ('Superadmin', 'Admin')
 
 @api_handles.route('/clusters_list_admin', methods=['POST','GET'])
 @login_required
 def list_clusters_admin():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager'):
+    if current_user.role not in CLUSTER_VIEW_ROLES:
         return jsonify({ 'type': 'error', 'message': 'Access denied.' }), 403
 
     can_manage = current_user.role in ('Superadmin', 'Admin')
@@ -1453,7 +1453,7 @@ def clusters_managers_admin():
 @api_handles.route('/clusters_stores_list', methods=['POST', 'GET'])
 @login_required
 def clusters_stores_list():
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager'):
+    if current_user.role not in CLUSTER_VIEW_ROLES:
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
 
     can_manage = current_user.role in ('Superadmin', 'Admin')
@@ -1766,12 +1766,9 @@ def _cd_resolve_scope():
     from .views import _get_area_manager_cluster_ids, _apply_store_scope_filter
 
     role = (current_user.role or '').strip()
-    
-    if current_user.role not in ('Superadmin', 'Admin'):
-        return {'type': 'error', 'message': 'Access denied.'}
-    
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager'):
-        return None, {'type': 'error', 'message': 'Access denied. Only Cluster Managers, Area Managers, Admins, and General Managers can access this page.'}
+
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
+        return None, {'type': 'error', 'message': 'Access denied. Only Cluster Managers, Area Managers, Admins, General Managers, and Operations Managers can access this page.'}
 
     cluster_id = request.form.get('cluster_id', type=int) or request.args.get('cluster_id', type=int)
 
@@ -3783,7 +3780,7 @@ def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_dat
 @login_required
 def get_invensync_data():
 
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         return {'type': 'error', 'message': 'Access denied.'}
 
     from .views import (
@@ -4399,7 +4396,7 @@ def _serialize_product_row(product, inv_item):
 @login_required
 def get_invensync_detail_data():
     """Fetch all data needed to render the InvenSync per-store/date detail page (v2)."""
-    if current_user.role not in ['Store Manager', 'Inventory Staff', 'Cluster Manager', 'Admin', 'Superadmin', 'Auditor', 'Area Manager']:
+    if current_user.role not in ['Store Manager', 'Inventory Staff', 'Cluster Manager', 'Admin', 'Superadmin', 'Auditor', 'Area Manager', 'Operations Manager']:
         return {'type': 'error', 'message': 'Access denied.'}
 
     if current_user.role == 'Inventory Staff':
@@ -5954,7 +5951,7 @@ def purge_audit_logs():
 # ================================
 # POS Sold Section Start
 # ================================
-POS_SOLD_ROLES = ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager')
+POS_SOLD_ROLES = ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager')
 POS_SOLD_READONLY_ROLES = ('Auditor', 'Area Manager')
 
 POS_SOLD_CONSOLIDATED_SORT = {
@@ -7649,7 +7646,7 @@ _POS_QTY_FIELDS = {
 @api_handles.route('/admin_dashboard_data', methods=['POST','GET'])
 @login_required
 def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clusters', team_name_label=None):
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'):
+    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
         return jsonify({'error': 'Access denied'}), 403
 
     from .views import (
@@ -10737,9 +10734,9 @@ def get_cluster_invensync_data():
 
 
 
-CD_ALLOWED_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager')
-CD_SIDEBAR_ROLES = ('Admin', 'Superadmin', 'General Manager', 'Area Manager')
-CD_BACK_BUTTON_ROLES = ('Superadmin', 'General Manager', 'Area Manager')
+CD_ALLOWED_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager')
+CD_SIDEBAR_ROLES = ('Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager')
+CD_BACK_BUTTON_ROLES = ('Superadmin', 'General Manager', 'Area Manager', 'Operations Manager')
 
 CD_REPORT_FIELDS = (
     'pos_gross_sales', 'ci_regular_gross_sales', 'pos_net_sales', 'ci_regular_net_sales', 'pos_tc', 'ci_tc',
@@ -11615,7 +11612,7 @@ def wow_v2_data():
     )
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
 
     area_id = request.args.get('area_id', type=int)

@@ -1,4 +1,4 @@
-{% extends "base_headless.html" if request.args.get('embedded') == '1' else ("admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager', 'Area Manager'] and not force_cluster_sidebar|default(false)) else "base.html") %}
+{% extends "base_headless.html" if request.args.get('embedded') == '1' else ("admin_base.html" if (user and user.role in ['Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'] and not force_cluster_sidebar|default(false)) else "base.html") %}
 
 {% block title %}WOW (War on Wastage) - {{ cluster.name }}{% endblock %}
 
