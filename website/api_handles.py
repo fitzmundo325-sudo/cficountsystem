@@ -8,6 +8,9 @@ from flask import Blueprint, render_template, request, flash, jsonify, Flask, ur
 from flask_login import login_required, current_user
 from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract
 
+from datetime import date as _date, datetime as _dt, timedelta as _timedelta
+from types import SimpleNamespace
+
 from sqlalchemy.orm import aliased, selectinload
 from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
@@ -29,6 +32,7 @@ from dotenv import load_dotenv
 from . import db, cache
 from datetime import datetime, date, timedelta, timezone
 from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer, RsoDeliveryDraft
+
 from .views import (
     _resolve_pos_sold_master_id_batch,
     _resolve_bitbit_6s_pos_sold_rule,
@@ -100,6 +104,13 @@ from .views import (
     _get_team_name,
     _build_cluster_sidebar_stores,
     
+    
+    _get_area_manager_cluster_ids,
+    _apply_store_scope_filter,
+    _get_team_name,
+    _build_wow_data,
+    _build_wow_cluster_comparison,
+    _build_wow_area_comparison,
     
 )
 
@@ -11582,35 +11593,49 @@ def cluster_manager_cluster_sbase_data():
 
 
 # ================================
-# Other Section
-# ================================
-def is_admin(silent=False):
-    if current_user.type == 1 or current_user.type == '1':
-        return 1
-    else:
-        return 0
-
-# ================================
-# Other Section End
+# nWoW API
 # ================================
 
+# sort_by: (store field, SKU field)
+WOW_SORT_FIELDS = {
+    'name': ('name', 'description'),
+    'sales': ('actual', None),
+    'sold': ('sold_qty', 'qty_sold'),
+    'wastage': ('wastage_peso', 'wastage_amount'),
+    'wastage_qty': (None, 'wastage_qty'),
+    'wastage_pct': ('wastage_pct', None),
+    'ei': ('ei_peso', 'total_peso_srp'),
+    'delivery': ('delivery_tom', 'delivery_tom_peso'),
+    'vs_tgt': ('vs_tgt_pct', None),
+    'vs_ly': ('vs_ly_pct', None),
+}
 
-@api_handles.route('/wow_v2', methods=['GET'])
+
+def _sort_rows(rows, sort_by, descending=False):
+    rows = list(rows or [])
+    if not sort_by:
+        return rows
+
+    def value_of(row):
+        if isinstance(row, dict):
+            return row.get(sort_by)
+        return getattr(row, sort_by, None)
+
+    def sort_key(row):
+        value = value_of(row)
+        if isinstance(value, str):
+            return (1, value.casefold())
+        return (0, value)
+
+    filled = [r for r in rows if value_of(r) is not None]
+    empty = [r for r in rows if value_of(r) is None]
+    filled.sort(key=sort_key, reverse=descending)
+    return filled + empty
+
+
+@api_handles.route('/wow_v2', methods=['GET','POST'])
 @login_required
 def wow_v2_data():
-    """JSON API for Cluster Manager WOW v2."""
-    from datetime import date as _date, datetime as _dt, timedelta as _timedelta
-    from types import SimpleNamespace
-    from .models import Cluster, Store, User
-    from .views import (
-        _get_area_manager_cluster_ids,
-        _apply_store_scope_filter,
-        _get_team_name,
-        _build_wow_data,
-        _build_wow_cluster_comparison,
-        _build_wow_area_comparison,
-    )
-
     role = (current_user.role or '').strip()
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
@@ -11700,6 +11725,13 @@ def wow_v2_data():
 
     from .views import _build_wow_area_comparison
     cluster_comp = _build_wow_cluster_comparison(selected_date)
+    area_comp = _build_wow_area_comparison(cluster_comp)
+
+    sort_by = (request.args.get('sort_by') or '').strip().lower()
+    store_key, sku_key = WOW_SORT_FIELDS.get(sort_by, (None, None))
+    default_dir = 'asc' if sort_by == 'name' else 'desc'
+    descending = (request.args.get('sort_dir') or default_dir).strip().lower() == 'desc'
+
     return jsonify({
         'type': 'success',
         'cluster': {'id': cluster.id, 'name': cluster.name, 'team_name': _get_team_name(cluster)},
@@ -11709,6 +11741,8 @@ def wow_v2_data():
             'date_display': selected_date.strftime('%b %d, %Y'),
             'next_date_display': wow['next_date'].strftime('%b %d, %Y'),
             'store_id': store_filter,
+            'sort_by': sort_by if sort_by in WOW_SORT_FIELDS else '',
+            'sort_dir': 'desc' if descending else 'asc',
         },
         'labels': {
             'd2': f"{d2_dt.month}/{d2_dt.day}/{d2_dt.year}",
@@ -11718,15 +11752,32 @@ def wow_v2_data():
         },
         'cluster_kpis': wow['cluster_kpis'],
         'cluster_conso': wow['cluster_conso'],
-        'store_summaries': wow['store_summaries'],
+        'store_summaries': _sort_rows(wow['store_summaries'], store_key, descending),
         'grouped_sku_rows': [
-            {'group': grp, 'items': items}
+            {'group': grp, 'items': _sort_rows(items, sku_key, descending)}
             for grp, items in wow['grouped_sku_rows']
         ],
         'alerts': wow['alerts'],
         'trend_7d': wow['trend_7d'],
         'cluster_comparison': cluster_comp,
-        'area_comparison': _build_wow_area_comparison(cluster_comp),
+        'area_comparison': area_comp,
     })
 
 
+# ================================
+# nWoW API end
+# ================================
+
+
+# ================================
+# Other Section
+# ================================
+def is_admin(silent=False):
+    if current_user.type == 1 or current_user.type == '1':
+        return 1
+    else:
+        return 0
+
+# ================================
+# Other Section End
+# ================================
