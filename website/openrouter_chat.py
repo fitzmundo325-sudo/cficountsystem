@@ -48,6 +48,8 @@ CLUSTER_ORACLE_DAILY_AVERAGES_PATH = "/apis/cluster_oracle_daily_averages"
 STORE_DASHBOARD_PATH = "/apis/general_dashboard_data" # for Store Manager
 CM_DASHBOARD_PATH = "/apis/cluster_dashboard_v2" # for Cluster Manager
 
+WOW_V2_PATH = "/apis/wow_v2"
+
 
 MAX_MESSAGES = 40
 MAX_TOOL_ROUNDS = 12
@@ -60,6 +62,8 @@ MAX_ASK_CHOICES = 5
 MAX_ASK_REASON = 1200
 MAX_INVENSYNC_ROWS = 120
 PEEK_INVENSYNC_ROWS = 20
+MAX_WOW_ROWS = 120
+PEEK_WOW_ROWS = 25
 MAX_REQUEST_BYTES = 20 * 1024 * 1024
 MAX_IMAGES_PER_MESSAGE = 4
 MAX_HISTORY_IMAGES = 4
@@ -257,6 +261,32 @@ TOOL_GROUPS = {
         ],
     },
     
+    "wow": {
+        "summary": "WOW (War on Wastage) report for one date, use it for wastage questions: cluster KPIs, consolidated figures, per-store summaries, SKU rows by group, alerts, 7-day trend, cluster and area comparisons",
+        "guide": (
+            "WOW means War on Wastage. Use get_wow_data for the War on Wastage report of one date (YYYY-MM-DD; omit for yesterday). "
+            "Cluster Managers and Store Managers always get their own cluster or store. "
+            "Admin, Superadmin, General Manager and Area Manager get all clusters when none is given; "
+            "pass cluster_id or cluster_name for one cluster (Cluster 1 means the cluster named Cluster 1, not ID 1; "
+            "if unsure, load pos_sold and call get_pos_sold_filters), or area_id (an Area Manager's user ID) to limit to that area's clusters. "
+            "Pass store_id or store_name for one store inside the scope. "
+            "Request only the sections you need, starting with overview and kpis. "
+            "For stores, skus, alerts and the comparison sections pass fields to keep only some columns; "
+            "without fields you get a small sample plus available_fields, which lists the valid field names. "
+            "For skus narrow the rows with groups or product_name. "
+            "Each call reads one date, so compare many dates sparingly."
+        ),
+        "tools": ["get_wow_data"],
+        "allowed_user_roles": [
+            "Superadmin",
+            "Admin",
+            "General Manager",
+            "Area Manager",
+            "Cluster Manager",
+            "Store Manager",
+        ],
+    },
+
     "excel_export": {
         "summary": "generate downloadable, styled multi-sheet Excel (.xlsx) files from numbers already retrieved",
         "guide": (
@@ -2650,6 +2680,199 @@ def _tool_get_cluster_data(args, ctx):
         "data": {"start_date": s.isoformat(), "end_date": e.isoformat(), "months": result},
     }
 
+# WOW v2 Tool sets ==============
+
+def _wow_int(value, label):
+    if value is None or value == "":
+        return None, None
+    try:
+        return int(value), None
+    except (TypeError, ValueError):
+        return None, f"{label} must be a whole number."
+
+
+def _wow_text_match(row, needle):
+    return any(needle in v.lower() for v in row.values() if isinstance(v, str))
+
+
+def _wow_overview(d, o):
+    return {
+        "cluster": d.get("cluster"),
+        "filters": d.get("filters"),
+        "labels": d.get("labels"),
+        "stores": d.get("stores"),
+    }
+
+
+def _wow_rows(value, o):
+    if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
+        return value
+    fields = o["fields"]
+    limit = MAX_WOW_ROWS if fields else PEEK_WOW_ROWS
+    shown = value[:limit]
+    out = {
+        "total": len(value),
+        "returned": len(shown),
+        "available_fields": sorted(shown[0]) if shown else [],
+        "rows": [_pick(r, fields) for r in shown] if fields else shown,
+    }
+    if len(value) > len(shown):
+        out["note"] = "More rows exist. Pass fields to keep only the columns you need."
+    return out
+
+
+def _wow_skus(d, o):
+    wanted = [w.lower() for w in o["groups"]]
+    needle = (o["product_name"] or "").strip().lower()
+    fields = o["fields"]
+    limit = MAX_WOW_ROWS if (wanted or needle or fields) else PEEK_WOW_ROWS
+
+    names = []
+    rows = []
+    for block in d.get("grouped_sku_rows") or []:
+        if not isinstance(block, dict):
+            continue
+        group = str(block.get("group") or "")
+        items = [i for i in block.get("items") or [] if isinstance(i, dict)]
+        names.append({"group": group, "items": len(items)})
+        if wanted and not any(w in group.lower() for w in wanted):
+            continue
+        for row in items:
+            if needle and not _wow_text_match(row, needle):
+                continue
+            rows.append((group, row))
+
+    shown = rows[:limit]
+    out = {
+        "groups": names,
+        "total_matching": len(rows),
+        "returned": len(shown),
+        "available_fields": sorted(shown[0][1]) if shown else [],
+        "rows": [{"group": g, **(_pick(r, fields) if fields else r)} for g, r in shown],
+    }
+    if len(rows) > len(shown):
+        out["note"] = "More rows match. Narrow with groups, product_name or fields."
+    return out
+
+
+WOW_SECTIONS = {
+    "overview": ("cluster, filters (selected date and store), date labels and the stores in scope with their IDs", _wow_overview),
+    "kpis": ("cluster-level KPIs", lambda d, o: d.get("cluster_kpis")),
+    "conso": ("cluster consolidated figures", lambda d, o: d.get("cluster_conso")),
+    "stores": ("per-store summaries; pass fields to keep only some columns", lambda d, o: _wow_rows(d.get("store_summaries"), o)),
+    "skus": ("SKU rows grouped by product group; narrow with groups, product_name and fields", _wow_skus),
+    "alerts": ("alerts raised for the day; pass fields to keep only some columns", lambda d, o: _wow_rows(d.get("alerts"), o)),
+    "trend": ("7-day trend", lambda d, o: d.get("trend_7d")),
+    "cluster_comparison": ("comparison across clusters; pass fields to keep only some columns", lambda d, o: _wow_rows(d.get("cluster_comparison"), o)),
+    "area_comparison": ("comparison across areas; pass fields to keep only some columns", lambda d, o: _wow_rows(d.get("area_comparison"), o)),
+}
+
+
+def _wow_fetch(ctx, params):
+    cache = ctx.setdefault("wow_cache", {})
+    key = tuple(sorted((k, str(v)) for k, v in params.items()))
+    raw = cache.get(key)
+    if raw is None:
+        raw, problem = _fetch_internal_api(ctx, WOW_V2_PATH, params)
+        if problem:
+            return None, problem
+        cache[key] = raw
+    return raw, None
+
+
+def _tool_get_wow_data(args, ctx):
+    date_str = args.get("date") or None
+    if date_str:
+        problem = _check_dates(date_str, date_str)
+        if problem:
+            return _tool_error(problem)
+
+    sections = args.get("sections")
+    if isinstance(sections, str):
+        sections = [sections]
+    if not isinstance(sections, list):
+        sections = []
+    sections = [x for x in dict.fromkeys(sections) if x in WOW_SECTIONS] or ["overview", "kpis"]
+
+    opts = {
+        "groups": _as_str_list(args.get("groups")),
+        "product_name": str(args.get("product_name") or "").strip(),
+        "fields": _as_str_list(args.get("fields")) or None,
+    }
+
+    role = _norm_role(ctx.get("user_role"))
+    params = {}
+    if date_str:
+        params["date"] = date_str
+
+    store_name = (args.get("store_name") or "").strip() or None
+    store_id = None
+
+    if role not in ("cluster manager", "store manager"):
+        cluster_id, problem = _wow_int(args.get("cluster_id"), "cluster_id")
+        if problem:
+            return _tool_error(problem)
+        area_id, problem = _wow_int(args.get("area_id"), "area_id")
+        if problem:
+            return _tool_error(problem)
+
+        cluster_name = (args.get("cluster_name") or "").strip() or None
+        if cluster_name and not cluster_id and not args.get("all_clusters"):
+            filters_data, problem = _fetch_internal_api(ctx, POS_FILTERS_PATH, {})
+            if problem:
+                return _tool_error(
+                    f"Could not look up cluster '{cluster_name}': {problem} Pass cluster_id or all_clusters instead."
+                )
+            clusters = filters_data.get("clusters") or []
+            matched = _match_entity_by_name(clusters, cluster_name)
+            if not matched:
+                return _tool_error(
+                    f"Could not find cluster matching '{cluster_name}'. Available clusters: {json.dumps(clusters)}"
+                )
+            cluster_id = matched["id"]
+
+        if cluster_id:
+            params["cluster_id"] = cluster_id
+        elif args.get("all_clusters"):
+            params["cluster_id"] = "all"
+        if area_id:
+            params["area_id"] = area_id
+
+    if role != "store manager":
+        store_id, problem = _wow_int(args.get("store_id"), "store_id")
+        if problem:
+            return _tool_error(problem)
+
+    raw, problem = _wow_fetch(ctx, params)
+    if problem:
+        return _tool_error(problem)
+
+    if role != "store manager":
+        stores = raw.get("stores") or []
+        if store_name and not store_id:
+            matched = _match_entity_by_name(stores, store_name)
+            if not matched:
+                return _tool_error(
+                    f"Could not find store matching '{store_name}' in this scope. Available stores: {json.dumps(stores)}"
+                )
+            store_id = matched["id"]
+        if store_id:
+            if store_id not in {s.get("id") for s in stores}:
+                return _tool_error(
+                    f"Store {store_id} is not in this scope. Available stores: {json.dumps(stores)}"
+                )
+            raw, problem = _wow_fetch(ctx, {**params, "store_id": store_id})
+            if problem:
+                return _tool_error(problem)
+
+    data = {"cluster": raw.get("cluster"), "date": (raw.get("filters") or {}).get("date")}
+    for name in sections:
+        data[name] = WOW_SECTIONS[name][1](raw, opts)
+    return {"type": "success", "data": data}
+
+# WOW v2 Tool sets End ==============
+
+
 # Chart Toolsets ===========
 
 CHART_TYPES = (
@@ -3520,6 +3743,52 @@ TOOL_SPECS = [
         },
     },
     
+    # WOW v2 tool spec =======================
+    {
+        "type": "function",
+        "function": {
+            "name": "get_wow_data",
+            "description": (
+                "Read the WOW (War on Wastage) report for one date. Choose only the sections needed. Sections: "
+                + "; ".join(f"{name} = {desc}" for name, (desc, _) in WOW_SECTIONS.items())
+                + ". Cluster Managers and Store Managers get their own cluster or store; "
+                "other roles get all clusters unless cluster_id, cluster_name or area_id is passed."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "date": {"type": "string", "description": "Report date, YYYY-MM-DD (defaults to yesterday)"},
+                    "cluster_id": {"type": "integer", "description": "Cluster ID (Admin, Superadmin, General Manager, Area Manager)"},
+                    "cluster_name": {"type": "string", "description": "Cluster name (if cluster_id is unknown)"},
+                    "all_clusters": {"type": "boolean", "description": "Set true for all clusters in scope (the default when no cluster is given)"},
+                    "area_id": {"type": "integer", "description": "User ID of an Area Manager, to limit to that area's clusters"},
+                    "store_id": {"type": "integer", "description": "Optional store ID inside the scope"},
+                    "store_name": {"type": "string", "description": "Optional store name (if store_id is unknown)"},
+                    "sections": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": list(WOW_SECTIONS)},
+                        "description": "Sections to return. Defaults to overview and kpis.",
+                    },
+                    "groups": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Skus section only: keep rows of these product groups (name or part of it).",
+                    },
+                    "product_name": {
+                        "type": "string",
+                        "description": "Skus section only: keep rows where any text field contains this text.",
+                    },
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Row sections (stores, skus, alerts, comparisons): keep just these fields of each row (names come from available_fields).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+
     # Charge Slips tool spec =======================
     {
         "type": "function",
@@ -4106,6 +4375,7 @@ TOOL_FUNCS = {
     "get_delivery_review": _tool_get_delivery_review,
 
     "get_invensync_detail": _tool_get_invensync_detail,
+    "get_wow_data": _tool_get_wow_data,
     
     # Charge Slips Func
     "get_charge_slips_filters": _tool_get_charge_slips_filters,
@@ -4218,6 +4488,13 @@ def _describe_call(name, args):
         span = f" ({day})" if day else ""
         return f"Checking InvenSync inventory: {target}{span}"
     
+
+    if name == "get_wow_data":
+        target = args.get("store_name") or (f"Store #{args['store_id']}" if args.get("store_id") else None) \
+            or args.get("cluster_name") or (f"Cluster #{args['cluster_id']}" if args.get("cluster_id") else "War on Wastage")
+        day = args.get("date")
+        span = f" ({day})" if day else ""
+        return f"Checking War on Wastage data: {target}{span}"
 
     # Charge Slips ==============
     

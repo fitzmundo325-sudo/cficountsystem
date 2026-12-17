@@ -8,6 +8,9 @@ from flask import Blueprint, render_template, request, flash, jsonify, Flask, ur
 from flask_login import login_required, current_user
 from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract
 
+from datetime import date as _date, datetime as _dt, timedelta as _timedelta
+from types import SimpleNamespace
+
 from sqlalchemy.orm import aliased, selectinload
 from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
@@ -29,6 +32,7 @@ from dotenv import load_dotenv
 from . import db, cache
 from datetime import datetime, date, timedelta, timezone
 from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer, RsoDeliveryDraft
+
 from .views import (
     _resolve_pos_sold_master_id_batch,
     _resolve_bitbit_6s_pos_sold_rule,
@@ -100,6 +104,13 @@ from .views import (
     _get_team_name,
     _build_cluster_sidebar_stores,
     
+    
+    _get_area_manager_cluster_ids,
+    _apply_store_scope_filter,
+    _get_team_name,
+    _build_wow_data,
+    _build_wow_cluster_comparison,
+    _build_wow_area_comparison,
     
 )
 
@@ -11585,35 +11596,12 @@ def cluster_manager_cluster_sbase_data():
 
 
 # ================================
-# Other Section
-# ================================
-def is_admin(silent=False):
-    if current_user.type == 1 or current_user.type == '1':
-        return 1
-    else:
-        return 0
-
-# ================================
-# Other Section End
+# nWoW API
 # ================================
 
-
-@api_handles.route('/wow_v2', methods=['GET'])
+@api_handles.route('/wow_v2', methods=['GET','POST'])
 @login_required
 def wow_v2_data():
-    """JSON API for Cluster Manager WOW v2."""
-    from datetime import date as _date, datetime as _dt, timedelta as _timedelta
-    from types import SimpleNamespace
-    from .models import Cluster, Store, User
-    from .views import (
-        _get_area_manager_cluster_ids,
-        _apply_store_scope_filter,
-        _get_team_name,
-        _build_wow_data,
-        _build_wow_cluster_comparison,
-        _build_wow_area_comparison,
-    )
-
     role = (current_user.role or '').strip()
     if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
@@ -11733,3 +11721,22 @@ def wow_v2_data():
     })
 
 
+
+
+# ================================
+# nWoW API end
+# ================================
+
+
+# ================================
+# Other Section
+# ================================
+def is_admin(silent=False):
+    if current_user.type == 1 or current_user.type == '1':
+        return 1
+    else:
+        return 0
+
+# ================================
+# Other Section End
+# ================================
