@@ -351,6 +351,7 @@ function showLoadError(message) {
 	showToast(message, 'error');
 }
 
+
 async function loadOracleData() {
 	let params = new URLSearchParams();
 	if (ORACLE_STORE_ID) params.set('store_id', ORACLE_STORE_ID);

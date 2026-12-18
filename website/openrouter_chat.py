@@ -248,6 +248,7 @@ TOOL_GROUPS = {
             "Use get_oracle_data (Store Manager, Admin, Superadmin) for raw ordering snapshots (stock, deliveries, POS sales, bulk orders, buffers, order history). "
             "Use get_oracle_daily_averages (all Oracle roles) for 4-week vs previous 4-week weekday averages and trends. "
             "Store Managers can omit store_id; other roles pass store_id or store_name."
+            "If current role is not a Store Manager, you will need to get store id if a store name is provided. If role is Cluster Manager you can use get_cm_dashboard_data tool to get ids "
         ),
         "tools": ["get_oracle_order_suggestions", "get_oracle_data", "get_oracle_daily_averages"],
         "allowed_user_roles": [
@@ -1320,7 +1321,7 @@ def _tool_get_taf_transfers(args, ctx):
 
 # Oracle Tool sets Start ===============
 
-ORACLE_DATA_ROLES = {"store manager", "superadmin", "admin"}
+ORACLE_DATA_ROLES = {"store manager", "superadmin", "admin", "cluster manager"}
 ORACLE_CLUSTER_AVG_ROLES = {
     "cluster manager",
     "admin",
@@ -4028,7 +4029,7 @@ TOOL_SPECS = [
                 "Read Oracle ordering snapshot for one store on a date (Store Manager, Admin, Superadmin). "
                 "Choose only the sections needed. Sections: "
                 + "; ".join(f"{name} = {desc}" for name, (desc, _) in ORACLE_DATA_SECTIONS.items())
-                + ". Store Managers may omit store_id; Admins/Superadmins must pass store_id or store_name."
+                + ". Store Managers may omit store_id; Admins/Superadmins Cluster Manasger must pass store_id or store_name."
             ),
             "parameters": {
                 "type": "object",

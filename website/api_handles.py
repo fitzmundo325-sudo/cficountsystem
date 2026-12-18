@@ -5529,7 +5529,7 @@ def get_oracle_data():
         if role == 'Cluster Manager':
             cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
             if not cluster or store.cluster_id != cluster.id:
-                return {'type': 'error', 'message': 'Access denied.'}
+                return {'type': 'error', 'message': 'Access denied. Store not assigned to you.'}
     else:
         return {'type': 'error', 'message': 'Access denied.'}
 
