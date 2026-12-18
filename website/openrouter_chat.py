@@ -50,6 +50,8 @@ CM_DASHBOARD_PATH = "/apis/cluster_dashboard_v2" # for Cluster Manager
 
 WOW_V2_PATH = "/apis/wow_v2"
 
+STORES_PATH = "/apis/stores"
+
 
 MAX_MESSAGES = 40
 MAX_TOOL_ROUNDS = 12
@@ -64,6 +66,8 @@ MAX_INVENSYNC_ROWS = 120
 PEEK_INVENSYNC_ROWS = 20
 MAX_WOW_ROWS = 120
 PEEK_WOW_ROWS = 25
+MAX_STORE_ROWS = 100
+MAX_STORE_PAGES = 5
 MAX_REQUEST_BYTES = 20 * 1024 * 1024
 MAX_IMAGES_PER_MESSAGE = 4
 MAX_HISTORY_IMAGES = 4
@@ -248,6 +252,7 @@ TOOL_GROUPS = {
             "Use get_oracle_data (Store Manager, Admin, Superadmin) for raw ordering snapshots (stock, deliveries, POS sales, bulk orders, buffers, order history). "
             "Use get_oracle_daily_averages (all Oracle roles) for 4-week vs previous 4-week weekday averages and trends. "
             "Store Managers can omit store_id; other roles pass store_id or store_name."
+            "If current role is not a Store Manager, you will need to get store id if a store name is provided. If role is Cluster Manager you can use get_cm_dashboard_data tool to get ids "
         ),
         "tools": ["get_oracle_order_suggestions", "get_oracle_data", "get_oracle_daily_averages"],
         "allowed_user_roles": [
@@ -288,6 +293,20 @@ TOOL_GROUPS = {
             "Cluster Manager",
             "Store Manager",
         ],
+    },
+
+    "stores": {
+        "summary": "store directory: look up a store ID from a store name, plus address, manager, cluster and date added",
+        "guide": (
+            "Use get_store_details to find a store's ID from its name, or to read store details (address, manager, cluster, date added). "
+            "Pass search with part of the store name or address; the result lists matching stores with their IDs, so use that ID in other tools. "
+            "Stores are official stores by default; pass store_scope 'starlink' for Starlink stores. "
+            "To list many stores without a search, pass pages (up to 5 pages per call) and keep only some columns with fields. "
+            "The result reports total_results and total_pages; ask for the next page with page. "
+            "It cannot filter by cluster, but each row carries cluster_name."
+        ),
+        "tools": ["get_store_details"],
+        "allowed_user_roles": ["Superadmin", "Admin", "General Manager", "Cluster Manager"],
     },
 
     "excel_export": {
@@ -1320,7 +1339,7 @@ def _tool_get_taf_transfers(args, ctx):
 
 # Oracle Tool sets Start ===============
 
-ORACLE_DATA_ROLES = {"store manager", "superadmin", "admin"}
+ORACLE_DATA_ROLES = {"store manager", "superadmin", "admin", "cluster manager"}
 ORACLE_CLUSTER_AVG_ROLES = {
     "cluster manager",
     "admin",
@@ -2941,6 +2960,78 @@ def _tool_get_wow_data(args, ctx):
 # WOW v2 Tool sets End ==============
 
 
+# Store Directory Tool sets ==============
+
+STORE_SORT_KEYS = ("id", "name", "address", "date_added")
+
+
+def _tool_get_store_details(args, ctx):
+    search = str(args.get("search") or "").strip()
+    scope = str(args.get("store_scope") or "").strip().lower()
+    if scope and scope not in ("official", "starlink"):
+        return _tool_error("store_scope must be official or starlink.")
+
+    sort = str(args.get("sort") or "").strip().lower()
+    if sort and sort not in STORE_SORT_KEYS:
+        return _tool_error("sort must be one of: " + ", ".join(STORE_SORT_KEYS))
+    order_by = str(args.get("order_by") or "").strip().lower()
+    if order_by and order_by not in ORDER_VALUES:
+        return _tool_error("order_by must be asc or desc.")
+
+    page, problem = _wow_int(args.get("page"), "page")
+    if problem:
+        return _tool_error(problem)
+    pages, problem = _wow_int(args.get("pages"), "pages")
+    if problem:
+        return _tool_error(problem)
+    page = max(1, page or 1)
+    pages = max(1, min(pages or 1, MAX_STORE_PAGES))
+    fields = _as_str_list(args.get("fields")) or None
+
+    params = {}
+    if search:
+        params["search"] = search
+    if scope == "starlink":
+        params["store_scope"] = "starlink"
+    if sort:
+        params["sort"] = sort
+        params["order_by"] = order_by or "asc"
+
+    rows = []
+    meta = {}
+    for n in range(pages):
+        raw, problem = _fetch_internal_api(ctx, STORES_PATH, {**params, "page": page + n})
+        if problem:
+            return _tool_error(problem)
+        meta = raw.get("pagination_data") or {}
+        rows += [r for r in (raw.get("data") or {}).get("stores") or [] if isinstance(r, dict)]
+        if (page + n) >= (meta.get("total_pages") or 0):
+            break
+
+    shown = rows[:MAX_STORE_ROWS]
+    last_page = page + n
+    out = {
+        "scope": scope or "official",
+        "search": search or None,
+        "total_results": meta.get("total_results"),
+        "total_pages": meta.get("total_pages"),
+        "first_page": page,
+        "last_page": last_page,
+        "returned": len(shown),
+        "available_fields": sorted(shown[0]) if shown else [],
+        "stores": [_pick(r, fields) for r in shown] if fields else shown,
+    }
+    if len(rows) > len(shown):
+        out["note"] = f"Only the first {MAX_STORE_ROWS} rows are shown. Narrow with search or fewer pages."
+    elif (meta.get("total_pages") or 0) > last_page:
+        out["note"] = f"More stores exist. Ask for page {last_page + 1} next, or narrow with search."
+    if not shown:
+        out["note"] = "No stores matched. Try a shorter search text, or store_scope starlink."
+    return {"type": "success", "data": out}
+
+# Store Directory Tool sets End ==============
+
+
 # Chart Toolsets ===========
 
 CHART_TYPES = (
@@ -3874,6 +3965,35 @@ TOOL_SPECS = [
         },
     },
 
+    # Store Directory tool spec =======================
+    {
+        "type": "function",
+        "function": {
+            "name": "get_store_details",
+            "description": (
+                "Look up stores: ID, name, address, manager, cluster name and date added. "
+                "Use it to find a store's ID from its name (pass search). Official stores by default; Starlink stores with store_scope starlink."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "search": {"type": "string", "description": "Part of the store name or address"},
+                    "store_scope": {"type": "string", "enum": ["official", "starlink"], "description": "Defaults to official"},
+                    "sort": {"type": "string", "enum": list(STORE_SORT_KEYS), "description": "Sort column (defaults to id)"},
+                    "order_by": {"type": "string", "enum": ["asc", "desc"], "description": "Sort direction, defaults to asc"},
+                    "page": {"type": "integer", "description": "First page to read (defaults to 1)"},
+                    "pages": {"type": "integer", "description": f"How many pages to read in this call, 1 to {MAX_STORE_PAGES} (defaults to 1)"},
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Keep just these fields of each store (names come from available_fields).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+
     # Charge Slips tool spec =======================
     {
         "type": "function",
@@ -4025,10 +4145,10 @@ TOOL_SPECS = [
         "function": {
             "name": "get_oracle_data",
             "description": (
-                "Read Oracle ordering snapshot for one store on a date (Store Manager, Admin, Superadmin). "
+                "Read Oracle ordering snapshot for one store on a date (Store Manager,Cluster Manager, Admin, Superadmin). "
                 "Choose only the sections needed. Sections: "
                 + "; ".join(f"{name} = {desc}" for name, (desc, _) in ORACLE_DATA_SECTIONS.items())
-                + ". Store Managers may omit store_id; Admins/Superadmins must pass store_id or store_name."
+                + ". Store Managers may omit store_id; Admins/Superadmins Cluster Manager must pass store_id or store_name."
             ),
             "parameters": {
                 "type": "object",
@@ -4461,6 +4581,7 @@ TOOL_FUNCS = {
 
     "get_invensync_detail": _tool_get_invensync_detail,
     "get_wow_data": _tool_get_wow_data,
+    "get_store_details": _tool_get_store_details,
     
     # Charge Slips Func
     "get_charge_slips_filters": _tool_get_charge_slips_filters,
@@ -4581,6 +4702,10 @@ def _describe_call(name, args):
         span = f" ({day})" if day else ""
         rank = f", sorted by {args['sort_by']}" if args.get("sort_by") else ""
         return f"Checking War on Wastage data: {target}{span}{rank}"
+
+    if name == "get_store_details":
+        what = args.get("search") or ("Starlink stores" if args.get("store_scope") == "starlink" else "all stores")
+        return f"Looking up store details: {what}"
 
     # Charge Slips ==============
     

@@ -200,62 +200,62 @@ function loadSheet() {
 }
 
 function onSheetLoaded(res) {
-let data = JSON.parse(res.responseText);
-sheetLoading.classList.add('hidden');
-sheetTableWrap.classList.remove('hidden');
+	let data = JSON.parse(res.responseText);
+	sheetLoading.classList.add('hidden');
+	sheetTableWrap.classList.remove('hidden');
 
-if (data.type !== 'success') {
-  sheetTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-sm text-red-500">' + (data.message || 'Failed to load targets.') + '</td></tr>';
-  return;
-}
+	if (data.type !== 'success') {
+	  sheetTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-sm text-red-500">' + (data.message || 'Failed to load targets.') + '</td></tr>';
+	  return;
+	}
 
-let rows = data.rows || [];
-let clusterDataUrl = data.cluster_data_url || '';
+	let rows = data.rows || [];
+	let clusterDataUrl = data.cluster_data_url || '';
 
-if (clusterDataUrl) {
-  viewClusterBtn.href = clusterDataUrl;
-  viewClusterBtn.classList.remove('hidden');
-} else {
-  viewClusterBtn.classList.add('hidden');
-}
+	if (clusterDataUrl) {
+	  viewClusterBtn.href = clusterDataUrl;
+	  viewClusterBtn.classList.remove('hidden');
+	} else {
+	  viewClusterBtn.classList.add('hidden');
+	}
 
-sheetTbody.innerHTML = '';
-sheetCells = [];
-selectedCell  = null;
-selectedCells = [];
-undoStack     = [];
+	sheetTbody.innerHTML = '';
+	sheetCells = [];
+	selectedCell  = null;
+	selectedCells = [];
+	undoStack     = [];
 
-rows.forEach(function(row, rowIndex) {
-  let clone = tmplRow.content.cloneNode(true);
-  let tr    = clone.querySelector('tr');
+	rows.forEach(function(row, rowIndex) {
+	  let clone = tmplRow.content.cloneNode(true);
+	  let tr    = clone.querySelector('tr');
 
-  let dateHeader = clone.querySelector('[data-cell="date-header"]');
-  let dateHidden = clone.querySelector('[data-cell="date-hidden"]');
-  let dateLabel  = clone.querySelector('[data-cell="date-label"]');
-  let inputNet   = clone.querySelector('[data-cell="target-net"]');
-  let inputLY    = clone.querySelector('[data-cell="last-year-net"]');
-  let inputGBI   = clone.querySelector('[data-cell="gbi-target"]');
+	  let dateHeader = clone.querySelector('[data-cell="date-header"]');
+	  let dateHidden = clone.querySelector('[data-cell="date-hidden"]');
+	  let dateLabel  = clone.querySelector('[data-cell="date-label"]');
+	  let inputNet   = clone.querySelector('[data-cell="target-net"]');
+	  let inputLY    = clone.querySelector('[data-cell="last-year-net"]');
+	  let inputGBI   = clone.querySelector('[data-cell="gbi-target"]');
 
-  dateHeader.dataset.rowHeader = rowIndex;
-  dateHidden.value             = row.date;
-  dateLabel.textContent        = row.date_label;
+	  dateHeader.dataset.rowHeader = rowIndex;
+	  dateHidden.value             = row.date;
+	  dateLabel.textContent        = row.date_label;
 
-  inputNet.dataset.row = rowIndex;
-  inputLY.dataset.row  = rowIndex;
-  inputGBI.dataset.row = rowIndex;
+	  inputNet.dataset.row = rowIndex;
+	  inputLY.dataset.row  = rowIndex;
+	  inputGBI.dataset.row = rowIndex;
 
-  inputNet.value = displaySheetValue(row.target_net);
-  inputLY.value  = displaySheetValue(row.last_year_net);
-  inputGBI.value = displaySheetValue(row.gbi_target);
+	  inputNet.value = displaySheetValue(row.target_net);
+	  inputLY.value  = displaySheetValue(row.last_year_net);
+	  inputGBI.value = displaySheetValue(row.gbi_target);
 
-  sheetTbody.appendChild(clone);
-  sheetCells.push(inputNet, inputLY, inputGBI);
-});
+	  sheetTbody.appendChild(clone);
+	  sheetCells.push(inputNet, inputLY, inputGBI);
+	});
 
-restoreDraft(activeStoreId, activeMonth);
-bindSheetEvents();
-bindHeaderEvents();
-saveBtn.disabled = false;
+	restoreDraft(activeStoreId, activeMonth);
+	bindSheetEvents();
+	bindHeaderEvents();
+	saveBtn.disabled = false;
 }
 
 // -----------------------------------

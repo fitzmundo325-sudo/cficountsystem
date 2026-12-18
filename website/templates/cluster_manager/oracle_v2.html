@@ -1,0 +1,341 @@
+{% extends "base_headless.html" %}
+{% block title %}Oracle{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+  .view { display:none; } .view.active { display:block; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .fade-up { animation:fadeUp .25s ease forwards; }
+</style>
+
+<header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200 px-6 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="flex items-center gap-3">
+    <button id="toggle-mobile" class="lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors" onclick="childViewToggleSidebar()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" x2="20" y1="12" y2="12" />
+        <line x1="4" x2="20" y1="6" y2="6" />
+        <line x1="4" x2="20" y1="18" y2="18" />
+      </svg>
+    </button>
+    <div id="oracleBackToClustersWrap" class="hidden">
+      <a id="oracleBackToClusters" href="{{ url_for('admin.clusters') }}" class="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500 text-white text-sm font-semibold shadow-md shadow-amber-500/30 hover:bg-amber-600 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+        <span>Back to Clusters</span>
+      </a>
+    </div>
+    <button type="button" id="oracleBreadcrumbBack" class="hidden p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors" title="Back to Oracle Dashboard">
+      <i class="bi bi-arrow-left text-base"></i>
+    </button>
+    <nav class="flex items-center text-sm font-medium text-slate-500">
+      <span id="oracleCrumbRoot">Cluster Manager</span>
+      <span class="mx-2">/</span>
+      <span class="text-slate-900 font-semibold">Oracle</span>
+    </nav>
+  </div>
+  <div class="flex items-center gap-4">
+    <input type="date" id="dateInput" class="px-4 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 transition text-sm font-medium">
+    <button id="oracleRefreshBtn" type="button" class="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/10 active:scale-95 disabled:opacity-60">
+      <i class="bi bi-arrow-clockwise text-base"></i>
+      <span>Refresh</span>
+    </button>
+  </div>
+</header>
+
+<div class="px-6 pt-4 pb-6 md:px-8 md:pt-6 md:pb-8 max-w-7xl w-full mx-auto space-y-4">
+
+  <div id="oracleLoading" class="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-slate-500">Loading Oracle...</div>
+
+  <!-- Oracle Dashboard -->
+  <div class="view" id="view-dashboard">
+    <section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+      <div>
+        <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Oracle Dashboard</h1>
+        <p class="mt-1 text-slate-600">Store Oracle tools for <span id="oracleClusterName"></span> stores</p>
+      </div>
+    </section>
+    <div id="store-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    <div id="store-grid-empty" class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200">
+      <i class="bi bi-shop text-5xl text-slate-300 block mb-4"></i>
+      <h3 class="text-lg font-bold text-slate-900 mb-1">No Stores Found</h3>
+      <p class="text-sm text-slate-600">There are no stores assigned to this cluster yet.</p>
+    </div>
+  </div>
+
+  <!-- Order Approvals -->
+  <div class="view" id="view-approvals">
+    <div class="mb-5">
+      <h1 class="text-2xl font-bold text-slate-900">Order Approvals</h1>
+      <p class="mt-1 text-sm text-slate-500">Review and approve store orders that exceed the suggested range (±20%). Approve before the system accepts as final order.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs" style="min-width:1100px">
+          <thead class="bg-slate-100 text-slate-600">
+            <tr>
+              <th class="px-3 py-3 text-left font-semibold">Order Date</th>
+              <th class="px-3 py-3 text-left font-semibold">Store</th>
+              <th class="px-3 py-3 text-left font-semibold">Product</th>
+              <th class="px-3 py-3 text-center font-semibold">Suggested Range</th>
+              <th class="px-3 py-3 text-center font-semibold text-rose-500">Requested Qty</th>
+              <th class="px-3 py-3 text-center font-semibold">Total Cost</th>
+              <th class="px-3 py-3 text-left font-semibold">Manager</th>
+              <th class="px-3 py-3 text-center font-semibold">Variance %</th>
+              <th class="px-3 py-3 text-center font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="approvals-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cluster Dashboard -->
+  <div class="view" id="view-cluster-dashboard">
+    <div class="mb-5">
+      <h1 class="text-2xl font-bold text-slate-900">Cluster Dashboard</h1>
+      <p class="mt-1 text-sm text-slate-500">Overview of cluster performance, inventory levels, and order status across all stores.</p>
+    </div>
+    <div id="cluster-kpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-[10px] font-semibold text-slate-500 uppercase mb-1">Pending Approvals</div>
+        <div id="kpi-pending" class="text-3xl font-bold text-rose-600">0</div>
+        <div class="w-full h-0.5 bg-rose-500 rounded mt-2"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-[10px] font-semibold text-slate-500 uppercase mb-1">Approved Orders</div>
+        <div id="kpi-approved" class="text-3xl font-bold text-emerald-600">0</div>
+        <div class="w-full h-0.5 bg-emerald-500 rounded mt-2"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-[10px] font-semibold text-slate-500 uppercase mb-1">Total Stores</div>
+        <div id="kpi-stores" class="text-3xl font-bold text-sky-600">0</div>
+        <div class="w-full h-0.5 bg-sky-500 rounded mt-2"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="text-[10px] font-semibold text-slate-500 uppercase mb-1">Products</div>
+        <div id="kpi-products" class="text-3xl font-bold text-slate-700">0</div>
+        <div class="w-full h-0.5 bg-slate-400 rounded mt-2"></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+      <p class="text-center text-slate-500 py-8">Cluster dashboard data will be populated here with real-time metrics</p>
+    </div>
+  </div>
+
+  <!-- Store Performance -->
+  <div class="view" id="view-store-performance">
+    <div class="mb-5">
+      <h1 class="text-2xl font-bold text-slate-900">Store Performance</h1>
+      <p class="mt-1 text-sm text-slate-500">Track individual store performance, approval history, and compliance metrics.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs" style="min-width:900px">
+          <thead class="bg-slate-100 text-slate-600">
+            <tr>
+              <th class="px-3 py-3 text-left font-semibold">Store</th>
+              <th class="px-3 py-3 text-center font-semibold">Manager</th>
+              <th class="px-3 py-3 text-center font-semibold">Approved Orders</th>
+              <th class="px-3 py-3 text-center font-semibold">Pending Approval</th>
+              <th class="px-3 py-3 text-center font-semibold">Rejection Rate</th>
+              <th class="px-3 py-3 text-center font-semibold">Status</th>
+            </tr>
+          </thead>
+          <tbody id="store-performance-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Store Daily Averages Modal -->
+<div id="store-daily-averages-modal" class="hidden fixed inset-0 z-[90] overflow-y-auto bg-slate-950/60 p-3 sm:p-6" aria-hidden="true">
+  <div class="min-h-full flex items-center justify-center">
+    <section role="dialog" aria-modal="true" aria-labelledby="store-daily-averages-title" class="w-full max-w-7xl max-h-[92vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <header class="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+        <div>
+          <h2 id="store-daily-averages-title" class="text-xl font-bold text-slate-900">Store Daily Averages</h2>
+          <p id="store-daily-averages-period" class="mt-1 text-sm text-slate-500">Average POS units by weekday for the latest 4 weeks.</p>
+        </div>
+        <button type="button" id="storeDailyAveragesClose" class="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-100" aria-label="Close daily averages">Close</button>
+      </header>
+      <div class="border-b border-slate-200 bg-sky-50 px-5 py-3 text-xs text-sky-900 sm:px-6">
+        Read-only view. Averages use the same POS sales calculation as the Store Manager Oracle page; bulk-order quantities are excluded.
+      </div>
+      <div class="min-h-0 flex-1 overflow-auto">
+        <div class="px-4 pt-5 sm:px-6">
+          <h3 class="mb-1 border-b-2 border-sky-500 pb-2 text-base font-bold text-slate-800">Weekly Sales — Units Sold Per Product Per Day</h3>
+          <p class="mb-4 text-xs text-slate-500">Week 1 is the oldest week; Week 4 is the latest week in the selected period.</p>
+          <div id="store-daily-averages-weekly-container" class="space-y-4"></div>
+          <h3 class="mb-3 mt-8 border-b-2 border-sky-500 pb-2 text-base font-bold text-slate-800">Average Daily Sold &amp; Product Share (4-Week Summary)</h3>
+        </div>
+        <div class="overflow-x-auto px-4 pb-5 sm:px-6">
+          <table class="min-w-[1120px] w-full text-xs">
+            <thead class="sticky top-0 bg-slate-100 text-slate-600">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">Product</th>
+                <th class="px-3 py-3 text-center font-semibold">Mon</th>
+                <th class="px-3 py-3 text-center font-semibold">Tue</th>
+                <th class="px-3 py-3 text-center font-semibold">Wed</th>
+                <th class="px-3 py-3 text-center font-semibold">Thu</th>
+                <th class="px-3 py-3 text-center font-semibold">Fri</th>
+                <th class="px-3 py-3 text-center font-semibold">Sat</th>
+                <th class="px-3 py-3 text-center font-semibold">Sun</th>
+                <th class="px-3 py-3 text-center font-semibold">4-Wk Total</th>
+              </tr>
+            </thead>
+            <tbody id="store-daily-averages-body" class="divide-y divide-slate-100">
+              <tr><td colspan="9" class="px-4 py-12 text-center text-slate-500">Choose a store to load its averages.</td></tr>
+            </tbody>
+            <tfoot id="store-daily-averages-foot" class="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+      <footer class="flex justify-between gap-4 border-t border-slate-200 px-5 py-3 text-xs text-slate-500 sm:px-6">
+        <span id="store-daily-averages-count">—</span>
+        <span>Average weekday units, product share, and revenue.</span>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<!-- Templates -->
+<template id="tmpl-store-card">
+  <article data-cell="card" class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-lg transition-all duration-300 overflow-hidden">
+    <div class="bg-gradient-to-br from-slate-800 to-slate-900 px-6 py-4">
+      <div class="flex items-center justify-between">
+        <div class="w-12 h-12 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center">
+          <i class="bi bi-shop text-2xl text-white"></i>
+        </div>
+        <a data-cell="oracle-link" href="#" class="inline-flex items-center gap-1.5 text-white text-xs font-semibold px-3 py-1.5 bg-white/10 hover:bg-white/15 rounded-lg transition">
+          <i class="bi bi-sliders"></i>
+          View Oracle / Edit Buffer
+        </a>
+      </div>
+    </div>
+    <div class="px-6 py-4 space-y-3">
+      <div>
+        <h3 data-cell="name" class="text-lg font-bold text-slate-900"></h3>
+        <p class="text-sm text-slate-500">Store ID: <span data-cell="id"></span></p>
+      </div>
+      <div data-cell="address-row" class="hidden">
+        <p class="text-sm text-slate-600 flex items-start gap-2">
+          <i class="bi bi-geo-alt mt-0.5 text-slate-400"></i>
+          <span data-cell="address"></span>
+        </p>
+      </div>
+      <div data-cell="no-address-row" class="hidden text-sm text-slate-600 py-2">Open Oracle tools for this store</div>
+    </div>
+    <div class="px-4 py-3 bg-slate-50 border-t border-slate-200">
+      <div class="grid grid-cols-1 gap-2">
+        <button type="button" data-action="approvals" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          <i class="bi bi-check2-circle"></i>
+          Approvals
+          <span data-cell="approval-count" class="hidden ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">0</span>
+        </button>
+        <button type="button" data-action="performance" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          <i class="bi bi-graph-up"></i>
+          Performance
+        </button>
+        <button type="button" data-action="daily-averages" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          <i class="bi bi-bar-chart-line"></i>
+          Daily Averages
+        </button>
+      </div>
+    </div>
+  </article>
+</template>
+
+<template id="tmpl-approval-row">
+  <tr class="hover:bg-slate-50">
+    <td class="px-3 py-2.5">
+      <div data-cell="order-date" class="font-semibold text-slate-700"></div>
+      <div data-cell="order-time" class="text-[10px] text-slate-400"></div>
+      <div class="text-[10px] text-slate-500">Delivery: <span data-cell="delivery-date"></span></div>
+    </td>
+    <td class="px-3 py-2.5">
+      <div data-cell="store-name" class="font-semibold text-slate-800"></div>
+      <div class="text-[10px] text-slate-400">Store <span data-cell="store-id"></span></div>
+    </td>
+    <td class="px-3 py-2.5">
+      <div data-cell="product-name" class="font-semibold text-slate-800"></div>
+      <div data-cell="product-id" class="text-[10px] text-slate-400"></div>
+      <div data-cell="reason" class="mt-1 text-[10px] font-semibold text-amber-700"></div>
+    </td>
+    <td class="px-3 py-2.5 text-center">
+      <div class="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+        <span data-cell="min" class="text-[10px] text-slate-500"></span>
+        <span data-cell="suggested" class="font-bold text-emerald-600"></span>
+        <span data-cell="max" class="text-[10px] text-slate-500"></span>
+      </div>
+    </td>
+    <td data-cell="final" class="px-3 py-2.5 text-center font-bold text-rose-500 text-sm"></td>
+    <td data-cell="total" class="px-3 py-2.5 text-center font-semibold text-slate-800"></td>
+    <td data-cell="manager" class="px-3 py-2.5 text-slate-500 text-xs"></td>
+    <td class="px-3 py-2.5 text-center"><span data-cell="variance" class="px-2 py-1 rounded-full text-[10px] font-semibold"></span></td>
+    <td class="px-3 py-2.5 text-center">
+      <div data-cell="actions" class="flex gap-2 justify-center">
+        <button type="button" data-action="approve" class="flex items-center gap-1 px-2.5 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 transition-colors disabled:opacity-60"><i class="bi bi-check-lg"></i> Approve</button>
+        <button type="button" data-action="reject" class="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 text-rose-500 rounded-lg text-xs font-semibold hover:bg-rose-50 transition-colors disabled:opacity-60"><i class="bi bi-x-lg"></i> Reject</button>
+      </div>
+      <span data-cell="read-only" class="hidden">Read only</span>
+    </td>
+  </tr>
+</template>
+
+<template id="tmpl-approvals-empty">
+  <tr>
+    <td colspan="9" class="px-4 py-8 text-center text-slate-400">
+      <i class="bi bi-check-circle text-2xl block mb-2 text-emerald-400"></i>No pending approvals. All orders are approved!
+    </td>
+  </tr>
+</template>
+
+<template id="tmpl-performance-row">
+  <tr class="hover:bg-slate-50">
+    <td class="px-3 py-2.5"><div data-cell="name" class="font-semibold text-slate-800"></div></td>
+    <td data-cell="manager" class="px-3 py-2.5 text-center text-slate-600 text-xs"></td>
+    <td class="px-3 py-2.5 text-center"><span data-cell="approved" class="px-2 py-1 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700"></span></td>
+    <td class="px-3 py-2.5 text-center"><span data-cell="pending" class="px-2 py-1 rounded-full text-[10px] font-semibold"></span></td>
+    <td data-cell="rejection-rate" class="px-3 py-2.5 text-center text-slate-600 text-xs"></td>
+    <td class="px-3 py-2.5 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">Active</span></td>
+  </tr>
+</template>
+
+<template id="tmpl-performance-empty">
+  <tr>
+    <td colspan="6" class="px-4 py-8 text-center text-slate-400"><i class="bi bi-shop text-2xl block mb-2"></i>No stores in this cluster.</td>
+  </tr>
+</template>
+
+<script>
+  let ORACLE_ROUTES = {
+    data: "/apis/cluster_oracle_v2",
+    dailyAverages: "/apis/cluster_oracle_daily_averages",
+    decision: "/cluster-manager/oracle/order/987654321/decision",
+    storeOrderForm: "{{ url_for('views.cluster_store_order_form_v2', store_id=987654321) }}"
+  };
+
+  let ORACLE_UI = {
+    varianceBase: 'px-2 py-1 rounded-full text-[10px] font-semibold',
+    varianceHigh: 'text-rose-600',
+    varianceLow: 'text-amber-600',
+    varianceFlat: 'text-slate-600',
+    variancePositiveBg: 'bg-rose-50',
+    varianceNegativeBg: 'bg-amber-50',
+    pendingBase: 'px-2 py-1 rounded-full text-[10px] font-semibold',
+    pendingActive: 'bg-rose-100 text-rose-700',
+    pendingIdle: 'bg-slate-100 text-slate-700'
+  };
+
+  let ORACLE_ALLOWED_TABS = ['dashboard', 'approvals', 'cluster-dashboard', 'store-performance'];
+</script>
+
+<script defer src="{{ url_for('static', filename='js/handles/cluster_manager/cluster_oracle_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
+
+{% endblock %}

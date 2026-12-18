@@ -351,10 +351,15 @@ function showLoadError(message) {
 	showToast(message, 'error');
 }
 
+
 async function loadOracleData() {
 	let params = new URLSearchParams();
 	if (ORACLE_STORE_ID) params.set('store_id', ORACLE_STORE_ID);
 	if (ORACLE_DATE) params.set('date', ORACLE_DATE);
+	if(typeof ORACLE_STORE_ID !== 'undefined' && ORACLE_STORE_ID){
+		params.set('store_id', String(ORACLE_STORE_ID));
+	}
+	
 	try {
 		let response = await fetch('/apis/get_oracle_data?' + params.toString());
 		let data = await response.json();
@@ -2705,6 +2710,9 @@ async function refreshOrderHistory() {
 	}
 	try {
 		let params = new URLSearchParams();
+		if(typeof ORACLE_STORE_ID !== 'undefined' && ORACLE_STORE_ID){
+			params.set('store_id', String(ORACLE_STORE_ID));
+		}
 		if (ORACLE_STORE_ID) params.set('store_id', ORACLE_STORE_ID);
 		if (ORACLE_DATE) params.set('date', ORACLE_DATE);
 		let response = await fetch(`/apis/get_oracle_data?${params.toString()}`, {

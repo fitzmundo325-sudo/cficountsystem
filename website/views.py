@@ -15680,7 +15680,53 @@ def cluster_manager_cluster_sbase_v2():
     return render_template('cluster_manager/cluster_sbase_v2.html', user=current_user)
 
 
-    
+@views.route('/cluster-manager/oracle_v2')
+@login_required
+def cluster_manager_oracle_v2():
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager'):
+        flash('Access denied. Only Cluster Managers and Admins can access this page.', category='error')
+        return redirect(url_for('views.home'))
+
+    return render_template('cluster_manager/oracle_v2.html', user=current_user)
+
+
+@views.route('/cluster-manager/oracle/store/<int:store_id>/buffers_v2')
+@login_required
+def cluster_store_order_form_v2(store_id):
+    from datetime import datetime, date as _date
+    from .models import Store, Cluster
+
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager'):
+        flash('Access denied.', category='error')
+        return redirect(url_for('views.home'))
+
+    store = Store.query.get_or_404(store_id)
+
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster or store.cluster_id != cluster.id:
+            flash('Access denied.', category='error')
+            return redirect(url_for('views.home'))
+
+    try:
+        oracle_date = datetime.strptime(request.args.get('date', ''), '%Y-%m-%d').date()
+    except ValueError:
+        oracle_date = _date.today()
+
+    return render_template(
+        'store_manager/oracle_v2.html',
+        user=current_user,
+        store=store,
+        cluster_view=True,
+        admin_shell=(role in ('Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager')),
+        cluster_id=store.cluster_id,
+        oracle_date=oracle_date.isoformat(),
+    )
+
+
+ 
 # ================================================
 # Store Manager Section
 # ================================================

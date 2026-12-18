@@ -11,7 +11,7 @@ from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Intege
 from datetime import date as _date, datetime as _dt, timedelta as _timedelta
 from types import SimpleNamespace
 
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased, selectinload, joinedload
 from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
 
@@ -31,7 +31,7 @@ from dotenv import load_dotenv
 
 from . import db, cache
 from datetime import datetime, date, timedelta, timezone
-from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer, RsoDeliveryDraft
+from .models import User, ProductMaster, ProductAlias, ProductPriceChangeLog, Cluster, Store, StoreTarget, SupplyItem, SupplyRequest, SupplyRequestItem, PosSold, DailyReport, RsoDelivery, DailyEndingInventory, PosSoldStaging, DailyEndingInventoryItem, GlobalInvenSyncConfig, TafTransfer, TafTransferItem, AuditLog, StoreProductBuffer, RsoDeliveryDraft, OracleOrder
 
 from .views import (
     _resolve_pos_sold_master_id_batch,
@@ -2390,7 +2390,7 @@ def targets_sheet():
         cluster_data_url = None
         if store.cluster_id:
             cluster_data_url = url_for(
-                'views.cluster_manager_cluster_data',
+                'views.cluster_data_v2_page',
                 cluster_id=store.cluster_id,
                 store_id=store_id,
                 month=f'{month_start.month:02d}',
@@ -5497,6 +5497,8 @@ def cluster_oracle_daily_averages():
     })
 
 
+
+ORACLE_STORE_VIEW_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager')
 @api_handles.route('/get_oracle_data', methods=['GET', 'POST'])
 @login_required
 def get_oracle_data():
@@ -5509,12 +5511,14 @@ def get_oracle_data():
         _build_oracle_bulk_order_weeks,
         _build_oracle_bulk_order_product_data,
     )
-
-    if current_user.role == 'Store Manager':
+    
+    role = (current_user.role or '').strip()
+    
+    if role == 'Store Manager':
         store = Store.query.filter_by(manager_id=current_user.id).first()
         if not store:
             return {'type': 'error', 'message': 'Store not found or not assigned.'}
-    elif current_user.role in ('Superadmin', 'Admin'):
+    elif role in ORACLE_STORE_VIEW_ROLES:
         try:
             store_id = int(request.form.get('store_id') or request.args.get('store_id') or 0)
         except (ValueError, TypeError):
@@ -5522,6 +5526,10 @@ def get_oracle_data():
         store = Store.query.filter_by(id=store_id).first() if store_id else None
         if not store:
             return {'type': 'error', 'message': 'Store not found.'}
+        if role == 'Cluster Manager':
+            cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            if not cluster or store.cluster_id != cluster.id:
+                return {'type': 'error', 'message': 'Access denied. Store not assigned to you.'}
     else:
         return {'type': 'error', 'message': 'Access denied.'}
 
@@ -11586,6 +11594,165 @@ def cluster_manager_cluster_sbase_data():
         'approved_reports_count': len(reports),
         'summary': summary
     }
+
+
+# Oracale v2 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+ORACLE_VIEW_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager')
+ORACLE_ADMIN_SHELL_ROLES = ('Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager')
+ORACLE_APPROVER_ROLES = ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager')
+
+
+def _oracle_user_names(orders):
+    from .models import User
+
+    ids = set()
+    for order in orders:
+        if order.reviewed_by:
+            ids.add(order.reviewed_by)
+        if order.approved_by:
+            ids.add(order.approved_by)
+    if not ids:
+        return {}
+    users = User.query.filter(User.id.in_(ids)).all()
+    return {u.id: (u.full_name or u.username) for u in users}
+
+
+def _oracle_serialize_order(order, user_names):
+    creator = order.creator
+    store = order.store
+    product = order.product
+    unit_cost = float(product.tp or 0) if product else 0
+    return {
+        'id': order.id,
+        'orderDate': order.order_date.isoformat(),
+        'deliveryDate': order.delivery_date.isoformat(),
+        'storeId': order.store_id,
+        'storeName': store.name if store else '',
+        'productId': order.product_id,
+        'productName': product.description if product else str(order.product_id),
+        'suggested': order.suggested_qty,
+        'minSug': order.min_suggested_qty,
+        'maxSug': order.max_suggested_qty,
+        'finalOrder': order.quantity,
+        'totalCost': order.quantity * unit_cost,
+        'unitCost': unit_cost,
+        'manager': (creator.full_name or creator.username) if creator else '',
+        'timestamp': order.created_at.isoformat() if order.created_at else '',
+        'status': (order.status or 'pending').lower(),
+        'reviewer': user_names.get(order.reviewed_by, '') if order.reviewed_by else '',
+        'reviewedAt': order.reviewed_at.isoformat() if order.reviewed_at else '',
+        'approvedBy': user_names.get(order.approved_by, '') if order.approved_by else '',
+        'rejectionReason': order.rejection_reason or '',
+        'approvalComment': order.approval_comment or '',
+    }
+
+
+@api_handles.route('/cluster_oracle_v2', methods=['GET', 'POST'])
+@login_required
+def cluster_oracle_v2():
+
+    role = (current_user.role or '').strip()
+    if role not in ORACLE_VIEW_ROLES:
+        return {
+            'type': 'error',
+            'message': 'Access denied. Only Cluster Managers and Admins can access this page.',
+            'redirect_url': url_for('views.home'),
+        }
+
+    cluster = None
+    if role == 'Cluster Manager':
+        cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+        if not cluster:
+            return {
+                'type': 'error',
+                'message': 'You are not assigned to any cluster yet.',
+                'redirect_url': url_for('views.home'),
+            }
+    else:
+        try:
+            cluster_id = int(request.form.get('cluster_id') or request.args.get('cluster_id') or 0)
+        except (ValueError, TypeError):
+            cluster_id = 0
+        if not cluster_id:
+            return {
+                'type': 'error',
+                'message': 'Please choose a cluster to view Oracle.',
+                'redirect_url': url_for('admin.clusters'),
+            }
+        cluster = Cluster.query.get(cluster_id)
+        if not cluster:
+            return {
+                'type': 'error',
+                'message': 'Cluster not found.',
+                'redirect_url': url_for('admin.clusters'),
+            }
+
+    selected_date_str = request.form.get('date') or request.args.get('date') or ''
+    try:
+        selected_date = datetime.strptime(selected_date_str, '%Y-%m-%d').date() if selected_date_str else _date.today()
+    except ValueError:
+        selected_date = _date.today()
+
+    stores = Store.query.filter_by(cluster_id=cluster.id).all()
+    stores = _apply_store_scope_filter(stores, request)
+    store_ids = [s.id for s in stores]
+
+    products = ProductMaster.query.order_by(ProductMaster.category, ProductMaster.description).all()
+
+    buffers_map = {}
+    if store_ids:
+        saved_buffers = StoreProductBuffer.query.filter(StoreProductBuffer.store_id.in_(store_ids)).all()
+        for b in saved_buffers:
+            buffers_map.setdefault(str(b.store_id), {})[str(b.product_id)] = b.buffer_pct
+
+    orders = (
+        OracleOrder.query
+        .options(
+            joinedload(OracleOrder.creator),
+            joinedload(OracleOrder.product),
+            joinedload(OracleOrder.store),
+        )
+        .filter(OracleOrder.store_id.in_(store_ids) if store_ids else db.false())
+        .order_by(OracleOrder.created_at.desc())
+        .all()
+    )
+    user_names = _oracle_user_names(orders)
+    serialized_orders = [_oracle_serialize_order(order, user_names) for order in orders]
+
+    admin_shell = role in ORACLE_ADMIN_SHELL_ROLES
+
+    return {
+        'type': 'success',
+        'role': role,
+        'admin_shell': admin_shell,
+        'can_approve': role in ORACLE_APPROVER_ROLES,
+        'cluster': {'id': cluster.id, 'name': cluster.name},
+        'team_name': _get_team_name(cluster),
+        'selected_date': selected_date.strftime('%Y-%m-%d'),
+        'today': _date.today().strftime('%Y-%m-%d'),
+        'stores': [{'id': s.id, 'name': s.name, 'address': s.address or ''} for s in stores],
+        'products': [
+            {
+                'id': p.id,
+                'code': p.code if p.code is not None else p.id,
+                'name': p.description,
+                'category': p.category,
+                'plant_price': float(p.tp or 0),
+                'selling_price': float(p.sp_np or p.sp_p or 0),
+            }
+            for p in products
+        ],
+        'buffers_map': buffers_map,
+        'pending_approvals': [o for o in serialized_orders if o['status'] == 'pending'],
+        'approval_history': [
+            o for o in serialized_orders
+            if o['status'] in ('approved', 'rejected') and o['reviewedAt']
+        ],
+        'cluster_sidebar_stores': _build_cluster_sidebar_stores(stores),
+        'force_cluster_sidebar': admin_shell,
+        'cluster_sidebar_cluster_id': cluster.id if admin_shell else '',
+    }
+
 
 # ================================
 # Cluster Manager Section End

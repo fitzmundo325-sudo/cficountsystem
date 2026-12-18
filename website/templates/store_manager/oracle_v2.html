@@ -6,12 +6,12 @@
 <!-- Jinja declarations -->
 <script>
   let CURRENT_USER_ROLE = "{{ current_user.role }}";
+  let ORACLE_STORE_ID = {{ store.id if store else 'null' }};
   let ORACLE_USERNAME = "{{ current_user.username }}";
-  let ORACLE_STORE_ID = "{{ store_id|default('') }}";
   let ORACLE_CLUSTER_ID = "{{ cluster_id|default('') }}";
   let ORACLE_DATE = "{{ oracle_date|default('') }}";
   let ORACLE_VIEW = "{{ 'admin' if admin_shell|default(false) else ('cluster' if cluster_view|default(false) else 'store') }}";
-  let ORACLE_BACK_URL = "{{ url_for('admin.admin_oracle') if admin_shell|default(false) else (url_for('views.cluster_manager_oracle', cluster_id=cluster_id|default(''), date=oracle_date|default('')) if cluster_view|default(false) else '') }}";
+  let ORACLE_BACK_URL = "{{ url_for('admin.admin_oracle') if admin_shell|default(false) else (url_for('views.cluster_manager_oracle_v2', cluster_id=cluster_id|default(''), date=oracle_date|default('')) if cluster_view|default(false) else '') }}";
 </script>
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -1040,6 +1040,6 @@
 {% endblock %}
 
 {% block extra_js %}
-	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js', v='oracle-incoming-calc-20261204-2') }}"></script>
+	<script defer src="{{ url_for('static', filename='js/handles/oracle_handles.js') }}"></script>
 {% endblock %}
 	
