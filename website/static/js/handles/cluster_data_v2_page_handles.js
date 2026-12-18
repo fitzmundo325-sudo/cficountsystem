@@ -531,7 +531,7 @@ function syncUrl() {
       url.searchParams.delete(key);
     }
   });
-  history.pushState({}, '', url.toString());
+  history.replaceState({}, '', url.toString());
 }
 
 async function loadClusterData(pushHistory) {
