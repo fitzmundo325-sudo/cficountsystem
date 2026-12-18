@@ -841,7 +841,12 @@
         <span class="nav-label whitespace-nowrap truncate">WOW</span>
       </a>
 
-      <a href="{{ cluster_oracle_href }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_cluster_oracle_nav_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Oracle">
+      <a 
+	  onclick="showOracleClusterUser(this)"
+	  
+	  id="_oracle_v2"
+	  
+	  href_="{{ cluster_oracle_href }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_cluster_oracle_nav_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Oracle">
         <div class="shrink-0 {% if is_cluster_oracle_nav_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12h6"/></svg>
         </div>
