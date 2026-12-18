@@ -11637,7 +11637,7 @@ def _sort_rows(rows, sort_by, descending=False):
 @login_required
 def wow_v2_data():
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager', 'Auditor'):
         return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
 
     area_id = request.args.get('area_id', type=int)

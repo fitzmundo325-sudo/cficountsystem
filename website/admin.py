@@ -2124,7 +2124,7 @@ def dashboard():
         return redirect(url_for('views.home'))
 
     #redirect Admin Accounts to the new v2 dashboard
-    if current_user.role in ('Superadmin', 'Admin', 'Operations Manager'):
+    if current_user.role in ('Superadmin', 'Admin', 'Operations Manager', 'Auditor'):
         return redirect(url_for('views.v2_main'))
 
     month_arg = request.args.get('month')

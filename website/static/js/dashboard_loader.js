@@ -198,13 +198,16 @@
     var ov = d.summary && d.summary.overview ? d.summary.overview : {};
     var mtdSales = Number(ov.mtd_sales || 0);
     var mtdTarget = Number(ov.total_target || 0);
-    var ytdSales = Number(ov.ytd_sales || 0);
-    var ytdTarget = Number(ov.ytd_target || 0);
+    var salesSeries = Array.isArray(d.sales_data) ? d.sales_data : [];
+    var targetSeries = Array.isArray(d.target_data) ? d.target_data : [];
+    var daySales = salesSeries.length ? Number(salesSeries[salesSeries.length - 1] || 0) : 0;
+    var dayTarget = targetSeries.length ? Number(targetSeries[targetSeries.length - 1] || 0) : 0;
+    var dayLabel = 'Day Sales' + (d.selected_end_date_display ? ' (' + esc(d.selected_end_date_display) + ')' : '');
 
     var el = document.getElementById('dsh-gauges');
     el.innerHTML =
       '<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">' +
-        '<div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">MTD</div>' +
+        '<div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">MTD Sales</div>' +
         '<div class="relative w-full max-w-[340px] h-[240px] mx-auto">' +
           '<canvas id="percentageRateGauge"></canvas>' +
           '<div class="absolute inset-x-0 bottom-6 flex flex-col items-center justify-center pointer-events-none">' +
@@ -214,18 +217,18 @@
         '</div>' +
       '</div>' +
       '<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">' +
-        '<div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">YTD</div>' +
+        '<div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">' + dayLabel + '</div>' +
         '<div class="relative w-full max-w-[340px] h-[240px] mx-auto">' +
           '<canvas id="ytdRateGauge"></canvas>' +
           '<div class="absolute inset-x-0 bottom-6 flex flex-col items-center justify-center pointer-events-none">' +
-            '<span class="text-3xl font-bold text-slate-500">' + pct(ytdTarget > 0 ? (ytdSales / ytdTarget) * 100 : 0) + '</span>' +
+            '<span class="text-3xl font-bold text-slate-500">' + pct(dayTarget > 0 ? (daySales / dayTarget) * 100 : 0) + '</span>' +
           '</div>' +
           '<div class="absolute inset-x-4 -bottom-2 flex items-center justify-between text-[11px] font-semibold text-slate-500"><span>0%</span><span>80%</span><span>90%</span><span>100%+</span></div>' +
         '</div>' +
       '</div>';
 
     renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
-    renderRateGauge('ytdRateGauge', ytdSales, ytdTarget);
+    renderRateGauge('ytdRateGauge', daySales, dayTarget);
   }
 
   function renderRateGauge(canvasId, salesValue, targetValue) {

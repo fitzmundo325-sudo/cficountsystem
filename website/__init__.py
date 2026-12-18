@@ -243,7 +243,7 @@ def create_app():
         if current_user.is_authenticated and getattr(current_user, 'role', None) in ('Admin', 'Superadmin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
             if getattr(current_user, 'role', None) == 'Area Manager':
                 return redirect(url_for('admin.area_manager_dashboard'))
-            if getattr(current_user, 'role', None) == 'Operations Manager':
+            if getattr(current_user, 'role', None) in ('Operations Manager', 'Auditor'):
                 return redirect(url_for('views.v2_main'))
             return redirect(url_for('admin.dashboard'))
         return render_template('maintenance.html', maintenance_mode=mode)

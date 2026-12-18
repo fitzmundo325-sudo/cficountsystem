@@ -592,23 +592,7 @@ function hideMissingModal() {
 }
 
 function renderMissingDates() {
-  let missing = STORE_DATA_STATE.data.missing_dates || [];
-  let list = document.getElementById('missing-dates-list');
-  let template = document.getElementById('tmpl-missing-row');
-  let fragment = document.createDocumentFragment();
-  for (let i = 0; i < missing.length; i++) {
-    let node = template.content.firstElementChild.cloneNode(true);
-    setCell(node, 'label', missing[i].label);
-    setCell(node, 'iso', missing[i].iso);
-    fragment.appendChild(node);
-  }
-  list.replaceChildren(fragment);
-  document.getElementById('missing-dates-count').textContent = missing.length + ' missing date' + (missing.length === 1 ? '' : 's') + ' found for this month.';
-  if (missing.length > 0) {
-    showMissingModal();
-  } else {
-    hideMissingModal();
-  }
+  hideMissingModal();
 }
 
 function handleMissingGo() {
@@ -709,7 +693,7 @@ function handlePopState() {
 /* - Bind events - */
 filterForm.addEventListener('submit', handleFilterSubmit);
 window.addEventListener('popstate', handlePopState);
-posOpenButton.addEventListener('click', openPosModal);
+if (posOpenButton) posOpenButton.addEventListener('click', openPosModal);
 posOverlay.addEventListener('click', closePosModal);
 posCloseButton.addEventListener('click', closePosModal);
 posApplyButton.addEventListener('click', applyPosFilter);

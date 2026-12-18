@@ -167,7 +167,7 @@ function showAuditLogPageAdmin(elm){
 function showInvSyncPageAdmin(elm){
 	activate(elm);
 
-	let page = open_modal("invensync_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	let page = open_modal("/admin/invensync_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
 	closeAllPages(page,false);
 	hideDashboardContents(true);
 	
@@ -178,7 +178,7 @@ function showInvSyncPageAdmin(elm){
 function showWowPageAdmin(elm){
 	activate(elm);
 
-	let page = open_modal("wow_v2?embedded=1", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	let page = open_modal("/admin/wow_v2?embedded=1", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
 	closeAllPages(page,false);
 	hideDashboardContents(true);
 }
@@ -188,7 +188,7 @@ function showWowPageAdmin(elm){
 function showPosSoldPageAdmin(elm){
 	activate(elm);
 
-	let page = open_modal("pos_sold_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	let page = open_modal("/admin/pos_sold_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
 	closeAllPages(page,false);
 	hideDashboardContents(true);
 	
@@ -200,7 +200,7 @@ function showPosSoldPageAdmin(elm){
 function showDeliveryPageAdmin(elm){
 	activate(elm);
 
-	let page = open_modal("delivery_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	let page = open_modal("/admin/delivery_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
 	closeAllPages(page,false);
 	hideDashboardContents(true);
 	
@@ -211,7 +211,7 @@ function showDeliveryPageAdmin(elm){
 function showChargeSlipPageAdmin(elm){
 	activate(elm);
 
-	let page = open_modal("charge_slips_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
+	let page = open_modal("/admin/charge_slips_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'),false, undefined, true);
 	closeAllPages(page,false);
 	hideDashboardContents(true);
 	

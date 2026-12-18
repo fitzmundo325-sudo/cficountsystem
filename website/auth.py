@@ -48,9 +48,9 @@ def login():
                 # Redirect based on role
                 if user.role == 'Area Manager':
                     return redirect(url_for('admin.area_manager_dashboard'))
-                if user.role == 'Operations Manager':
+                if user.role in ('Operations Manager', 'Auditor'):
                     return redirect(url_for('views.v2_main'))
-                if user.role in ('Superadmin', 'General Manager', 'Admin', 'Auditor'):
+                if user.role in ('Superadmin', 'General Manager', 'Admin'):
                     return redirect(url_for('admin.dashboard'))
                 else:
                     return redirect(url_for('views.home'))

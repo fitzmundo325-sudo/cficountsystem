@@ -343,16 +343,19 @@ function renderGauges(data) {
   let overview = data.summary && data.summary.overview ? data.summary.overview : {};
   let mtdSales = Number(overview.mtd_sales || 0);
   let mtdTarget = Number(overview.total_target || 0);
-  let ytdSales = Number(overview.ytd_sales || 0);
-  let ytdTarget = Number(overview.ytd_target || 0);
+  let salesSeries = Array.isArray(data.sales_data) ? data.sales_data : [];
+  let targetSeries = Array.isArray(data.target_data) ? data.target_data : [];
+  let daySales = salesSeries.length ? Number(salesSeries[salesSeries.length - 1] || 0) : 0;
+  let dayTarget = targetSeries.length ? Number(targetSeries[targetSeries.length - 1] || 0) : 0;
+  let dayLabel = 'Day Sales' + (data.selected_end_date_display ? ' (' + data.selected_end_date_display + ')' : '');
 
   let el = document.getElementById('dsh-gauges');
   el.innerHTML =
-    buildGaugeCard('MTD', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0) +
-    buildGaugeCard('YTD', 'ytdRateGauge', ytdTarget > 0 ? (ytdSales / ytdTarget) * 100 : 0);
+    buildGaugeCard('MTD Sales', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0) +
+    buildGaugeCard(dayLabel, 'ytdRateGauge', dayTarget > 0 ? (daySales / dayTarget) * 100 : 0);
 
   renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
-  renderRateGauge('ytdRateGauge', ytdSales, ytdTarget);
+  renderRateGauge('ytdRateGauge', daySales, dayTarget);
 }
 
 function renderRateGauge(canvasId, salesValue, targetValue) {

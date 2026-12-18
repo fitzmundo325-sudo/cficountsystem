@@ -13,7 +13,7 @@
       </svg>
     </button>
     <nav class="hidden sm:flex text-sm font-medium text-slate-500">
-      <span class="hover:text-slate-900 cursor-pointer">Pages</span>
+      <span class="hover:text-slate-900 cursor-pointer">{{ 'Auditor' if user and user.role == 'Auditor' else 'Pages' }}</span>
       <span class="mx-2">/</span>
       <span class="text-slate-900">POS Sold</span>
     </nav>

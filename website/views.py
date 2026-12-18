@@ -294,6 +294,12 @@ def _build_cluster_sidebar_stores(stores, start_date=None, end_date=None):
     if not store_ids:
         return []
 
+    if start_date is None and end_date is None:
+        from calendar import monthrange
+        today_manila = datetime.now(ZoneInfo('Asia/Manila')).date()
+        start_date = today_manila.replace(day=1)
+        end_date = date(today_manila.year, today_manila.month, monthrange(today_manila.year, today_manila.month)[1])
+
     pending_query = (
         db.session.query(DailyReport.store_id, func.count(DailyReport.id))
         .filter(
@@ -4529,7 +4535,7 @@ def home():
     if role == 'Admin':
         return redirect(url_for('admin.users'))
     if role == 'Auditor':
-        return redirect(url_for('admin.dashboard'))
+        return redirect(url_for('views.v2_main'))
     if role == 'Area Manager':
         return redirect(url_for('admin.area_manager_dashboard'))
     if role == 'Cluster Manager':
@@ -15262,6 +15268,7 @@ def themes():
 
 #v2 of the base admin base page 
 @views.route('admin/v2', methods=['GET', 'POST'])
+@login_required
 def v2_main():
     page = 'main'
 
@@ -15884,7 +15891,7 @@ def _resolve_cluster_wow_scope(allow_default_first=False):
     """Resolve (cluster, stores, error_response) for Cluster Manager / Admin WOW routes."""
     from types import SimpleNamespace
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager', 'Auditor'):
         flash('Access denied.', category='error')
         return None, None, redirect(url_for('views.home'))
 
@@ -15979,7 +15986,7 @@ def _get_accessible_wow_clusters():
     """Return ordered list of clusters the current user can switch between in WOW."""
     from .models import Cluster
     role = (current_user.role or '').strip()
-    if role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager'):
+    if role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager', 'Auditor'):
         return Cluster.query.order_by(Cluster.name.asc()).all()
     if role == 'Area Manager':
         allowed_ids = _get_area_manager_cluster_ids(current_user) or set()
@@ -16884,7 +16891,7 @@ def cluster_manager_wow_save_delivery_tomorrow():
     from .models import Cluster, Store, ProductMaster, WowDeliveryTomorrow
 
     role = (current_user.role or '').strip()
-    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager'):
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Store Manager', 'Operations Manager', 'Auditor'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
 
     data = request.get_json(silent=True) or {}

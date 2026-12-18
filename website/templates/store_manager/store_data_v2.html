@@ -3,7 +3,7 @@
 
 {% block content %}
 
-<header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-slate-200 px-6 h-20 flex items-center justify-between">
+<header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-slate-200 px-4 md:px-6 py-2.5 min-h-16 flex flex-wrap items-center justify-between gap-3">
   <div class="flex items-center gap-4">
     <button id="toggle-mobile" class="lg:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors" onclick="childViewToggleSidebar()">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -20,11 +20,39 @@
     </nav>
   </div>
 
-  <div class="flex items-center gap-4">
-    <div class="text-sm font-medium text-slate-600">
-      <span id="header-store-name" class="text-slate-900">Loading...</span>
-    </div>
-    <button id="export-excel-btn" type="button" onclick="exportStoreData()" class="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-emerald-700 transition-all shadow-lg">
+  <div class="flex flex-wrap items-center gap-2 md:gap-3">
+    <form id="store-data-filter-form" method="GET" class="flex flex-wrap items-center gap-2">
+      <div id="filter-store-name" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700">-</div>
+      <span id="header-store-name" class="hidden">Loading...</span>
+
+      <select id="filter-month" name="month" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+        <option value="01">January</option>
+        <option value="02">February</option>
+        <option value="03">March</option>
+        <option value="04">April</option>
+        <option value="05">May</option>
+        <option value="06">June</option>
+        <option value="07">July</option>
+        <option value="08">August</option>
+        <option value="09">September</option>
+        <option value="10">October</option>
+        <option value="11">November</option>
+        <option value="12">December</option>
+      </select>
+
+      <select id="filter-year" name="year" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+        <option value="2024">2024</option>
+        <option value="2025">2025</option>
+        <option value="2026">2026</option>
+        <option value="2027">2027</option>
+      </select>
+
+      <button type="submit" class="px-3.5 py-1.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-all">
+        Filter
+      </button>
+    </form>
+
+    <button id="export-excel-btn" type="button" onclick="exportStoreData()" class="flex items-center gap-2 bg-emerald-600 text-white px-4 py-1.5 rounded-xl text-sm font-medium hover:bg-emerald-700 transition-all shadow-sm">
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
         <polyline points="7 10 12 15 17 10"/>
@@ -38,17 +66,7 @@
 <div id="store-data-shell" class="px-6 pt-4 pb-6 md:px-8 md:pt-6 md:pb-8 max-w-full w-full mx-auto">
 
   <div id="store-data-skeleton" class="hidden">
-    <section class="animate-pulse">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="skeleton" style="height:38px;width:130px;border-radius:10px;"></div>
-        <div class="skeleton" style="height:38px;width:130px;border-radius:10px;"></div>
-        <div class="skeleton" style="height:38px;width:100px;border-radius:10px;"></div>
-        <div class="skeleton" style="height:38px;width:80px;border-radius:10px;"></div>
-        <div class="skeleton" style="height:38px;width:90px;border-radius:10px;"></div>
-      </div>
-    </section>
-
-    <section class="mt-4 bg-gradient-to-br from-indigo-50 to-slate-50 rounded-2xl border border-indigo-100 shadow-sm overflow-hidden">
+    <section class="bg-gradient-to-br from-indigo-50 to-slate-50 rounded-2xl border border-indigo-100 shadow-sm overflow-hidden">
       <div class="px-6 py-4 bg-white/60 border-b border-indigo-100 animate-pulse">
         <div class="skeleton" style="height:20px;width:200px;border-radius:6px;"></div>
       </div>
@@ -86,42 +104,7 @@
 
   <div id="store-data-content">
 
-    <section>
-      <form id="store-data-filter-form" method="GET" class="flex flex-wrap items-center gap-2">
-        <div id="filter-store-name" class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700">-</div>
-
-        <select id="filter-month" name="month" class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-          <option value="01">January</option>
-          <option value="02">February</option>
-          <option value="03">March</option>
-          <option value="04">April</option>
-          <option value="05">May</option>
-          <option value="06">June</option>
-          <option value="07">July</option>
-          <option value="08">August</option>
-          <option value="09">September</option>
-          <option value="10">October</option>
-          <option value="11">November</option>
-          <option value="12">December</option>
-        </select>
-
-        <select id="filter-year" name="year" class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-          <option value="2024">2024</option>
-          <option value="2025">2025</option>
-          <option value="2026">2026</option>
-          <option value="2027">2027</option>
-        </select>
-
-        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-all">
-          Filter
-        </button>
-        <button type="button" id="open-pos-sold-modal-btn" class="px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-medium hover:bg-amber-700 transition-all">
-          POS Sold
-        </button>
-      </form>
-    </section>
-
-    <section class="mt-4 bg-gradient-to-br from-indigo-50 to-slate-50 rounded-2xl border border-indigo-100 shadow-sm overflow-hidden">
+    <section class="bg-gradient-to-br from-indigo-50 to-slate-50 rounded-2xl border border-indigo-100 shadow-sm overflow-hidden">
       <div class="px-6 py-4 bg-white/60 backdrop-blur-sm border-b border-indigo-100">
         <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
           <svg class="w-5 h-5 text-indigo-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
@@ -685,7 +668,7 @@
     year: {{ current_year|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/store_data_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/handles/store_data_handles.js') }}?v=20261217-2"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 

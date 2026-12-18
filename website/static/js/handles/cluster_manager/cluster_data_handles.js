@@ -1094,7 +1094,7 @@ window.addEventListener('popstate', handlePopState);
 document.addEventListener('click', handleDocumentClick);
 document.addEventListener('keydown', handleDocumentKeydown);
 editModeToggle.addEventListener('click', handleEditModeToggle);
-posOpenButton.addEventListener('click', openPosModal);
+if (posOpenButton) posOpenButton.addEventListener('click', openPosModal);
 posOverlay.addEventListener('click', closePosModal);
 posCloseButton.addEventListener('click', closePosModal);
 posApplyButton.addEventListener('click', applyPosFilter);
