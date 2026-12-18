@@ -2390,7 +2390,7 @@ def targets_sheet():
         cluster_data_url = None
         if store.cluster_id:
             cluster_data_url = url_for(
-                'views.cluster_manager_cluster_data',
+                'views.cluster_data_v2_page',
                 cluster_id=store.cluster_id,
                 store_id=store_id,
                 month=f'{month_start.month:02d}',
