@@ -3742,20 +3742,26 @@ def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_dat
             finalized_dates_by_store[store_id].add(inv_date)
 
     if previous_day_cutoff >= month_start:
-        # 2. Bulk POS Sold Dates (UNION)
+        # 2. Bulk POS Sold Dates (EXISTS + UNION avoids scanning duplicate item rows)
         q_daily_report = db.session.query(DailyReport.store_id, DailyReport.report_date)\
-            .join(PosSold, PosSold.daily_report_id == DailyReport.id)\
-            .filter(DailyReport.store_id.in_(store_ids), DailyReport.report_date.between(month_start, previous_day_cutoff))
+            .filter(
+                DailyReport.store_id.in_(store_ids),
+                DailyReport.report_date.between(month_start, previous_day_cutoff),
+                db.session.query(PosSold.id).filter(PosSold.daily_report_id == DailyReport.id).exists(),
+            )
             
         q_staging = db.session.query(PosSoldStaging.store_id, PosSoldStaging.report_date)\
-            .filter(PosSoldStaging.store_id.in_(store_ids), PosSoldStaging.report_date.between(month_start, previous_day_cutoff))
+            .filter(PosSoldStaging.store_id.in_(store_ids), PosSoldStaging.report_date.between(month_start, previous_day_cutoff))\
+            .distinct()
             
         q_inventory = db.session.query(DailyEndingInventory.store_id, DailyEndingInventory.inventory_date)\
-            .join(DailyEndingInventoryItem, DailyEndingInventoryItem.inventory_id == DailyEndingInventory.id)\
             .filter(
                 DailyEndingInventory.store_id.in_(store_ids),
                 DailyEndingInventory.inventory_date.between(month_start, previous_day_cutoff),
-                func.coalesce(DailyEndingInventoryItem.quantity_sold, 0) > 0,
+                db.session.query(DailyEndingInventoryItem.id).filter(
+                    DailyEndingInventoryItem.inventory_id == DailyEndingInventory.id,
+                    func.coalesce(DailyEndingInventoryItem.quantity_sold, 0) > 0,
+                ).exists(),
             )
             
         pos_rows = q_daily_report.union(q_staging).union(q_inventory).all()
@@ -3768,7 +3774,7 @@ def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_dat
             .filter(
                 RsoDelivery.store_id.in_(store_ids),
                 RsoDelivery.report_date.between(month_start, previous_day_cutoff)
-            ).all()
+            ).distinct().all()
             
         for store_id, rep_date in delivery_rows:
             if rep_date:
@@ -3791,11 +3797,13 @@ def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_dat
 @login_required
 def get_invensync_data():
 
-    if current_user.role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager'):
+    role = (current_user.role or '').strip()
+    if role not in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager', 'Operations Manager', 'Cluster Manager'):
         return {'type': 'error', 'message': 'Access denied.'}
 
     from .views import (
         _apply_store_scope_filter,
+        _get_area_manager_cluster_ids,
         _get_invensync_data_state,
         _get_latest_meaningful_invensync_by_store_v2,
         _get_user_presence_states,
@@ -3806,7 +3814,23 @@ def get_invensync_data():
         update_cutoff_date = selected_date - timedelta(days=1)
         month_start = selected_date.replace(day=1)
 
-        stores = Store.query.order_by(Store.name.asc()).all()
+        cluster_id = request.args.get('cluster_id', type=int) or request.form.get('cluster_id', type=int)
+        if role == 'Cluster Manager':
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            if not managed_cluster:
+                return {'type': 'error', 'message': 'You are not assigned to any cluster yet.'}
+            stores = Store.query.filter_by(cluster_id=managed_cluster.id).order_by(Store.name.asc()).all()
+        elif cluster_id:
+            if role == 'Area Manager':
+                allowed_cids = _get_area_manager_cluster_ids(current_user) or set()
+                if cluster_id not in allowed_cids:
+                    return {'type': 'error', 'message': 'Access denied.'}
+            stores = Store.query.filter_by(cluster_id=cluster_id).order_by(Store.name.asc()).all()
+        elif role == 'Area Manager':
+            allowed_cids = _get_area_manager_cluster_ids(current_user) or set()
+            stores = Store.query.filter(Store.cluster_id.in_(list(allowed_cids))).order_by(Store.name.asc()).all() if allowed_cids else []
+        else:
+            stores = Store.query.order_by(Store.name.asc()).all()
         stores = _apply_store_scope_filter(stores, request)
 
         inventory_by_store = _get_latest_meaningful_invensync_by_store_v2(
@@ -3839,6 +3863,7 @@ def get_invensync_data():
                 },
                 'inventory': {
                     'inventory_date': inventory.inventory_date.strftime('%b %d, %Y') if inventory and inventory.inventory_date else None,
+                    'inventory_date_iso': inventory.inventory_date.strftime('%Y-%m-%d') if inventory and inventory.inventory_date else None,
                 } if inventory else None,
                 'has_data': data_state != 'empty',
                 'data_state': data_state,
@@ -3850,7 +3875,11 @@ def get_invensync_data():
                 },
             })
 
-        config, config_data = _get_global_invensync_config()
+        is_admin_config = role in ('Superadmin', 'Admin')
+        if is_admin_config:
+            config, config_data = _get_global_invensync_config()
+        else:
+            config_data = {}
 
         config_fields = [
             {'value': 'beginning_qty', 'label': 'Beg'},
@@ -3949,7 +3978,11 @@ def update_store_invensync_config():
         if not store:
             return {'type': 'error', 'message': 'Store not found.'}
 
-        config, config_data = _get_global_invensync_config()
+        is_admin_config = role in ('Superadmin', 'Admin')
+        if is_admin_config:
+            config, config_data = _get_global_invensync_config()
+        else:
+            config_data = {}
         store_configs = config_data.get('store_configs', {})
         if not isinstance(store_configs, dict):
             store_configs = {}
@@ -4104,7 +4137,11 @@ def update_invensync_unlock_scope():
                 if item_id in valid_item_ids and field in allowed_fields:
                     normalized_cells.append(f'{item_id}|{field}')
 
-        config, config_data = _get_global_invensync_config()
+        is_admin_config = role in ('Superadmin', 'Admin')
+        if is_admin_config:
+            config, config_data = _get_global_invensync_config()
+        else:
+            config_data = {}
         admin_unlocks = config_data.get('admin_unlocks', {})
         if not isinstance(admin_unlocks, dict):
             admin_unlocks = {}
@@ -4214,7 +4251,11 @@ def force_invensync_beginning():
         if not store:
             return {'type': 'error', 'message': 'Store not found.'}
 
-        config, config_data = _get_global_invensync_config()
+        is_admin_config = role in ('Superadmin', 'Admin')
+        if is_admin_config:
+            config, config_data = _get_global_invensync_config()
+        else:
+            config_data = {}
         forced_ids = {
             int(item) for item in config_data.get('force_beginning_store_ids', [])
             if str(item).isdigit()
@@ -4279,7 +4320,11 @@ def unfinalize_inventory():
         inventory.finalized_at = None
         inventory.finalized_by = None
 
-        config, config_data = _get_global_invensync_config()
+        is_admin_config = role in ('Superadmin', 'Admin')
+        if is_admin_config:
+            config, config_data = _get_global_invensync_config()
+        else:
+            config_data = {}
         admin_unlocks = config_data.get('admin_unlocks', {})
         store_key = str(inventory.store_id)
         date_key = inventory.inventory_date.isoformat() if hasattr(inventory.inventory_date, 'isoformat') else str(inventory.inventory_date)
@@ -4767,7 +4812,7 @@ def get_invensync_detail_data():
             DailyEndingInventory.inventory_date < selected_date
         ).first() is not None
         is_first_time = (not store_beginning_baseline_finalized) and not has_any_beginning and not prev_inventory_exists
-        allow_beginning_stock_entry = (is_first_time or force_beginning_entry) and current_user.role == 'Store Manager'
+        allow_beginning_stock_entry = (is_first_time or force_beginning_entry) and current_user.role in ('Store Manager', 'Cluster Manager')
         has_no_wastage = all(int(item.wastage_qty or 0) == 0 for item in inventory_items.values())
 
         # Daily Forecasting Tool data: Oracle min/center/max for next_date + previous day's Final Order
@@ -4947,7 +4992,7 @@ def get_invensync_detail_data():
             },
             'show_trans_trace': current_user.role in ('Superadmin', 'Admin', 'General Manager', 'Auditor', 'Area Manager'),
             'is_edit_adjustments': (current_user.role == 'Inventory Staff'),
-            'is_view_only': current_user.role in ['Inventory Staff', 'Cluster Manager', 'Admin', 'Superadmin', 'Auditor', 'Area Manager'],
+            'is_view_only': current_user.role in ['Inventory Staff', 'Admin', 'Superadmin', 'Auditor', 'Area Manager', 'Operations Manager', 'General Manager'],
             **cluster_sidebar_ctx,
         }
     except Exception as e:

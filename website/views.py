@@ -12862,10 +12862,11 @@ def store_manager_data_export():
 @login_required
 def save_daily_ending_inventory():
     """Save daily ending inventory data"""
-    if (current_user.role or '').strip() != 'Store Manager':
+    role = (current_user.role or '').strip()
+    if role not in ('Store Manager', 'Cluster Manager'):
         return jsonify({
             'success': False,
-            'error': 'Only Store Managers can edit InvenSync inventory.'
+            'error': 'Only Store Managers and Cluster Managers can edit InvenSync inventory.'
         }), 403
 
     try:
@@ -12879,6 +12880,13 @@ def save_daily_ending_inventory():
         inventory = DailyEndingInventory.query.get(inventory_id)
         if not inventory:
             return jsonify({'success': False, 'error': 'Inventory not found'}), 404
+
+        if role == 'Cluster Manager':
+            from .models import Cluster
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            inv_store = Store.query.get(inventory.store_id)
+            if not managed_cluster or not inv_store or inv_store.cluster_id != managed_cluster.id:
+                return jsonify({'success': False, 'error': 'Unauthorized: store is outside your cluster'}), 403
 
         motif_quantities = None
         report = DailyReport.query.filter_by(
@@ -13082,7 +13090,7 @@ def save_daily_ending_inventory():
 @login_required
 def save_daily_ending_inventory_forecast():
     """Free-flowing save for Daily Forecasting Tool columns (independent of End of Day finalization)."""
-    if current_user.role not in ('Store Manager', 'Admin', 'Superadmin'):
+    if current_user.role not in ('Store Manager', 'Cluster Manager', 'Admin', 'Superadmin'):
         return jsonify({'success': False, 'error': 'Access denied'}), 403
     try:
         data = request.get_json() or {}
@@ -13095,6 +13103,12 @@ def save_daily_ending_inventory_forecast():
         if current_user.role == 'Store Manager':
             store = Store.query.filter_by(manager_id=current_user.id).first()
             if not store or inventory.store_id != store.id:
+                return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+        elif current_user.role == 'Cluster Manager':
+            from .models import Cluster
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            inv_store = Store.query.get(inventory.store_id)
+            if not managed_cluster or not inv_store or inv_store.cluster_id != managed_cluster.id:
                 return jsonify({'success': False, 'error': 'Unauthorized'}), 403
 
         item = DailyEndingInventoryItem.query.filter_by(id=item_id, inventory_id=inventory.id).first()
@@ -15636,9 +15650,10 @@ def cluster_manager_invensync_v2():
         return redirect(url_for(error['endpoint']))
 
     return render_template(
-        'cluster_manager/invensync_v2.html',
+        'admin/invensync_v2.html',
         user=current_user,
         cluster=cluster,
+        page='invensync',
         force_cluster_sidebar=(role in ('Admin', 'Superadmin', 'General Manager', 'Operations Manager')),
     )
 

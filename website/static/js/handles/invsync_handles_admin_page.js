@@ -57,9 +57,11 @@ function renderInvenSyncData(data) {
 
 function loadInvenSyncData() {
     let storeScope = localStorage.getItem('storeScope') || 'official';
-    let url = `/apis/get_invensync_data?store_scope=${encodeURIComponent(storeScope)}`;
+    let clusterParam = (typeof initialClusterId !== 'undefined' && initialClusterId) ? `&cluster_id=${encodeURIComponent(initialClusterId)}` : '';
+    let cacheKey = `${storeScope}:${(typeof initialClusterId !== 'undefined' && initialClusterId) ? initialClusterId : 'all'}`;
+    let url = `/apis/get_invensync_data?store_scope=${encodeURIComponent(storeScope)}${clusterParam}`;
 
-    let cached = readInvenSyncCache(storeScope);
+    let cached = readInvenSyncCache(cacheKey);
     let renderedFromCache = false;
 
     if (cached) {
@@ -85,7 +87,7 @@ function loadInvenSyncData() {
             }
 
             let freshData = JSON.stringify(data);
-            writeInvenSyncCache(storeScope, data);
+            writeInvenSyncCache(cacheKey, data);
 
             if (renderedFromCache && freshData === previusData) return;
 
@@ -105,23 +107,28 @@ function loadInvenSyncData() {
 // --- Tab switching ---
 
 function initTabsFromRole() {
-    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager'];
+    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager', 'Cluster Manager'];
     if (!restrictedRoles.includes(currentUserRole)) {
-        document.getElementById('configTabBtn').style.display = '';
-        document.getElementById('storeConfigTabBtn').style.display = '';
+        let cfgBtn = document.getElementById('configTabBtn');
+        let storeCfgBtn = document.getElementById('storeConfigTabBtn');
+        if (cfgBtn) cfgBtn.style.display = '';
+        if (storeCfgBtn) storeCfgBtn.style.display = '';
     }
 }
 
 function switchInvenSyncTab(tab, pushState) {
-    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager'];
+    let restrictedRoles = ['General Manager', 'Auditor', 'Area Manager', 'Operations Manager', 'Cluster Manager'];
     if (restrictedRoles.includes(currentUserRole) && (tab === 'config' || tab === 'store_config')) {
         tab = 'summary';
     }
     currentTab = tab;
 
-    document.getElementById('summaryTab').style.display = tab === 'summary' ? 'block' : 'none';
-    document.getElementById('configTab').style.display = tab === 'config' ? 'block' : 'none';
-    document.getElementById('storeConfigTab').style.display = tab === 'store_config' ? 'block' : 'none';
+    let summaryTab = document.getElementById('summaryTab');
+    let configTab = document.getElementById('configTab');
+    let storeConfigTab = document.getElementById('storeConfigTab');
+    if (summaryTab) summaryTab.style.display = tab === 'summary' ? 'block' : 'none';
+    if (configTab) configTab.style.display = tab === 'config' ? 'block' : 'none';
+    if (storeConfigTab) storeConfigTab.style.display = tab === 'store_config' ? 'block' : 'none';
 
     [
         [document.getElementById('summaryTabBtn'), tab === 'summary'],
@@ -233,7 +240,11 @@ function renderStoreCards(storeSummaries) {
     grid.innerHTML = '';
     let template = document.getElementById('storeCardTemplate');
 
+    let upToDateCount = 0;
     storeSummaries.forEach(summary => {
+        if (summary.update_status && summary.update_status.inventory && summary.update_status.inventory.is_up_to_date && summary.update_status.pos_sold && summary.update_status.pos_sold.is_up_to_date && summary.update_status.delivery && summary.update_status.delivery.is_up_to_date) {
+            upToDateCount += 1;
+        }
         let node = template.content.cloneNode(true);
         let card = node.querySelector('[data-cell="card"]');
         let store = summary.store;
@@ -279,14 +290,21 @@ function renderStoreCards(storeSummaries) {
             '10_percent': node.querySelector('[data-cell="tier-10-btn"]'),
             '30_percent': node.querySelector('[data-cell="tier-30-btn"]'),
         };
-        Object.entries(tierButtons).forEach(([tier, button]) => {
-            button.id = `tier-${tier}-${store.id}`;
-            button.addEventListener('click', () => changePricingTier(store.id, tier));
-        });
-        applyTierButtonClasses(tierButtons, store.store_group);
+        if (tierButtons['5_percent'] && tierButtons['10_percent'] && tierButtons['30_percent']) {
+            Object.entries(tierButtons).forEach(([tier, button]) => {
+                button.id = `tier-${tier}-${store.id}`;
+                button.addEventListener('click', () => changePricingTier(store.id, tier));
+            });
+            applyTierButtonClasses(tierButtons, store.store_group);
+        }
 
         grid.appendChild(node);
     });
+
+    let countEl = document.getElementById('invensyncStoreCount');
+    if (countEl) countEl.textContent = String(storeSummaries.length);
+    let checksEl = document.getElementById('invensyncChecksCurrent');
+    if (checksEl) checksEl.textContent = `${upToDateCount}/${storeSummaries.length}`;
 
     initializeInvensyncCardScrolling();
 }
@@ -389,6 +407,7 @@ function changePricingTier(storeId, tier) {
 
 function populateForceBeginningSelect(stores) {
     let select = document.getElementById('forceBeginningStore');
+    if (!select) return;
     select.innerHTML = '<option value="">Select affected store</option>';
     stores.forEach(store => {
         let option = document.createElement('option');
@@ -402,6 +421,7 @@ function renderForceBeginningWaiting(stores, config) {
     let forcedIds = new Set((config.force_beginning_store_ids || []).map(String));
     let waitingWrap = document.getElementById('forceBeginningWaiting');
     let waitingList = document.getElementById('forceBeginningWaitingList');
+    if (!waitingWrap || !waitingList) return;
     waitingList.innerHTML = '';
 
     let waitingStores = stores.filter(store => forcedIds.has(String(store.id)));
@@ -481,6 +501,7 @@ function toggleSelectAll(cls, btn) {
 
 function renderGlobalConfigFields(configFields, globalConfig) {
     let tbody = document.getElementById('globalConfigFieldsBody');
+    if (!tbody || !Array.isArray(configFields)) return;
     tbody.innerHTML = '';
     let template = document.getElementById('configFieldRowTemplate');
     let hidden = new Set(globalConfig.hidden_columns || []);
@@ -547,6 +568,7 @@ function saveInvensyncConfig() {
 
 function populateStoreConfigSelect(stores) {
     let select = document.getElementById('storeConfigSelect');
+    if (!select) return;
     select.innerHTML = '<option value="">Select store</option>';
     stores.forEach(store => {
         let option = document.createElement('option');
@@ -558,6 +580,7 @@ function populateStoreConfigSelect(stores) {
 
 function renderStoreConfigFields(configFields) {
     let tbody = document.getElementById('storeConfigFieldsBody');
+    if (!tbody || !Array.isArray(configFields)) return;
     tbody.innerHTML = '';
     let template = document.getElementById('storeConfigFieldRowTemplate');
 
@@ -677,26 +700,26 @@ initTabsFromRole();
 let initialTab = new URLSearchParams(window.location.search).get('tab') || 'summary';
 switchInvenSyncTab(initialTab, false);
 
-document.getElementById('summaryTabBtn').addEventListener('click', handleSummaryTabClick);
-document.getElementById('configTabBtn').addEventListener('click', handleConfigTabClick);
-document.getElementById('storeConfigTabBtn').addEventListener('click', handleStoreConfigTabClick);
+document.getElementById('summaryTabBtn')?.addEventListener('click', handleSummaryTabClick);
+document.getElementById('configTabBtn')?.addEventListener('click', handleConfigTabClick);
+document.getElementById('storeConfigTabBtn')?.addEventListener('click', handleStoreConfigTabClick);
 
 let invensyncStoreSearch = document.getElementById('invensyncStoreSearch');
 invensyncStoreSearch?.addEventListener('input', filterInvensyncStores);
 invensyncStoreSearch?.addEventListener('search', filterInvensyncStores);
 
-document.getElementById('forceBeginningBtn').addEventListener('click', forceBeginningEntry);
-document.getElementById('backfillPosSoldBtn').addEventListener('click', backfillPosSold);
-document.getElementById('saveConfigBtn').addEventListener('click', saveInvensyncConfig);
-document.getElementById('storeConfigSelect').addEventListener('change', loadStoreInvensyncConfig);
-document.getElementById('saveStoreConfigBtn').addEventListener('click', saveStoreInvensyncConfig);
+document.getElementById('forceBeginningBtn')?.addEventListener('click', forceBeginningEntry);
+document.getElementById('backfillPosSoldBtn')?.addEventListener('click', backfillPosSold);
+document.getElementById('saveConfigBtn')?.addEventListener('click', saveInvensyncConfig);
+document.getElementById('storeConfigSelect')?.addEventListener('change', loadStoreInvensyncConfig);
+document.getElementById('saveStoreConfigBtn')?.addEventListener('click', saveStoreInvensyncConfig);
 
-document.getElementById('selectAllHiddenGlobalBtn').addEventListener('click', function () { toggleSelectAll('hidden-column-checkbox', this); });
-document.getElementById('selectAllLockedGlobalBtn').addEventListener('click', function () { toggleSelectAll('locked-column-checkbox', this); });
-document.getElementById('selectAllEditableGlobalBtn').addEventListener('click', function () { toggleSelectAll('editable-column-checkbox', this); });
-document.getElementById('selectAllHiddenStoreBtn').addEventListener('click', function () { toggleSelectAll('store-hidden-column-checkbox', this); });
-document.getElementById('selectAllLockedStoreBtn').addEventListener('click', function () { toggleSelectAll('store-locked-column-checkbox', this); });
-document.getElementById('selectAllEditableStoreBtn').addEventListener('click', function () { toggleSelectAll('store-editable-column-checkbox', this); });
+document.getElementById('selectAllHiddenGlobalBtn')?.addEventListener('click', function () { toggleSelectAll('hidden-column-checkbox', this); });
+document.getElementById('selectAllLockedGlobalBtn')?.addEventListener('click', function () { toggleSelectAll('locked-column-checkbox', this); });
+document.getElementById('selectAllEditableGlobalBtn')?.addEventListener('click', function () { toggleSelectAll('editable-column-checkbox', this); });
+document.getElementById('selectAllHiddenStoreBtn')?.addEventListener('click', function () { toggleSelectAll('store-hidden-column-checkbox', this); });
+document.getElementById('selectAllLockedStoreBtn')?.addEventListener('click', function () { toggleSelectAll('store-locked-column-checkbox', this); });
+document.getElementById('selectAllEditableStoreBtn')?.addEventListener('click', function () { toggleSelectAll('store-editable-column-checkbox', this); });
 
 loadInvenSyncData();
 window.setInterval(refreshInvensyncPresence, 5000);

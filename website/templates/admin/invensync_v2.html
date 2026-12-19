@@ -270,6 +270,7 @@
 <!-- Jinja declarations -->
 <script>
 let currentUserRole = {{ user.role|tojson }};
+let initialClusterId = {{ (cluster.id if cluster is defined and cluster else request.args.get('cluster_id', type=int))|tojson }};
 let storePresenceUrl = {{ url_for('views.store_presence')|tojson }};
 let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
 </script>
@@ -286,10 +287,16 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
     </button>
 
     <nav class="hidden sm:flex text-sm font-medium text-slate-500">
-      <span class="hover:text-slate-900 cursor-pointer">Pages</span>
+      <span class="hover:text-slate-900 cursor-pointer">{{ 'Cluster Manager' if user and user.role == 'Cluster Manager' else ('Auditor' if user and user.role == 'Auditor' else 'Pages') }}</span>
       <span class="mx-2">/</span>
       <span class="text-slate-900">Invensync</span>
     </nav>
+    {% if cluster is defined and cluster and user and user.role != 'Cluster Manager' %}
+    <a href="{{ url_for('admin.clusters') }}" class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold shadow-sm hover:bg-amber-600 transition-colors">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+      <span>Back to Clusters</span>
+    </a>
+    {% endif %}
   </div>
 
   <div class="flex items-center gap-4">
@@ -310,10 +317,23 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
   <section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
       <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Invensync Dashboard</h1>
-      <p class="mt-1 text-slate-600">Latest ending inventory overview for all stores</p>
+      <p class="mt-1 text-slate-600">Latest ending inventory overview for {{ cluster.name if cluster is defined and cluster else 'all stores' }}</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+        <span class="flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Stores</span>
+        <span id="invensyncStoreCount" class="text-sm font-bold text-slate-900">0</span>
+      </div>
+      <div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+        <span class="flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Checks current</span>
+        <span id="invensyncChecksCurrent" class="text-sm font-bold text-slate-900">0/0</span>
+      </div>
     </div>
   </section>
 
+  {% if user and user.role in ('Admin', 'Superadmin') %}
   <!-- Tabs -->
   <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
     <div class="flex flex-wrap gap-2">
@@ -328,6 +348,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
       </button>
     </div>
   </div>
+  {% endif %}
 
   <!-- Summary Tab -->
   <div id="summaryTab">
@@ -357,6 +378,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
     </div>
   </div>
 
+  {% if user and user.role in ('Admin', 'Superadmin') %}
   <!-- Global Config Tab -->
   <div id="configTab" style="display:none;">
     <div class="grid gap-4">
@@ -472,6 +494,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
       </section>
     </div>
   </div>
+  {% endif %}
 
 </div>
 
@@ -520,7 +543,8 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
       <div class="invensync-card-status-scroll min-h-0 flex-1 space-y-2 pr-1" tabindex="-1" data-cell="status-scroll"></div>
     </div>
 
-    <div class="shrink-0 px-6 py-3 bg-slate-50 border-t border-slate-200 space-y-3">
+    {% if user and user.role in ('Admin', 'Superadmin') %}
+    <div class="shrink-0 px-6 py-3 bg-slate-50 border-t border-slate-200 space-y-3" data-cell="pricing-wrap">
       <p class="text-[11px] font-semibold text-slate-500">Select the store selling price markup</p>
       <div class="flex gap-2">
         <button type="button" title="Keep the current SP_NP price as the 5% selling price." aria-label="Set the store to the 5% selling price, using the current SP_NP price" class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition" data-cell="tier-5-btn"><span class="block font-bold">5%</span><span class="block text-[9px] font-normal opacity-80">Keep 5% price</span></button>
@@ -528,6 +552,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
         <button type="button" title="Set the 30% selling price: SP_NP divided by 1.05, multiplied by 1.30, then rounded to the nearest PHP 5." aria-label="Set the store to the 30% selling price, 130% of base rounded to the nearest PHP 5" class="flex-1 text-center px-1.5 py-2 text-xs leading-tight font-medium rounded-lg transition" data-cell="tier-30-btn"><span class="block font-bold">30%</span><span class="block text-[9px] font-normal opacity-80">Set 30% price</span></button>
       </div>
     </div>
+    {% endif %}
   </div>
 </template>
 
@@ -567,7 +592,7 @@ let invenSyncDetailBaseUrl = {{ url_for('views.invensync_details_v2')|tojson }};
 
 
 
-<script defer src="{{ url_for('static', filename='js/handles/invsync_handles_admin_page.js') }}?v=20261217-1"></script>
+<script defer src="{{ url_for('static', filename='js/handles/invsync_handles_admin_page.js') }}?v=20261219-2"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 

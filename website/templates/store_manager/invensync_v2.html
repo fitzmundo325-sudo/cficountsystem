@@ -473,13 +473,15 @@
 
 
     <nav class="flex flex-wrap items-center text-sm font-medium text-slate-500"
-      data-visible-role="Inventory Staff,Cluster Manager,Auditor,Area Manager,Operations Manager">
-      <span class="hover:text-slate-900 cursor-pointer">Inventory Staff</span><span class="mx-2">/</span><span
-        class="text-slate-900">InvenSync</span><span class="mx-2">/</span>
+      data-visible-role="Inventory Staff,Cluster Manager,Auditor,Area Manager,Operations Manager,General Manager">
+      <span class="hover:text-slate-900 cursor-pointer">{{ user.role }}</span><span class="mx-2">/</span><span
+        class="text-slate-900">InvenSync</span>
+      <span class="mx-2" data-visible-when="is_edit_adjustments">/</span>
       <span class="px-2 py-0.5 bg-violet-100 text-violet-700 text-xs rounded-full font-semibold"
         data-visible-when="is_edit_adjustments">Adjustments Editable</span>
+      <span class="mx-2" data-visible-when="is_view_only">/</span>
       <span class="px-2 py-0.5 bg-amber-100 text-amber-700 text-xs rounded-full font-semibold"
-        data-visible-when="not:is_edit_adjustments">View Only</span>
+        data-visible-when="is_view_only">View Only</span>
     </nav>
     <nav class="flex flex-wrap items-center text-sm font-medium text-slate-500" data-visible-role="Store Manager">
       <span class="hover:text-slate-900 cursor-pointer">Store Manager</span><span class="mx-2">/</span><span
@@ -682,7 +684,7 @@
         </button>
         <button id="motif-breakdown-button" type="button" onclick="openMotifBreakdownModal()"
           class="relative flex items-center gap-2 border border-slate-300 bg-slate-900 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-slate-800 transition-all"
-          title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager"
+          title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager,Cluster Manager"
           data-visible-when="motif_charge_payload">
           <span>Motif Breakdown</span>
           <span id="motif-breakdown-badge" class="motif-button-badge hidden"></span>
@@ -1171,7 +1173,7 @@
         </button>
         <button type="button" onclick="openMotifBreakdownModal()"
           class="flex items-center gap-2 border border-slate-300 bg-slate-900 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-slate-800 transition-all"
-          title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager"
+          title="Open Additional Charge for Motif breakdown" data-visible-role="Store Manager,Cluster Manager"
           data-visible-when="motif_charge_payload"><span>Motif Breakdown</span></button>
         <button type="button" onclick="openInvensyncExportModal()"
           class="flex items-center gap-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-all"
@@ -1360,7 +1362,7 @@
 </script>
 
 <script defer
-  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}"></script>
+  src="{{ url_for('static', filename='js/handles/inv_sync_store_manager_page_handles.js') }}?v=20261219-1"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261210-1"></script>

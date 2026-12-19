@@ -872,7 +872,7 @@ function initScriptState(data) {
 	missingDates = data.missing_dates || [];
 	nextMissingDate = data.next_missing_date || null;
 	isInvenSyncGuideMode = (initialGuideParam === '1');
-	isStoreManagerInventory = (currentUserRole === 'Store Manager');
+	isStoreManagerInventory = ['Store Manager', 'Cluster Manager'].includes(currentUserRole);
 	requiresBeginningStockFirst = !!data.allow_beginning_stock_entry;
 	isDayFinalized = data.is_day_locked;
 	isBeginningFinalized = data.is_beginning_locked;
