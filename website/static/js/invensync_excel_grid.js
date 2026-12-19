@@ -138,6 +138,149 @@
 		return td ? td.querySelector('input[type="number"], input[type="text"]') : null;
 	}
 
+	function isNumericCellInput(inp) {
+		return Boolean(inp && (inp.type === 'number' || inp.dataset.excelNumeric === '1'));
+	}
+
+	function enableFormulaEditType(inp) {
+		if (!inp || inp.type !== 'number') return;
+		inp.dataset.excelNumeric = '1';
+		inp.type = 'text';
+	}
+
+	function restoreNumericType(inp) {
+		if (!inp || inp.dataset.excelNumeric !== '1') return;
+		delete inp.dataset.excelNumeric;
+		inp.type = 'number';
+	}
+
+	function formatEvaluatedNumber(num, inp) {
+		if (!Number.isFinite(num)) return null;
+		let cleaned = Math.round(num * 1e10) / 1e10;
+		if (Object.is(cleaned, -0)) cleaned = 0;
+		if (inp && inp.getAttribute('step') === '1') {
+			cleaned = Math.round(cleaned);
+		}
+		return String(cleaned);
+	}
+
+	function evaluateNumericExpression(raw, inp) {
+		let text = String(raw ?? '').trim();
+		if (text === '') return '';
+		if (text.startsWith('=')) {
+			text = text.slice(1).trim();
+			if (text === '') return null;
+		}
+		text = text.replace(/,/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+
+		if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) {
+			let n = Number(text);
+			return Number.isFinite(n) ? formatEvaluatedNumber(n, inp) : null;
+		}
+
+		let tokens = [];
+		let i = 0;
+		while (i < text.length) {
+			let ch = text[i];
+			if (ch === ' ' || ch === '\t') {
+				i++;
+				continue;
+			}
+			if ((ch >= '0' && ch <= '9') || ch === '.') {
+				let start = i;
+				let dotCount = 0;
+				while (i < text.length && ((text[i] >= '0' && text[i] <= '9') || text[i] === '.')) {
+					if (text[i] === '.') dotCount++;
+					if (dotCount > 1) return null;
+					i++;
+				}
+				let numStr = text.slice(start, i);
+				if (numStr === '.') return null;
+				tokens.push({ type: 'num', value: Number(numStr) });
+				continue;
+			}
+			if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '(' || ch === ')') {
+				tokens.push({ type: 'op', value: ch });
+				i++;
+				continue;
+			}
+			return null;
+		}
+
+		if (!tokens.length) return null;
+
+		let pos = 0;
+		function peek() {
+			return tokens[pos] || null;
+		}
+		function consume() {
+			return tokens[pos++];
+		}
+
+		function parseExpr() {
+			let left = parseTerm();
+			if (left === null) return null;
+			while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+				let op = consume().value;
+				let right = parseTerm();
+				if (right === null) return null;
+				left = op === '+' ? left + right : left - right;
+			}
+			return left;
+		}
+
+		function parseTerm() {
+			let left = parseUnary();
+			if (left === null) return null;
+			while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+				let op = consume().value;
+				let right = parseUnary();
+				if (right === null) return null;
+				if (op === '/') {
+					if (right === 0) return null;
+					left = left / right;
+				} else {
+					left = left * right;
+				}
+			}
+			return left;
+		}
+
+		function parseUnary() {
+			if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+				let op = consume().value;
+				let val = parseUnary();
+				if (val === null) return null;
+				return op === '-' ? -val : val;
+			}
+			return parsePrimary();
+		}
+
+		function parsePrimary() {
+			let tok = peek();
+			if (!tok) return null;
+			if (tok.type === 'num') {
+				consume();
+				return tok.value;
+			}
+			if (tok.type === 'op' && tok.value === '(') {
+				consume();
+				let val = parseExpr();
+				if (val === null) return null;
+				if (!peek() || peek().type !== 'op' || peek().value !== ')') return null;
+				consume();
+				return val;
+			}
+			return null;
+		}
+
+		let result = parseExpr();
+		if (result === null || pos !== tokens.length || !Number.isFinite(result)) {
+			return null;
+		}
+		return formatEvaluatedNumber(result, inp);
+	}
+
 	function isCellEditable(td) {
 		let inp = getCellInput(td);
 		return Boolean(inp && !inp.readOnly && !inp.disabled);
@@ -160,10 +303,10 @@
 		let inp = getCellInput(td);
 		if (!inp || inp.readOnly || inp.disabled) return false;
 		let nextVal = String(val ?? '').trim();
-		if (inp.type === 'number' && nextVal !== '') {
-			let cleaned = nextVal.replace(/,/g, '');
-			if (isNaN(Number(cleaned))) return false;
-			nextVal = cleaned;
+		if (isNumericCellInput(inp) && nextVal !== '') {
+			let evaluated = evaluateNumericExpression(nextVal, inp);
+			if (evaluated === null) return false;
+			nextVal = evaluated;
 		}
 		if (inp.value === nextVal) return false;
 		inp.value = nextVal;
@@ -509,14 +652,17 @@
 		} = getActiveBarRefs();
 
 		if (initialChar !== undefined && initialChar !== null) {
-			if (inp.type === 'number' && !/^[0-9.\-]$/.test(initialChar)) {
+			if (isNumericCellInput(inp) && !/^[0-9.\-+=(\s]$/.test(initialChar)) {
 				td.classList.remove('excel-cell-editing');
 				editingCell = null;
 				return;
 			}
+			enableFormulaEditType(inp);
 			inp.value = initialChar;
 			if (formulaInput) formulaInput.value = inp.value;
-			triggerLiveRowRecalc(inp);
+			if (!isNumericCellInput(inp) || /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(inp.value.trim())) {
+				triggerLiveRowRecalc(inp);
+			}
 			inp.focus({
 				preventScroll: true
 			});
@@ -525,6 +671,7 @@
 				inp.setSelectionRange(len, len);
 			} catch (_) {}
 		} else {
+			enableFormulaEditType(inp);
 			if (formulaInput) formulaInput.value = inp.value;
 			inp.focus({
 				preventScroll: true
@@ -549,25 +696,39 @@
 		editingCell = null;
 		if (!inp) return;
 
+		let wasNumeric = inp.dataset.excelNumeric === '1';
+		let rawVal = inp.value;
+		if (wasNumeric) {
+			restoreNumericType(inp);
+		}
+
 		if (cancel) {
 			inp.value = editOriginalValue;
-		} else if (inp.value !== editOriginalValue) {
-			pushUndoBatch([{
-				td,
-				oldVal: editOriginalValue,
-				newVal: inp.value
-			}]);
-			if (td.closest('#fullscreen-modal')) {
-				inp.dispatchEvent(new Event('input', {
-					bubbles: true
-				}));
+		} else {
+			let finalVal = rawVal;
+			if (wasNumeric) {
+				let evaluated = evaluateNumericExpression(rawVal, inp);
+				finalVal = evaluated !== null ? evaluated : editOriginalValue;
 			}
-			if (typeof updateInventoryRow === 'function') {
-				updateInventoryRow(inp);
-			} else {
-				inp.dispatchEvent(new Event('change', {
-					bubbles: true
-				}));
+			inp.value = finalVal;
+			if (inp.value !== editOriginalValue) {
+				pushUndoBatch([{
+					td,
+					oldVal: editOriginalValue,
+					newVal: inp.value
+				}]);
+				if (td.closest('#fullscreen-modal')) {
+					inp.dispatchEvent(new Event('input', {
+						bubbles: true
+					}));
+				}
+				if (typeof updateInventoryRow === 'function') {
+					updateInventoryRow(inp);
+				} else {
+					inp.dispatchEvent(new Event('change', {
+						bubbles: true
+					}));
+				}
 			}
 		}
 		// NOTE (anti-duplication): blur() can fire a native "change" event, which would run
@@ -747,9 +908,9 @@
 			let inp = getCellInput(activeCell);
 			if (!inp || inp.readOnly || inp.disabled) return;
 			let nextVal = inputEl.value;
-			if (inp.type === 'number' && nextVal !== '') {
-				let cleaned = nextVal.replace(/,/g, '');
-				if (cleaned !== '-' && isNaN(Number(cleaned))) return;
+			if (isNumericCellInput(inp) && nextVal !== '') {
+				let cleaned = nextVal.replace(/,/g, '').trim();
+				if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) return;
 				nextVal = cleaned;
 			}
 			inp.value = nextVal;
@@ -760,7 +921,11 @@
 			if (!activeCell || inputEl.readOnly) return;
 			if (e.key === 'Enter') {
 				e.preventDefault();
-				setCellValue(activeCell, inputEl.value, true);
+				let oldVal = getCellValue(activeCell);
+				if (setCellValue(activeCell, inputEl.value, true)) {
+					pushUndoBatch([{ td: activeCell, oldVal, newVal: getCellValue(activeCell) }]);
+				}
+				inputEl.value = getCellValue(activeCell);
 				inputEl.blur();
 				moveSelection(1, 0, false);
 			} else if (e.key === 'Escape') {
@@ -772,7 +937,11 @@
 
 		inputEl.addEventListener('blur', () => {
 			if (activeCell && !inputEl.readOnly) {
-				setCellValue(activeCell, inputEl.value, true);
+				let oldVal = getCellValue(activeCell);
+				if (setCellValue(activeCell, inputEl.value, true)) {
+					pushUndoBatch([{ td: activeCell, oldVal, newVal: getCellValue(activeCell) }]);
+				}
+				inputEl.value = getCellValue(activeCell);
 			}
 		});
 	}
@@ -874,7 +1043,9 @@
 				formulaInput
 			} = getActiveBarRefs();
 			if (formulaInput) formulaInput.value = inp.value;
-			triggerLiveRowRecalc(inp);
+			if (!isNumericCellInput(inp) || inp.value.trim() === '' || /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(inp.value.trim())) {
+				triggerLiveRowRecalc(inp);
+			}
 		});
 
 		container.addEventListener('mouseover', (e) => {
@@ -952,9 +1123,15 @@
 		if (focusedTd && activeEl === getCellInput(focusedTd)) {
 			if (!editingCell) {
 				editingCell = focusedTd;
+				editOriginalValue = activeEl.value;
 				activeCell = focusedTd;
 				anchorCell = anchorCell || focusedTd;
 				activeTable = focusedTd.closest('table');
+				focusedTd.classList.add('excel-cell-editing');
+				if (activeEl.type === 'number') {
+					enableFormulaEditType(activeEl);
+					activeEl.focus({ preventScroll: true });
+				}
 			}
 		} else {
 			let tag = (activeEl && activeEl.tagName || '').toLowerCase();
