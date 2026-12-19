@@ -5516,8 +5516,9 @@ def _get_global_invensync_config():
     if not isinstance(config_data.get('admin_unlocks'), dict):
         config_data['admin_unlocks'] = {}
 
-    from .views import _seed_forecast_invensync_defaults
+    from .views import _seed_forecast_invensync_defaults, _apply_expired_store_invensync_auto_relocks
     _seed_forecast_invensync_defaults(config, config_data)
+    _apply_expired_store_invensync_auto_relocks(config, config_data)
     return config, config_data
 
 
@@ -6585,17 +6586,30 @@ def update_store_invensync_config():
         if not isinstance(store_configs, dict):
             store_configs = {}
 
-        store_configs[str(store_id)] = {
-            'hidden_columns': [str(item).strip() for item in data.get('hidden_columns', []) if str(item).strip()],
-            'locked_columns': [str(item).strip() for item in data.get('locked_columns', []) if str(item).strip()],
-            'editable_columns': [str(item).strip() for item in data.get('editable_columns', []) if str(item).strip()],
-        }
+        from .views import _build_store_invensync_config_with_auto_relock
+        store_cfg, newly_scheduled = _build_store_invensync_config_with_auto_relock(
+            config_data,
+            store_id,
+            data.get('hidden_columns', []),
+            data.get('locked_columns', []),
+            data.get('editable_columns', []),
+        )
+        store_configs[str(store_id)] = store_cfg
 
         config_data['store_configs'] = store_configs
         config.config_data = json.dumps(config_data)
         db.session.commit()
 
-        return jsonify({'success': True, 'message': f'Invensync settings saved for {store.name}.'})
+        msg = f'Invensync settings saved for {store.name}.'
+        if newly_scheduled:
+            msg += f' {len(newly_scheduled)} unlocked column(s) will auto-lock in 12 hours.'
+
+        return jsonify({
+            'success': True,
+            'message': msg,
+            'store_config': store_cfg,
+            'auto_relock_columns': newly_scheduled,
+        })
     except (TypeError, ValueError):
         return jsonify({'success': False, 'message': 'Select a valid store.'}), 400
     except Exception as exc:

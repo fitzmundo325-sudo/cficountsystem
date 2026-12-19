@@ -179,7 +179,7 @@ function loadRawData() {
     store_id: rawFilters.storeId || '',
     store_scope: localStorage.getItem('storeScope') || 'official'
   });
-  fetch(RAW_DATA_ROUTES.data + '?' + params.toString())
+  fetch(RAW_DATA_ROUTES.data + '?' + params.toString(), { credentials: 'same-origin', cache: 'no-store' })
     .then(readJson)
     .then(handleRawDataResponse)
     .catch(handleRawDataError);
@@ -313,7 +313,7 @@ function buildRowEntries(days) {
       settled.forEach(function(report) {
         normal.push({ day: day, report: report, kind: 'settled' });
       });
-    } else if (day.show_empty_row) {
+    } else if (day.show_empty_row && !day.reports.length) {
       normal.push({ day: day, report: null, kind: 'empty' });
     }
   });
@@ -863,7 +863,8 @@ function saveEdit(reportId, fieldName, newValue, reportDate) {
   let payload = {
     report_id: reportId || null,
     field_name: fieldName,
-    value: newValue
+    value: newValue,
+    store_scope: localStorage.getItem('storeScope') || 'official'
   };
   if (!reportId && reportDate) {
     payload.report_date = reportDate;

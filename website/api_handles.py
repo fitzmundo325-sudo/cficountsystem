@@ -3710,8 +3710,9 @@ def _get_global_invensync_config():
     if not isinstance(config_data.get('admin_unlocks'), dict):
         config_data['admin_unlocks'] = {}
 
-    from .views import _seed_forecast_invensync_defaults
+    from .views import _seed_forecast_invensync_defaults, _apply_expired_store_invensync_auto_relocks
     _seed_forecast_invensync_defaults(config, config_data)
+    _apply_expired_store_invensync_auto_relocks(config, config_data)
     return config, config_data
 
 def _build_admin_invensync_update_status_bulk(store_ids, month_start, cutoff_date):
@@ -3978,26 +3979,35 @@ def update_store_invensync_config():
         if not store:
             return {'type': 'error', 'message': 'Store not found.'}
 
-        is_admin_config = role in ('Superadmin', 'Admin')
-        if is_admin_config:
-            config, config_data = _get_global_invensync_config()
-        else:
-            config_data = {}
+        config, config_data = _get_global_invensync_config()
         store_configs = config_data.get('store_configs', {})
         if not isinstance(store_configs, dict):
             store_configs = {}
 
-        store_configs[str(store_id)] = {
-            'hidden_columns': [str(item).strip() for item in data.get('hidden_columns', []) if str(item).strip()],
-            'locked_columns': [str(item).strip() for item in data.get('locked_columns', []) if str(item).strip()],
-            'editable_columns': [str(item).strip() for item in data.get('editable_columns', []) if str(item).strip()],
-        }
+        from .views import _build_store_invensync_config_with_auto_relock
+        store_cfg, newly_scheduled = _build_store_invensync_config_with_auto_relock(
+            config_data,
+            store_id,
+            data.get('hidden_columns', []),
+            data.get('locked_columns', []),
+            data.get('editable_columns', []),
+        )
+        store_configs[str(store_id)] = store_cfg
 
         config_data['store_configs'] = store_configs
         config.config_data = json.dumps(config_data)
         db.session.commit()
 
-        return {'type': 'success', 'message': f'Invensync settings saved for {store.name}.'}
+        msg = f'Invensync settings saved for {store.name}.'
+        if newly_scheduled:
+            msg += f' {len(newly_scheduled)} unlocked column(s) will auto-lock in 12 hours.'
+
+        return {
+            'type': 'success',
+            'message': msg,
+            'store_config': store_cfg,
+            'auto_relock_columns': newly_scheduled,
+        }
     except (TypeError, ValueError):
         return {'type': 'error', 'message': 'Select a valid store.'}
     except Exception as exc:
@@ -5264,6 +5274,8 @@ def _get_or_create_global_invensync_config():
         if key not in config_data or not isinstance(config_data.get(key), expected_type):
             config_data[key] = dict(value) if isinstance(value, dict) else list(value)
 
+    from .views import _apply_expired_store_invensync_auto_relocks
+    _apply_expired_store_invensync_auto_relocks(config, config_data)
     return config, config_data
 
 
@@ -11367,6 +11379,18 @@ def cluster_manager_report_update_api():
         raw_cluster_id = data.get('cluster_id')
         raw_report_date = (data.get('report_date') or '').strip()
         raw_store_id = data.get('store_id')
+        raw_store_scope = (data.get('store_scope') or request.cookies.get('store_scope') or request.args.get('store_scope') or 'official').strip().lower()
+        if raw_store_scope not in ('starlink', 'official'):
+            raw_store_scope = 'official'
+
+        def _filter_stores_by_scope(stores_list):
+            if not stores_list:
+                return stores_list
+            if raw_store_scope == 'starlink':
+                scoped = [s for s in stores_list if 'starlink' in (s.name or '').lower()]
+            else:
+                scoped = [s for s in stores_list if 'starlink' not in (s.name or '').lower()]
+            return scoped or stores_list
 
         if not field_name or new_value is None or (not report_id and not raw_report_date):
             return _rd_error('Missing required fields')
@@ -11397,11 +11421,12 @@ def cluster_manager_report_update_api():
                 if error:
                     return _rd_error(error)
 
+                cluster_stores = Store.query.filter_by(cluster_id=target_cluster_id).order_by(Store.id.asc()).all()
+                scoped_store_ids = [s.id for s in _filter_stores_by_scope(cluster_stores)]
                 source_reports = (
                     DailyReport.query
-                    .join(Store, DailyReport.store_id == Store.id)
                     .filter(
-                        Store.cluster_id == target_cluster_id,
+                        DailyReport.store_id.in_(scoped_store_ids) if scoped_store_ids else False,
                         DailyReport.report_date == report_date,
                         DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
                     )
@@ -11446,10 +11471,37 @@ def cluster_manager_report_update_api():
         if not hasattr(report, field_name):
             return _rd_error(f'Field {field_name} not found')
 
-        aggregate_value = sum(float(getattr(item, field_name, 0) or 0) for item in source_reports)
         previous_value = getattr(report, field_name)
-        if len(source_reports) > 1:
-            setattr(report, field_name, float(previous_value or 0) + (float(new_value) - aggregate_value))
+        if field_name == 'pos_net_sales':
+            aggregate_value = sum(
+                float(getattr(item, 'pos_net_sales', 0) or 0) + float(getattr(item, 'ci_regular_net_sales', 0) or 0)
+                for item in source_reports
+            )
+            updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+            setattr(report, field_name, updated_value)
+        elif field_name == 'pos_tc':
+            aggregate_value = sum(
+                int(getattr(item, 'pos_tc', 0) or 0) + int(getattr(item, 'ci_tc', 0) or 0)
+                for item in source_reports
+            )
+            updated_value = int(round(int(previous_value or 0) + (int(new_value) - aggregate_value)))
+            setattr(report, field_name, updated_value)
+        elif field_name == 'spoilage_gc':
+            aggregate_value = sum(
+                float(getattr(item, 'spoilage_gc', 0) or 0)
+                + float(getattr(item, 'spoilage_rolls', 0) or 0)
+                + float(getattr(item, 'spoilage_premium', 0) or 0)
+                + float(getattr(item, 'spoilage_others', 0) or 0)
+                for item in source_reports
+            )
+            updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+            setattr(report, field_name, updated_value)
+        elif len(source_reports) > 1:
+            aggregate_value = sum(float(getattr(item, field_name, 0) or 0) for item in source_reports)
+            updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+            if field_name in _RD_INT_UPDATE_FIELDS:
+                updated_value = int(round(updated_value))
+            setattr(report, field_name, updated_value)
         else:
             setattr(report, field_name, new_value)
 

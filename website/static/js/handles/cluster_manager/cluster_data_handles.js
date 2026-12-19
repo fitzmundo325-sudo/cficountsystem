@@ -207,7 +207,7 @@ function buildPinnedRows() {
         settledCount++;
       }
     }
-    if (settledCount === 0) {
+    if (dayReports.length === 0) {
       dailyRows.push({ day: day, dateKey: dateKey, label: label, report: null, pending: false, flagged: day <= ctx.cutoffDay });
     }
   }
@@ -746,6 +746,7 @@ function confirmEdit() {
     report_id: EDIT_STATE.reportId || null,
     report_date: EDIT_STATE.reportDate || null,
     store_id: CLUSTER_DATA_STATE.storeId || null,
+    store_scope: getStoreScope(),
     field_name: EDIT_STATE.fieldName,
     value: EDIT_STATE.newValue,
     cluster_id: getClusterId()
@@ -1059,7 +1060,7 @@ function loadClusterData(shouldPush, silent) {
   if (!silent) { showSkeleton(true); }
   let query = new URLSearchParams(pageParams.toString());
   query.set('store_scope', getStoreScope());
-  fetch(CLUSTER_DATA_ROUTES.data + '?' + query.toString(), { credentials: 'same-origin' })
+  fetch(CLUSTER_DATA_ROUTES.data + '?' + query.toString(), { credentials: 'same-origin', cache: 'no-store' })
     .then(readJsonResponse)
     .then(handleDataResponse)
     .catch(handleDataError);

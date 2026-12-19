@@ -77,6 +77,10 @@ let SALES_EDITABLE = {
 		fields: ['ci_regular_gross_sales'],
 		border: true
 	},
+	net_sales: {
+		fields: ['pos_net_sales'],
+		border: true
+	},
 	tc: {
 		fields: ['pos_tc'],
 		border: true
@@ -507,9 +511,10 @@ function renderTab(tab) {
 	}
 
 	for(let day = 1; day <= totalDays; day += 1) {
-		let reports = getDayReports(day);
+		let allDayReports = getDayReports(day);
+		let reports = allDayReports;
 		if(config.pinPending) {
-			reports = reports.filter(function(report) {
+			reports = allDayReports.filter(function(report) {
 				return report.status === 'Approved' || report.status === 'Rejected';
 			});
 		}
@@ -517,7 +522,7 @@ function renderTab(tab) {
 			reports.forEach(function(report) {
 				fragment.appendChild(buildRow(tab, report, day, 'report'));
 			});
-		} else {
+		} else if(!config.pinPending || !allDayReports.length) {
 			fragment.appendChild(buildRow(tab, null, day, 'blank'));
 		}
 	}
@@ -659,7 +664,8 @@ async function loadClusterData(pushHistory) {
 			headers: {
 				'Accept': 'application/json'
 			},
-			credentials: 'same-origin'
+			credentials: 'same-origin',
+			cache: 'no-store'
 		});
 		let data = await response.json();
 		if(data.type !== 'success') {
@@ -1101,6 +1107,7 @@ function openV2EditModal(cell) {
 			report_id: reportId || null,
 			field_name: fieldName,
 			value: val,
+			store_scope: (typeof localStorage !== 'undefined' && localStorage.getItem('storeScope')) || 'official',
 			cluster_id: (clusterState.data && clusterState.data.cluster) ? clusterState.data.cluster.id : (byId('clusterIdInput')?.value || initialClusterId || null)
 		};
 		if(!reportId && reportDate) payload.report_date = reportDate;

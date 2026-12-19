@@ -586,11 +586,47 @@ function renderStoreConfigFields(configFields) {
 
     configFields.forEach(field => {
         let node = template.content.cloneNode(true);
+        let row = node.querySelector('[data-cell="row"]');
+        if (row) row.dataset.field = field.value;
         node.querySelector('[data-cell="label"]').textContent = field.label;
         node.querySelector('[data-cell="hidden-checkbox"]').value = field.value;
         node.querySelector('[data-cell="locked-checkbox"]').value = field.value;
         node.querySelector('[data-cell="editable-checkbox"]').value = field.value;
         tbody.appendChild(node);
+    });
+}
+
+function formatAutoRelockRemaining(isoString) {
+    if (!isoString) return '';
+    let deadlineMs = Date.parse(isoString);
+    if (!Number.isFinite(deadlineMs)) return '';
+    let diffMs = deadlineMs - Date.now();
+    if (diffMs <= 0) return 'Auto-locking soon';
+    let totalMins = Math.ceil(diffMs / 60000);
+    let hrs = Math.floor(totalMins / 60);
+    let mins = totalMins % 60;
+    if (hrs > 0 && mins > 0) return `Auto-locks in ${hrs}h ${mins}m`;
+    if (hrs > 0) return `Auto-locks in ${hrs}h`;
+    return `Auto-locks in ${mins}m`;
+}
+
+function renderStoreAutoRelockBadges(autoRelockMap) {
+    let map = (autoRelockMap && typeof autoRelockMap === 'object') ? autoRelockMap : {};
+    document.querySelectorAll('#storeConfigFieldsBody tr[data-field]').forEach(row => {
+        let field = row.dataset.field;
+        let labelCell = row.querySelector('[data-cell="label"]');
+        if (!labelCell) return;
+        let existing = labelCell.querySelector('.auto-relock-badge');
+        if (existing) existing.remove();
+        let iso = map[field];
+        let text = formatAutoRelockRemaining(iso);
+        if (text) {
+            let badge = document.createElement('span');
+            badge.className = 'auto-relock-badge ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800';
+            badge.textContent = text;
+            badge.title = `Will automatically re-lock at ${new Date(iso).toLocaleString()}`;
+            labelCell.appendChild(badge);
+        }
     });
 }
 
@@ -619,6 +655,7 @@ function loadStoreInvensyncConfig() {
     setCheckboxGroupValues('store-hidden-column-checkbox', storeConfig.hidden_columns || []);
     setCheckboxGroupValues('store-locked-column-checkbox', storeConfig.locked_columns || []);
     setCheckboxGroupValues('store-editable-column-checkbox', storeConfig.editable_columns || []);
+    renderStoreAutoRelockBadges(storeId && storeConfigs[String(storeId)] ? storeConfigs[String(storeId)].auto_relock_at : null);
 
     saveBtn.disabled = !storeId;
     saveBtn.classList.toggle('opacity-50', !storeId);
@@ -652,11 +689,14 @@ function saveStoreInvensyncConfig() {
         .then(response => response.json())
         .then(data => {
             if (data.type !== 'success') throw new Error(data.message || 'Unable to save store config.');
-            invenSyncData.store_invensync_configs[String(storeId)] = {
+            let savedConfig = data.store_config || {
                 hidden_columns: getCheckboxGroupValues('store-hidden-column-checkbox'),
                 locked_columns: getCheckboxGroupValues('store-locked-column-checkbox'),
-                editable_columns: getCheckboxGroupValues('store-editable-column-checkbox')
+                editable_columns: getCheckboxGroupValues('store-editable-column-checkbox'),
+                auto_relock_at: {}
             };
+            invenSyncData.store_invensync_configs[String(storeId)] = savedConfig;
+            renderStoreAutoRelockBadges(savedConfig.auto_relock_at);
             toast.success(data.message || 'Store config saved.');
         })
         .catch(error => toast.error(error.message))

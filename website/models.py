@@ -138,46 +138,46 @@ class DailyReport(db.Model):
     status = db.Column(db.String(20), default='Pending')  # Pending, Approved, Rejected
     
     # POS Sales
-    pos_gross_sales = db.Column(db.Float, default=0.0)
-    pos_net_sales = db.Column(db.Float, default=0.0)
+    pos_gross_sales = db.Column(db.Float(53), default=0.0)
+    pos_net_sales = db.Column(db.Float(53), default=0.0)
     pos_tc = db.Column(db.Integer, default=0)
     pos_motif_breakdown_json = db.Column(db.Text, nullable=True)
     
     # CI Regular Sales
-    ci_regular_gross_sales = db.Column(db.Float, default=0.0)
-    ci_regular_net_sales = db.Column(db.Float, default=0.0)
+    ci_regular_gross_sales = db.Column(db.Float(53), default=0.0)
+    ci_regular_net_sales = db.Column(db.Float(53), default=0.0)
     ci_tc = db.Column(db.Integer, default=0)
     
     # CI Details
     ci_number = db.Column(db.String(50))
-    ci_sales_discount = db.Column(db.Float, default=0.0)
+    ci_sales_discount = db.Column(db.Float(53), default=0.0)
     
     # SGA (Should be in Net Sales)
-    boothselling_sales = db.Column(db.Float, default=0.0)
+    boothselling_sales = db.Column(db.Float(53), default=0.0)
     boothselling_tc = db.Column(db.Integer, default=0)
-    bulk_order_sales = db.Column(db.Float, default=0.0)
+    bulk_order_sales = db.Column(db.Float(53), default=0.0)
     bulk_order_tc = db.Column(db.Integer, default=0)
-    reseller_sales = db.Column(db.Float, default=0.0)
+    reseller_sales = db.Column(db.Float(53), default=0.0)
     reseller_tc = db.Column(db.Integer, default=0)
-    tieup_sales = db.Column(db.Float, default=0.0)
+    tieup_sales = db.Column(db.Float(53), default=0.0)
     tieup_tc = db.Column(db.Integer, default=0)
-    gow_sales = db.Column(db.Float, default=0.0)
+    gow_sales = db.Column(db.Float(53), default=0.0)
     gow_tc = db.Column(db.Integer, default=0)
-    ambulant_sales = db.Column(db.Float, default=0.0)
+    ambulant_sales = db.Column(db.Float(53), default=0.0)
     ambulant_tc = db.Column(db.Integer, default=0)
-    extended_hours_sales = db.Column(db.Float, default=0.0)
+    extended_hours_sales = db.Column(db.Float(53), default=0.0)
     extended_hours_tc = db.Column(db.Integer, default=0)
     
     # Aggregators (Should be in Net Sales)
-    gds_sales = db.Column(db.Float, default=0.0)
+    gds_sales = db.Column(db.Float(53), default=0.0)
     gds_tc = db.Column(db.Integer, default=0)
-    grab_sales = db.Column(db.Float, default=0.0)
+    grab_sales = db.Column(db.Float(53), default=0.0)
     grab_tc = db.Column(db.Integer, default=0)
-    foodpanda_sales = db.Column(db.Float, default=0.0)
+    foodpanda_sales = db.Column(db.Float(53), default=0.0)
     foodpanda_tc = db.Column(db.Integer, default=0)
-    paymaya_sales = db.Column(db.Float, default=0.0)
+    paymaya_sales = db.Column(db.Float(53), default=0.0)
     paymaya_tc = db.Column(db.Integer, default=0)
-    gcash_sales = db.Column(db.Float, default=0.0)
+    gcash_sales = db.Column(db.Float(53), default=0.0)
     gcash_tc = db.Column(db.Integer, default=0)
     
     # LDTS (Last Day To Sell) - Tomorrow
@@ -193,20 +193,20 @@ class DailyReport(db.Model):
     ending_inv_mamon = db.Column(db.Integer, default=0)
     
     # Spoilage (Amount only)
-    spoilage_gc = db.Column(db.Float, default=0.0)
-    spoilage_rolls = db.Column(db.Float, default=0.0)
-    spoilage_premium = db.Column(db.Float, default=0.0)
-    spoilage_others = db.Column(db.Float, default=0.0)
+    spoilage_gc = db.Column(db.Float(53), default=0.0)
+    spoilage_rolls = db.Column(db.Float(53), default=0.0)
+    spoilage_premium = db.Column(db.Float(53), default=0.0)
+    spoilage_others = db.Column(db.Float(53), default=0.0)
     
     # Discount Monitoring
-    senior_pwd_discount = db.Column(db.Float, default=0.0)
-    promo_ldts_discount = db.Column(db.Float, default=0.0)
-    bulk_orders_discount = db.Column(db.Float, default=0.0)
+    senior_pwd_discount = db.Column(db.Float(53), default=0.0)
+    promo_ldts_discount = db.Column(db.Float(53), default=0.0)
+    bulk_orders_discount = db.Column(db.Float(53), default=0.0)
     
     # Calculated Spoilage
-    total_net_spoilage = db.Column(db.Float, default=0.0)
-    spoilage_percentage = db.Column(db.Float, default=0.0)
-    mtd_percentage = db.Column(db.Float, default=0.0)
+    total_net_spoilage = db.Column(db.Float(53), default=0.0)
+    spoilage_percentage = db.Column(db.Float(53), default=0.0)
+    mtd_percentage = db.Column(db.Float(53), default=0.0)
     
     # Relationship
     submitter = db.relationship('User', foreign_keys=[submitted_by])
@@ -223,9 +223,9 @@ class PosSold(db.Model):
     daily_report_id = db.Column(db.Integer, db.ForeignKey('daily_report.id'), nullable=False, index=True)
     product_name = db.Column(db.String(255), nullable=False)
     quantity = db.Column(db.Integer, nullable=False, default=0)
-    gross_sales = db.Column(db.Float, nullable=False, default=0.0)
-    discount = db.Column(db.Float, nullable=False, default=0.0)
-    net_sales = db.Column(db.Float, nullable=False, default=0.0)
+    gross_sales = db.Column(db.Float(53), nullable=False, default=0.0)
+    discount = db.Column(db.Float(53), nullable=False, default=0.0)
+    net_sales = db.Column(db.Float(53), nullable=False, default=0.0)
     z_reading_image_path = db.Column(db.String(500), nullable=True)
     uploaded_at = db.Column(db.DateTime(timezone=True), default=func.now())
 
@@ -437,9 +437,9 @@ class StoreTarget(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     store_id = db.Column(db.Integer, db.ForeignKey('store.id'), nullable=False)
     target_date = db.Column(db.Date, nullable=False)
-    target_net = db.Column(db.Float, default=0.0)
-    gbi_target = db.Column(db.Float, default=0.0)
-    last_year_net = db.Column(db.Float, default=0.0)
+    target_net = db.Column(db.Float(53), default=0.0)
+    gbi_target = db.Column(db.Float(53), default=0.0)
+    last_year_net = db.Column(db.Float(53), default=0.0)
     uploaded_at = db.Column(db.DateTime(timezone=True), default=func.now())
     uploaded_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     

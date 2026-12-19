@@ -28,7 +28,7 @@ from .models import (
 )
 from . import db, cache
 from .audit import log_audit_event
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 from .openrouter_chat import MODEL_BUCKET
 
@@ -166,15 +166,18 @@ def _safe_ratio(numerator, denominator):
 
 
 def _get_wastage_amount_from_components(report):
-    taf_wastage_amount = getattr(report, '_taf_wastage_amount', None)
-    if taf_wastage_amount is not None:
-        return float(taf_wastage_amount or 0)
-    return (
+    manual_total = (
         float(getattr(report, 'spoilage_gc', 0) or 0)
         + float(getattr(report, 'spoilage_rolls', 0) or 0)
         + float(getattr(report, 'spoilage_premium', 0) or 0)
         + float(getattr(report, 'spoilage_others', 0) or 0)
     )
+    if manual_total > 0:
+        return manual_total
+    taf_wastage_amount = getattr(report, '_taf_wastage_amount', None)
+    if taf_wastage_amount is not None:
+        return float(taf_wastage_amount or 0)
+    return manual_total
 
 
 def _apply_taf_wastage_amounts(reports):
@@ -895,7 +898,7 @@ def _consolidate_cluster_reports_by_date(reports):
                 setattr(day_row, field_name, 0)
             for field_name in computed_pos_fields:
                 setattr(day_row, field_name, 0)
-            day_row._taf_wastage_amount = 0.0
+            day_row._taf_wastage_amount = None
             day_map[date_key] = day_row
 
         for field_name in numeric_field_names:
@@ -912,7 +915,9 @@ def _consolidate_cluster_reports_by_date(reports):
                 field_name,
                 (int(getattr(day_row, field_name, 0) or 0) + int(getattr(report, field_name, 0) or 0))
             )
-        day_row._taf_wastage_amount = float(getattr(day_row, '_taf_wastage_amount', 0) or 0) + float(getattr(report, '_taf_wastage_amount', 0) or 0)
+        report_taf_wastage = getattr(report, '_taf_wastage_amount', None)
+        if report_taf_wastage is not None:
+            day_row._taf_wastage_amount = float(day_row._taf_wastage_amount or 0) + float(report_taf_wastage or 0)
 
     return sorted(day_map.values(), key=lambda r: (r.report_date, r.id))
 
@@ -1807,7 +1812,128 @@ def _get_or_create_global_invensync_config():
             config_data[key] = dict(value) if isinstance(value, dict) else list(value)
 
     _seed_forecast_invensync_defaults(config, config_data)
+    _apply_expired_store_invensync_auto_relocks(config, config_data)
     return config, config_data
+
+
+STORE_INVENSYNC_AUTO_RELOCK_HOURS = 12
+
+
+def _parse_iso_utc(raw_value):
+    text = str(raw_value or '').strip()
+    if not text:
+        return None
+    try:
+        if text.endswith('Z'):
+            text = text[:-1] + '+00:00'
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _apply_expired_store_invensync_auto_relocks(config, config_data, now_utc=None):
+    """Auto-relock any store InvenSync columns whose 12-hour editable window has expired."""
+    if not isinstance(config_data, dict):
+        return config_data
+    store_configs = config_data.get('store_configs')
+    if not isinstance(store_configs, dict) or not store_configs:
+        return config_data
+
+    now = now_utc or datetime.now(timezone.utc)
+    changed = False
+
+    for sc in store_configs.values():
+        if not isinstance(sc, dict):
+            continue
+        auto_relock_at = sc.get('auto_relock_at')
+        if not isinstance(auto_relock_at, dict) or not auto_relock_at:
+            continue
+
+        locked_cols = [str(item).strip() for item in (sc.get('locked_columns') or []) if str(item).strip()]
+        editable_cols = [str(item).strip() for item in (sc.get('editable_columns') or []) if str(item).strip()]
+
+        for col, deadline_raw in list(auto_relock_at.items()):
+            col_key = str(col or '').strip()
+            deadline_dt = _parse_iso_utc(deadline_raw)
+            if not col_key or deadline_dt is None:
+                auto_relock_at.pop(col, None)
+                changed = True
+                continue
+            if now >= deadline_dt:
+                if col_key in editable_cols:
+                    editable_cols = [c for c in editable_cols if c != col_key]
+                if col_key not in locked_cols:
+                    locked_cols.append(col_key)
+                auto_relock_at.pop(col, None)
+                changed = True
+
+        if changed:
+            sc['locked_columns'] = locked_cols
+            sc['editable_columns'] = editable_cols
+            sc['auto_relock_at'] = auto_relock_at
+
+    if changed and config is not None:
+        config.config_data = json.dumps(config_data)
+        db.session.commit()
+    return config_data
+
+
+def _build_store_invensync_config_with_auto_relock(
+    config_data,
+    store_id,
+    hidden_columns,
+    locked_columns,
+    editable_columns,
+    hours=STORE_INVENSYNC_AUTO_RELOCK_HOURS,
+    now_utc=None,
+):
+    """Build normalized store config dict and schedule 12h auto-relock for columns toggled from locked to editable."""
+    now = now_utc or datetime.now(timezone.utc)
+    store_configs = config_data.get('store_configs', {}) if isinstance(config_data, dict) else {}
+    prev_store_cfg = store_configs.get(str(store_id)) if isinstance(store_configs, dict) else None
+
+    if isinstance(prev_store_cfg, dict):
+        prev_locked = {str(item).strip() for item in (prev_store_cfg.get('locked_columns') or []) if str(item).strip()}
+        prev_editable = {str(item).strip() for item in (prev_store_cfg.get('editable_columns') or []) if str(item).strip()}
+        prev_auto_relock = prev_store_cfg.get('auto_relock_at') if isinstance(prev_store_cfg.get('auto_relock_at'), dict) else {}
+    else:
+        prev_locked = {str(item).strip() for item in ((config_data or {}).get('locked_columns') or []) if str(item).strip()}
+        prev_editable = {str(item).strip() for item in ((config_data or {}).get('editable_columns') or []) if str(item).strip()}
+        prev_auto_relock = {}
+
+    norm_hidden = [str(item).strip() for item in (hidden_columns or []) if str(item).strip()]
+    norm_locked = [str(item).strip() for item in (locked_columns or []) if str(item).strip()]
+    norm_editable = [str(item).strip() for item in (editable_columns or []) if str(item).strip()]
+
+    new_locked_set = set(norm_locked)
+    new_editable_set = set(norm_editable)
+    new_auto_relock = {}
+    newly_scheduled = []
+
+    deadline_iso = (now + timedelta(hours=hours)).isoformat()
+
+    for col in norm_editable:
+        if col in new_locked_set:
+            continue
+        was_locked = (col in prev_locked) or (col not in prev_editable)
+        if was_locked:
+            new_auto_relock[col] = deadline_iso
+            newly_scheduled.append(col)
+        elif col in prev_auto_relock:
+            existing_dt = _parse_iso_utc(prev_auto_relock.get(col))
+            if existing_dt and existing_dt > now:
+                new_auto_relock[col] = prev_auto_relock[col]
+
+    store_cfg = {
+        'hidden_columns': norm_hidden,
+        'locked_columns': norm_locked,
+        'editable_columns': norm_editable,
+        'auto_relock_at': new_auto_relock,
+    }
+    return store_cfg, newly_scheduled
 
 
 def _seed_forecast_invensync_defaults(config, config_data):
@@ -12316,6 +12442,18 @@ def update_report_value():
         raw_cluster_id = data.get('cluster_id')
         raw_report_date = (data.get('report_date') or '').strip()
         raw_store_id = data.get('store_id')
+        raw_store_scope = (data.get('store_scope') or _get_store_scope_from_request(request) or 'official').strip().lower()
+        if raw_store_scope not in ('starlink', 'official'):
+            raw_store_scope = 'official'
+
+        def _filter_stores_by_scope(stores_list):
+            if not stores_list:
+                return stores_list
+            if raw_store_scope == 'starlink':
+                scoped = [s for s in stores_list if 'starlink' in (s.name or '').lower()]
+            else:
+                scoped = [s for s in stores_list if 'starlink' not in (s.name or '').lower()]
+            return scoped or stores_list
 
         if not field_name or new_value is None or (not report_id and not raw_report_date):
             return jsonify({'success': False, 'error': 'Missing required fields'}), 400
@@ -12343,7 +12481,9 @@ def update_report_value():
                     target_cid = next(iter(allowed_cluster_ids))
                 else:
                     return None, jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
-                target_store = Store.query.filter_by(cluster_id=target_cid).order_by(Store.id.asc()).first()
+                cluster_stores = Store.query.filter_by(cluster_id=target_cid).order_by(Store.id.asc()).all()
+                scoped_stores = _filter_stores_by_scope(cluster_stores)
+                target_store = scoped_stores[0] if scoped_stores else None
 
             if not target_store:
                 return None, jsonify({'success': False, 'error': 'Store not found'}), 404
@@ -12403,11 +12543,12 @@ def update_report_value():
                 else:
                     return jsonify({'success': False, 'error': 'Cluster ID is required'}), 400
 
+                cluster_stores = Store.query.filter_by(cluster_id=target_cluster_id).order_by(Store.id.asc()).all()
+                scoped_store_ids = [s.id for s in _filter_stores_by_scope(cluster_stores)]
                 source_reports = (
                     DailyReport.query
-                    .join(Store, DailyReport.store_id == Store.id)
                     .filter(
-                        Store.cluster_id == target_cluster_id,
+                        DailyReport.store_id.in_(scoped_store_ids) if scoped_store_ids else False,
                         DailyReport.report_date == report_date,
                         DailyReport.status.in_(('Pending', 'Approved', 'Rejected')),
                     )
@@ -12478,13 +12619,40 @@ def update_report_value():
             except ValueError:
                 return jsonify({'success': False, 'error': f'{field_name} must be an integer'}), 400
         
-        # For a consolidated cluster row, preserve the displayed aggregate by
-        # applying the requested delta to one real source report.
+        # For a consolidated cluster row (or composite display cells like net_sales, tc, wastage_amount),
+        # preserve the displayed aggregate by applying the requested delta to the primary source report.
         if hasattr(report, field_name):
-            aggregate_value = sum(float(getattr(item, field_name, 0) or 0) for item in source_reports)
             previous_value = getattr(report, field_name)
-            if len(source_reports) > 1:
-                setattr(report, field_name, float(previous_value or 0) + (float(new_value) - aggregate_value))
+            if field_name == 'pos_net_sales':
+                aggregate_value = sum(
+                    float(getattr(item, 'pos_net_sales', 0) or 0) + float(getattr(item, 'ci_regular_net_sales', 0) or 0)
+                    for item in source_reports
+                )
+                updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+                setattr(report, field_name, updated_value)
+            elif field_name == 'pos_tc':
+                aggregate_value = sum(
+                    int(getattr(item, 'pos_tc', 0) or 0) + int(getattr(item, 'ci_tc', 0) or 0)
+                    for item in source_reports
+                )
+                updated_value = int(round(int(previous_value or 0) + (int(new_value) - aggregate_value)))
+                setattr(report, field_name, updated_value)
+            elif field_name == 'spoilage_gc':
+                aggregate_value = sum(
+                    float(getattr(item, 'spoilage_gc', 0) or 0)
+                    + float(getattr(item, 'spoilage_rolls', 0) or 0)
+                    + float(getattr(item, 'spoilage_premium', 0) or 0)
+                    + float(getattr(item, 'spoilage_others', 0) or 0)
+                    for item in source_reports
+                )
+                updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+                setattr(report, field_name, updated_value)
+            elif len(source_reports) > 1:
+                aggregate_value = sum(float(getattr(item, field_name, 0) or 0) for item in source_reports)
+                updated_value = float(previous_value or 0) + (float(new_value) - aggregate_value)
+                if field_name in tc_fields or field_name in int_fields:
+                    updated_value = int(round(updated_value))
+                setattr(report, field_name, updated_value)
             else:
                 setattr(report, field_name, new_value)
             log_audit_event(
@@ -16549,26 +16717,32 @@ def _build_wow_data(cluster, stores, selected_date, store_filter_id=None):
         'wastage_pct': ((c_wastage / c_actual) * 100.0) if c_actual > 0 else 0.0,
     }
 
-    # Order SKU rows by WOW category order then description
-    group_order = {
-        'BREADS': 1,
-        'TRAY PRODUCTS': 2,
-        'ROLLS': 3,
-        'GREETING CAKES': 4,
-        'PREMIUM': 5,
-        'CREMA DE FRUTA': 6,
-        'GM PRODUCTS': 7,
-        'CANDLES': 8,
-        'ADD-ONS': 9,
-        'BAGS': 10,
-        'BEVERAGES': 11,
-        'BITBIT': 12,
-        'SNACK BOUQUET': 13,
-        'TOPPERS': 14,
+    # Order SKU rows identically to InvenSync (category order, normalized category key, ProductMaster ID)
+    invensync_category_order = {
+        'breads': 1,
+        'trayproducts': 2,
+        'rolls': 3,
+        'greetingcakes': 4,
+        'premium': 5,
+        'cremadefruta': 6,
+        'gmproducts': 7,
+        'candles': 8,
+        'addons': 9,
     }
+
+    def _wow_invensync_cat_key(row):
+        raw_cat = (row.get('category') or row.get('wow_group') or '').strip()
+        normalized = re.sub(r'[^a-z0-9]+', '', raw_cat.lower())
+        return normalized or 'uncategorized'
+
     sku_rows = sorted(
         sku_rows_map.values(),
-        key=lambda r: (group_order.get(r['wow_group'], 99), r['wow_group'], r['description'].lower())
+        key=lambda r: (
+            invensync_category_order.get(_wow_invensync_cat_key(r), 99),
+            _wow_invensync_cat_key(r),
+            int(r['product_id']) if r.get('product_id') is not None else 10**9,
+            (r.get('description') or '').lower(),
+        )
     )
     for r in sku_rows:
         r['remarks'] = '; '.join(dict.fromkeys(r['remarks_list']))
