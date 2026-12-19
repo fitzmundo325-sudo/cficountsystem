@@ -967,6 +967,7 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">Oracle</span>
       </a>
+      {% if not user or user.role != 'General Manager' %}
       <!-- TransAct Form -->
       <a href="/admin/taf" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if request.path.startswith('/admin/taf') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="TransAct Form">
         <div class="shrink-0 {% if request.path.startswith('/admin/taf') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
@@ -1011,6 +1012,7 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">Analytics</span>
       </a>
+      {% endif %}
 
       {% if not user or user.role not in ('General Manager', 'Auditor', 'Area Manager') %}
       <!-- Settings -->
