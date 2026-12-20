@@ -75,60 +75,6 @@ def _ensure_taf_transfer_live_lock_columns():
             conn.execute(text("ALTER TABLE taf_transfer ADD COLUMN receiver_live_at DATETIME"))
 
 
-def _ensure_mysql_double_precision_columns():
-    """Upgrade 32-bit MySQL FLOAT money/sales columns to 64-bit DOUBLE.
-
-    MySQL's 32-bit FLOAT only preserves ~6 significant digits (so e.g.
-    68133.93 rounds back to 68133.90 on read), whereas SQLite always uses
-    64-bit REAL. Upgrading existing MySQL FLOAT columns to DOUBLE fixes
-    centavo precision loss in production.
-    """
-    if db.engine.dialect.name != 'mysql':
-        return
-    target_tables = (
-        'daily_report',
-        'pos_sold',
-        'store_target',
-        'taf_transfer',
-        'taf_transfer_item',
-        'daily_ending_inventory_item',
-    )
-    try:
-        with db.engine.begin() as conn:
-            rows = conn.execute(
-                text(
-                    "SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE, COLUMN_DEFAULT "
-                    "FROM INFORMATION_SCHEMA.COLUMNS "
-                    "WHERE TABLE_SCHEMA = DATABASE() "
-                    "AND DATA_TYPE = 'float' "
-                    "AND TABLE_NAME IN ('daily_report', 'pos_sold', 'store_target', 'taf_transfer', 'taf_transfer_item', 'daily_ending_inventory_item')"
-                )
-            ).fetchall()
-            if not rows:
-                return
-            by_table = {}
-            for table_name, col_name, is_nullable, col_default in rows:
-                by_table.setdefault(table_name, []).append((col_name, is_nullable, col_default))
-            for table_name in target_tables:
-                cols = by_table.get(table_name)
-                if not cols:
-                    continue
-                clauses = []
-                for col_name, is_nullable, col_default in cols:
-                    null_sql = 'NULL' if str(is_nullable).upper() == 'YES' else 'NOT NULL'
-                    default_sql = ''
-                    if col_default is not None:
-                        try:
-                            default_sql = f' DEFAULT {float(col_default)}'
-                        except (TypeError, ValueError):
-                            default_sql = ''
-                    clauses.append(f"MODIFY COLUMN `{col_name}` DOUBLE {null_sql}{default_sql}")
-                if clauses:
-                    conn.execute(text(f"ALTER TABLE `{table_name}` " + ", ".join(clauses)))
-                    log.info("Upgraded %d FLOAT column(s) to DOUBLE on MySQL table %s", len(clauses), table_name)
-    except Exception as exc:
-        log.warning("MySQL DOUBLE precision upgrade skipped/failed: %s", exc)
-
 
 #This is a template sample
 
@@ -266,9 +212,7 @@ def create_app():
     with app.app_context():
         db.create_all()
         _ensure_taf_transfer_live_lock_columns()
-        _ensure_daily_ending_inventory_item_starlink_column()
-        _ensure_mysql_double_precision_columns()
-        
+
         
         if not configured_secret_key:
             stored_secret = SystemSecret.query.order_by(SystemSecret.id.asc()).first()
