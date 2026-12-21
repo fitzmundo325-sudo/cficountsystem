@@ -824,7 +824,8 @@
     clusters: {{ url_for('admin.clusters')|tojson }},
     export: {{ url_for('views.cluster_manager_cluster_data_export_excel')|tojson }},
     update: '/cluster-manager/raw-data/update',
-    approve: '/cluster-manager/raw-data/approve'
+    approve: '/cluster-manager/raw-data/approve',
+    unapprove: '/cluster-manager/raw-data/unapprove'
   };
   let CLUSTER_DATA_INIT = {
     month: {{ current_month|tojson }},
@@ -834,7 +835,7 @@
     storeScope: {{ store_scope|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/cluster_manager/cluster_data_handles.js') }}?v=20261219-1"></script>
+<script defer src="{{ url_for('static', filename='js/handles/cluster_manager/cluster_data_handles.js') }}?v=20261221-1"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 

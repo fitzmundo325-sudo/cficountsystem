@@ -11577,6 +11577,63 @@ def cluster_manager_report_approve_api():
         return _rd_error(str(error))
 
 
+@api_handles.route('/cluster_manager_report_unapprove', methods=['POST'])
+@login_required
+def cluster_manager_report_unapprove_api():
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
+        return _rd_error('Access denied')
+
+    try:
+        data = request.get_json(silent=True) or request.form.to_dict()
+        report_id = data.get('report_id')
+        if not report_id:
+            return _rd_error('Missing report_id')
+
+        try:
+            report_id = int(report_id)
+        except (TypeError, ValueError):
+            return _rd_error('Invalid report_id')
+
+        if report_id <= 0:
+            return _rd_error('Select a specific store to revert a report to pending')
+
+        report = DailyReport.query.get(report_id)
+        if not report:
+            return _rd_error('Report not found')
+
+        if role == 'Cluster Manager':
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
+                return _rd_error('Report is outside your assigned cluster')
+        elif role == 'Area Manager':
+            allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
+                return _rd_error('Report is outside your assigned area')
+
+        if report.status != 'Approved':
+            return _rd_error('Only approved reports can be reverted to pending')
+
+        previous_status = report.status
+        report.status = 'Pending'
+        _rd_audit(
+            action='report.unapprove',
+            entity_type='DailyReport',
+            entity_id=report.id,
+            reason=f'{role} reverted approved report to pending.',
+            details={
+                'previous_status': previous_status,
+                'new_status': report.status,
+            },
+        )
+        db.session.commit()
+        return {'type': 'success', 'message': 'Report reverted to pending successfully'}
+
+    except Exception as error:
+        db.session.rollback()
+        return _rd_error(str(error))
+
+
 #Cluster Manager CL Base =======
 @api_handles.route('/cluster_manager_cluster_sbase', methods=['GET'])
 @login_required

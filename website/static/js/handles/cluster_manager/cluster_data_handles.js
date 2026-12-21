@@ -251,6 +251,17 @@ function fillDateCell(row, desc) {
     if (approve) { approve.classList.remove('hidden'); }
   } else {
     row.classList.add('hover:bg-slate-50');
+    if (desc.report && Number(desc.report.id) > 0 && desc.report.status === 'Approved') {
+      let wrap = dateCell.querySelector('.flex.items-center.justify-between') || dateCell.firstElementChild;
+      if (wrap) {
+        let revertBtn = document.createElement('button');
+        revertBtn.type = 'button';
+        revertBtn.className = 'unapprove-btn opacity-0 group-hover:opacity-100 transition-opacity ml-2 p-1 rounded-lg hover:bg-amber-100';
+        revertBtn.title = 'Revert to Pending';
+        revertBtn.innerHTML = '<svg class="w-4 h-4 text-amber-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>';
+        wrap.appendChild(revertBtn);
+      }
+    }
   }
   if (desc.flagged) {
     label.classList.add('text-red-700', 'font-semibold');
@@ -653,6 +664,46 @@ function confirmApprove() {
     .catch(handleApproveError);
 }
 
+function openUnapproveModal(button) {
+  let row = button.closest('tr[data-report-id]');
+  if (!row) { return; }
+  let reportId = row.getAttribute('data-report-id');
+  if (!reportId || Number(reportId) <= 0) { return; }
+  let existing = document.getElementById('cm-unapprove-modal');
+  if (existing) { existing.remove(); }
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="cm-unapprove-modal" class="fixed inset-0 z-[120] flex items-center justify-center">'
+    + '<div id="cm-unapprove-overlay" class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>'
+    + '<div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">'
+    + '<div class="px-6 py-4 border-b border-slate-200"><h3 class="text-lg font-bold text-slate-900">Revert to Pending</h3></div>'
+    + '<div class="px-6 py-4"><p class="text-sm text-slate-600">Change status from <strong>Approved</strong> back to <strong>Pending</strong>?</p></div>'
+    + '<div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">'
+    + '<button type="button" id="cm-unapprove-cancel" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">Cancel</button>'
+    + '<button type="button" id="cm-unapprove-confirm" class="px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700">Revert to Pending</button>'
+    + '</div></div></div>'
+  );
+  let modal = document.getElementById('cm-unapprove-modal');
+  let close = function() { if (modal) { modal.remove(); } };
+  document.getElementById('cm-unapprove-overlay').addEventListener('click', close);
+  document.getElementById('cm-unapprove-cancel').addEventListener('click', close);
+  document.getElementById('cm-unapprove-confirm').addEventListener('click', function() {
+    close();
+    postJson(CLUSTER_DATA_ROUTES.unapprove || '/cluster-manager/raw-data/unapprove', { report_id: reportId })
+      .then(function(data) {
+        if (isOkResponse(data)) {
+          toast.success('Report reverted to pending');
+          loadClusterData(false, true);
+          return;
+        }
+        toast.error(messageOf(data, 'Failed to revert report'));
+      })
+      .catch(function(error) {
+        console.error(error);
+        toast.error('An error occurred while reverting');
+      });
+  });
+}
+
 /* - Edit flow - */
 function updateEditPreview() {
   let newValue = numberOf(editInput.value);
@@ -767,6 +818,12 @@ function handleDocumentClick(event) {
   if (approveButton) {
     event.stopPropagation();
     openApproveModal(approveButton);
+    return;
+  }
+  let unapproveButton = event.target.closest('.unapprove-btn');
+  if (unapproveButton) {
+    event.stopPropagation();
+    openUnapproveModal(unapproveButton);
     return;
   }
   let cell = event.target.closest('td.editable-cell');

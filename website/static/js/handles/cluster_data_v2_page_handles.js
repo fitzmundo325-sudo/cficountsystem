@@ -446,6 +446,17 @@ function buildDateCell(config, day, report, mode) {
 	}
 
 	approve.remove();
+	if(report && Number(report.id) > 0 && report.status === 'Approved') {
+		let wrap = cell.querySelector('.flex.items-center.justify-between') || cell.firstElementChild;
+		if(wrap) {
+			let revertBtn = document.createElement('button');
+			revertBtn.type = 'button';
+			revertBtn.className = 'unapprove-btn opacity-0 group-hover:opacity-100 transition-opacity ml-2 p-1 rounded-lg hover:bg-amber-100';
+			revertBtn.title = 'Revert to Pending';
+			revertBtn.innerHTML = '<svg class="w-4 h-4 text-amber-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>';
+			wrap.appendChild(revertBtn);
+		}
+	}
 	if(mode === 'blank' && day <= getCutoffDay()) {
 		label.classList.add('text-red-700', 'font-semibold');
 	} else {
@@ -1147,11 +1158,66 @@ function openV2EditModal(cell) {
 	inp.select();
 }
 
+function openV2UnapproveModal(btn) {
+	let row = btn.closest('tr[data-report-id]');
+	if(!row) return;
+	let reportId = row.dataset.reportId;
+	if(!reportId || Number(reportId) <= 0) return;
+	let existing = byId('v2-unapprove-modal');
+	if(existing) existing.remove();
+	document.body.insertAdjacentHTML('beforeend', `
+    <div id="v2-unapprove-modal" class="fixed inset-0 z-[120] flex items-center justify-center">
+      <div id="v2-unapprove-overlay" class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+      <div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200"><h3 class="text-lg font-bold text-slate-900">Revert to Pending</h3></div>
+        <div class="px-6 py-4"><p class="text-sm text-slate-600">Change status from <strong>Approved</strong> back to <strong>Pending</strong>?</p></div>
+        <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+          <button type="button" id="v2-unapprove-cancel" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">Cancel</button>
+          <button type="button" id="v2-unapprove-confirm" class="px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700">Revert to Pending</button>
+        </div>
+      </div>
+    </div>
+  `);
+	let modal = byId('v2-unapprove-modal');
+	let close = () => modal && modal.remove();
+	byId('v2-unapprove-overlay').addEventListener('click', close);
+	byId('v2-unapprove-cancel').addEventListener('click', close);
+	byId('v2-unapprove-confirm').addEventListener('click', () => {
+		close();
+		fetch('/cluster-manager/raw-data/unapprove', {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					report_id: reportId
+				})
+			})
+			.then(r => r.json())
+			.then(res => {
+				if(res && res.success) {
+					showV2Toast('Report reverted to pending', 'success');
+					loadClusterData(false);
+				} else {
+					showV2Toast((res && res.error) || 'Failed to revert report', 'error');
+				}
+			})
+			.catch(() => showV2Toast('An error occurred while reverting', 'error'));
+	});
+}
+
 byId('main-content').addEventListener('click', (event) => {
 	let approveBtn = event.target.closest('.approve-btn');
 	if(approveBtn) {
 		event.stopPropagation();
 		openV2ApproveModal(approveBtn);
+		return;
+	}
+	let unapproveBtn = event.target.closest('.unapprove-btn');
+	if(unapproveBtn) {
+		event.stopPropagation();
+		openV2UnapproveModal(unapproveBtn);
 		return;
 	}
 	let cell = event.target.closest('td.editable-cell');

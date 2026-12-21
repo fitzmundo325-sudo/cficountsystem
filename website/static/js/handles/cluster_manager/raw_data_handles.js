@@ -355,6 +355,18 @@ function prepareRow(row, entry, data) {
   if (entry.kind === 'settled') {
     row.dataset.reportId = entry.report.id;
     row.dataset.reportStatus = entry.report.status;
+    if (Number(entry.report.id) > 0 && entry.report.status === 'Approved') {
+      let dateCell = row.querySelector('[data-cell="date"]');
+      let wrap = dateCell ? (dateCell.querySelector('.flex.items-center.justify-between') || dateCell.firstElementChild) : null;
+      if (wrap) {
+        let revertBtn = document.createElement('button');
+        revertBtn.type = 'button';
+        revertBtn.className = 'unapprove-btn opacity-0 group-hover:opacity-100 transition-opacity ml-2 p-1 rounded-lg hover:bg-amber-100';
+        revertBtn.title = 'Revert to Pending';
+        revertBtn.innerHTML = '<svg class="w-4 h-4 text-amber-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>';
+        wrap.appendChild(revertBtn);
+      }
+    }
     return;
   }
   row.dataset.dateKey = entry.day.date;
@@ -899,11 +911,54 @@ function handleSaveError(error) {
   toast.error('An error occurred while saving');
 }
 
-// - Approve -
+// - Approve & Revert -
 function bindApproveButtons(root) {
   root.querySelectorAll('.approve-btn').forEach(function(button) {
     button.addEventListener('click', onApproveClick);
   });
+  root.querySelectorAll('.unapprove-btn').forEach(function(button) {
+    button.addEventListener('click', onUnapproveClick);
+  });
+}
+
+function onUnapproveClick(event) {
+  event.stopPropagation();
+  let row = event.currentTarget.closest('tr');
+  let reportId = row ? row.dataset.reportId : '';
+  if (!reportId || Number(reportId) <= 0) {
+    return;
+  }
+  confirmAction({
+    title: 'Revert to Pending',
+    message: 'Are you sure you want to revert this Approved report back to Pending?',
+    confirmText: 'Revert to Pending',
+    cancelText: 'Cancel',
+    onConfirm: function() {
+      unapproveReport(reportId);
+    }
+  });
+}
+
+function unapproveReport(reportId) {
+  fetch(RAW_DATA_ROUTES.unapprove || '/apis/cluster_manager_report_unapprove', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ report_id: reportId })
+  })
+    .then(readJson)
+    .then(function(data) {
+      if (data && data.type === 'success') {
+        toast.success('Report reverted to pending');
+        loadRawData();
+      } else {
+        toast.error((data && data.message) || 'Failed to revert report');
+      }
+    })
+    .catch(function(error) {
+      console.error('Error:', error);
+      toast.error('An error occurred while reverting');
+    });
 }
 
 function onApproveClick(event) {
