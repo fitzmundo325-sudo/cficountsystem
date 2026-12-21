@@ -168,7 +168,7 @@ function appendAuditPageButton(label, page, isActive) {
     let btn = clone.querySelector('[data-cell="button"]');
     btn.textContent = label;
     if (isActive) {
-        btn.className = 'rounded bg-indigo-600 px-3 py-1 text-sm font-medium text-white';
+        btn.className = 'rounded bg-indigo-600 px-3 py-1 text-sm font-medium text-white fancy_button';
     } else {
         btn.dataset.page = page;
         btn.addEventListener('click', handleAuditPageClick);

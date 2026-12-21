@@ -467,6 +467,14 @@ class AuditLog(db.Model):
     actor = db.relationship('User', foreign_keys=[actor_user_id])
 
 
+class AuditChainHead(db.Model):
+    __tablename__ = 'audit_chain_head'
+    id = db.Column(db.Integer, primary_key=True)
+    version = db.Column(db.Integer, nullable=False, default=0)
+    last_hash = db.Column(db.String(64))
+
+
+
 class GlobalInvenSyncConfig(db.Model):
     __tablename__ = 'global_invensync_config'
 
