@@ -1,5 +1,6 @@
 let dashboardSectionIds = [
   'dsh-gauges',
+  'dsh-day-summary',
   'dsh-summary',
   'dsh-sales-chart',
   'dsh-performance',
@@ -351,11 +352,11 @@ function renderGauges(data) {
 
   let el = document.getElementById('dsh-gauges');
   el.innerHTML =
-    buildGaugeCard('MTD Sales', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0) +
-    buildGaugeCard(dayLabel, 'ytdRateGauge', dayTarget > 0 ? (daySales / dayTarget) * 100 : 0);
+    buildGaugeCard(dayLabel, 'ytdRateGauge', dayTarget > 0 ? (daySales / dayTarget) * 100 : 0) +
+    buildGaugeCard('MTD Sales', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0);
 
-  renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
   renderRateGauge('ytdRateGauge', daySales, dayTarget);
+  renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
 }
 
 function renderRateGauge(canvasId, salesValue, targetValue) {
@@ -397,40 +398,98 @@ function summaryVarianceClass(value) {
   return value >= 0 ? 'text-emerald-600 bg-emerald-50' : 'text-red-600 bg-red-50';
 }
 
-function renderSummaryCards(data) {
-  let overview = data.summary && data.summary.overview ? data.summary.overview : {};
-  let sales = data.summary && data.summary.sales ? data.summary.sales : {};
+function buildSummaryCardsHtml(overview, sales, labels) {
   let variancePct = Number(overview.variance_percent || 0);
   let lyPct = Number(sales.mtd_vs_ly_percent || 0);
   let wastagePct = Number(overview.wastage_percent || 0);
   let discPct = Number(overview.discount_percent || 0);
+  let valueClass = 'text-[clamp(1rem,1.2vw,1.25rem)] font-bold primary_color leading-tight break-words tabular-nums';
 
-  let el = document.getElementById('dsh-summary');
-  el.innerHTML =
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all">' +
+  return (
+    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryVarianceClass(variancePct) + '">' + (variancePct >= 0 ? '+' : '') + pct(variancePct) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">MTD Sales</h3><p class="text-xl font-bold primary_color">' + peso(overview.mtd_sales) + '</p><p class="text-xs primary_color mt-1">month-to-date net sales</p></div>' +
+      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.salesTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.mtd_sales) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.salesSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all">' +
+    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg></div>' +
-      '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">Monthly</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">Target</h3><p class="text-xl font-bold primary_color">' + peso(overview.total_target) + '</p><p class="text-xs primary_color mt-1">month-to-date target</p></div>' +
+      '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">' + esc(labels.targetBadge) + '</span></div>' +
+      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.targetTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.total_target) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.targetSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all">' +
+    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl primary_background_darker primary_color flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"></path><polyline points="15 3 21 3 21 9"></polyline></svg></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryVarianceClass(lyPct) + '">' + (lyPct >= 0 ? '+' : '') + pct(lyPct) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">Last Year Net</h3><p class="text-xl font-bold primary_color">' + peso(sales.last_year_net) + '</p><p class="text-xs primary_color mt-1">same selected period</p></div>' +
+      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.lyTitle) + '</h3><p class="' + valueClass + '">' + peso(sales.last_year_net) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.lySub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all">' +
+    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryThresholdClass(wastagePct, [3, 1.5]) + '">' + pct(wastagePct, 2) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">Wastage Amount</h3><p class="text-xl font-bold primary_color">' + peso(overview.wastage_amount) + '</p><p class="text-xs primary_color mt-1">month-to-date wastage</p></div>' +
+      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.wastageTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.wastage_amount) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.wastageSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all">' +
+    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryThresholdClass(discPct, [5, 2]) + '">' + pct(discPct, 2) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">MTD Discount</h3><p class="text-xl font-bold primary_color">' + peso(overview.discount_amount) + '</p><p class="text-xs primary_color mt-1">month-to-date discounts</p></div>';
+      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.discountTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.discount_amount) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.discountSub) + '</p></div>'
+  );
+}
+
+function renderDaySummaryCards(data) {
+  let el = document.getElementById('dsh-day-summary');
+  if (!el) {
+    return;
+  }
+  let daySummary = data.day_summary || {};
+  let dayOverview = daySummary.overview ? Object.assign({}, daySummary.overview) : {};
+  let daySalesObj = daySummary.sales ? Object.assign({}, daySummary.sales) : {};
+  if (!daySummary.overview) {
+    let salesSeries = Array.isArray(data.sales_data) ? data.sales_data : [];
+    let targetSeries = Array.isArray(data.target_data) ? data.target_data : [];
+    let lySeries = Array.isArray(data.last_year_data) ? data.last_year_data : [];
+    let daySales = salesSeries.length ? Number(salesSeries[salesSeries.length - 1] || 0) : 0;
+    let dayTarget = targetSeries.length ? Number(targetSeries[targetSeries.length - 1] || 0) : 0;
+    let dayLy = lySeries.length ? Number(lySeries[lySeries.length - 1] || 0) : 0;
+    dayOverview.mtd_sales = daySales;
+    dayOverview.total_target = dayTarget;
+    dayOverview.variance_percent = dayTarget > 0 ? ((daySales / dayTarget) - 1) * 100 : 0;
+    daySalesObj.last_year_net = dayLy;
+    daySalesObj.mtd_vs_ly_percent = dayLy > 0 ? ((daySales / dayLy) - 1) * 100 : 0;
+  }
+  let dayDate = data.selected_end_date_display || '';
+  el.innerHTML = buildSummaryCardsHtml(dayOverview, daySalesObj, {
+    salesTitle: 'Day Sales',
+    salesSub: dayDate ? dayDate + ' net sales' : 'daily net sales',
+    targetBadge: 'Daily',
+    targetTitle: 'Day Target',
+    targetSub: dayDate ? dayDate + ' target' : 'daily target',
+    lyTitle: 'Day Last Year Net',
+    lySub: dayDate ? dayDate + ' last year' : 'same day last year',
+    wastageTitle: 'Day Wastage',
+    wastageSub: dayDate ? dayDate + ' wastage' : 'daily wastage',
+    discountTitle: 'Day Discount',
+    discountSub: dayDate ? dayDate + ' discounts' : 'daily discounts'
+  });
+}
+
+function renderSummaryCards(data) {
+  let overview = data.summary && data.summary.overview ? data.summary.overview : {};
+  let sales = data.summary && data.summary.sales ? data.summary.sales : {};
+  let el = document.getElementById('dsh-summary');
+  if (!el) {
+    return;
+  }
+  el.innerHTML = buildSummaryCardsHtml(overview, sales, {
+    salesTitle: 'MTD Sales',
+    salesSub: 'month-to-date net sales',
+    targetBadge: 'Monthly',
+    targetTitle: 'Target',
+    targetSub: 'month-to-date target',
+    lyTitle: 'Last Year Net',
+    lySub: 'same selected period',
+    wastageTitle: 'Wastage Amount',
+    wastageSub: 'month-to-date wastage',
+    discountTitle: 'MTD Discount',
+    discountSub: 'month-to-date discounts'
+  });
 }
 
 // - Sales chart -
@@ -1397,6 +1456,7 @@ function renderDashboard(data) {
   applyChartTheme();
   runDashboardSection('header', updateDashboardHeader, data);
   runDashboardSection('gauges', renderGauges, data);
+  runDashboardSection('day-summary', renderDaySummaryCards, data);
   runDashboardSection('summary', renderSummaryCards, data);
   runDashboardSection('sales-chart', renderSalesChart, data);
   runDashboardSection('performance', renderPerformance, data);

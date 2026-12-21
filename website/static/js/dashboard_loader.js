@@ -40,6 +40,16 @@
         '</div>';
     }
 
+    var ds = document.getElementById('dsh-day-summary');
+    if (ds) {
+      ds.innerHTML =
+        '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-text mt-2" style="width:70%"></div><div class="skeleton skeleton-text-sm mt-1"></div></div>' +
+        '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-text mt-2" style="width:60%"></div><div class="skeleton skeleton-text-sm mt-1"></div></div>' +
+        '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-text mt-2" style="width:65%"></div><div class="skeleton skeleton-text-sm mt-1"></div></div>' +
+        '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-text mt-2" style="width:55%"></div><div class="skeleton skeleton-text-sm mt-1"></div></div>' +
+        '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100"><div class="skeleton skeleton-heading"></div><div class="skeleton skeleton-text mt-2" style="width:60%"></div><div class="skeleton skeleton-text-sm mt-1"></div></div>';
+    }
+
     var s = document.getElementById('dsh-summary');
     if (s) {
       s.innerHTML =
@@ -183,6 +193,7 @@
     }
 
     renderGauges(d);
+    renderDaySummary(d);
     renderSummary(d);
     renderSalesChart(d);
     renderPerformance(d, EL, ELP);
@@ -253,13 +264,12 @@
   }
 
   /* ======================== SUMMARY CARDS ======================== */
-  function renderSummary(d) {
-    var ov = d.summary && d.summary.overview ? d.summary.overview : {};
-    var sl = d.summary && d.summary.sales ? d.summary.sales : {};
+  function buildSummaryHtml(ov, sl, labels) {
     var variancePct = Number(ov.variance_percent || 0);
     var lyPct = Number(sl.mtd_vs_ly_percent || 0);
     var wastagePct = Number(ov.wastage_percent || 0);
     var discPct = Number(ov.discount_percent || 0);
+    var valueClass = 'text-[clamp(1rem,1.2vw,1.25rem)] font-bold text-slate-900 leading-tight break-words tabular-nums';
 
     function badge(val, thresholds) {
       if (val >= thresholds[0]) return 'text-red-600 bg-red-50';
@@ -268,32 +278,87 @@
     }
     function vbadge(val) { return val >= 0 ? 'text-emerald-600 bg-emerald-50' : 'text-red-600 bg-red-50'; }
 
-    var el = document.getElementById('dsh-summary');
-    el.innerHTML =
-      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all">' +
+    return (
+      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
         '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + vbadge(variancePct) + '">' + (variancePct >= 0 ? '+' : '') + pct(variancePct) + '</span></div>' +
-        '<h3 class="text-xs font-medium text-slate-500 mb-1">MTD Sales</h3><p class="text-xl font-bold text-slate-900">' + peso(ov.mtd_sales) + '</p><p class="text-xs text-slate-400 mt-1">month-to-date net sales</p></div>' +
+        '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.salesTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.mtd_sales) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.salesSub) + '</p></div>' +
 
-      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all">' +
+      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg></div>' +
-        '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">Monthly</span></div>' +
-        '<h3 class="text-xs font-medium text-slate-500 mb-1">Target</h3><p class="text-xl font-bold text-slate-900">' + peso(ov.total_target) + '</p><p class="text-xs text-slate-400 mt-1">month-to-date target</p></div>' +
+        '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">' + esc(labels.targetBadge) + '</span></div>' +
+        '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.targetTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.total_target) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.targetSub) + '</p></div>' +
 
-      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all">' +
+      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"></path><polyline points="15 3 21 3 21 9"></polyline></svg></div>' +
         '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + vbadge(lyPct) + '">' + (lyPct >= 0 ? '+' : '') + pct(lyPct) + '</span></div>' +
-        '<h3 class="text-xs font-medium text-slate-500 mb-1">Last Year Net</h3><p class="text-xl font-bold text-slate-900">' + peso(sl.last_year_net) + '</p><p class="text-xs text-slate-400 mt-1">same selected period</p></div>' +
+        '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.lyTitle) + '</h3><p class="' + valueClass + '">' + peso(sl.last_year_net) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.lySub) + '</p></div>' +
 
-      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all">' +
+      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></div>' +
         '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + badge(wastagePct, [3, 1.5]) + '">' + pct(wastagePct, 2) + '</span></div>' +
-        '<h3 class="text-xs font-medium text-slate-500 mb-1">Wastage Amount</h3><p class="text-xl font-bold text-slate-900">' + peso(ov.wastage_amount) + '</p><p class="text-xs text-slate-400 mt-1">month-to-date wastage</p></div>' +
+        '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.wastageTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.wastage_amount) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.wastageSub) + '</p></div>' +
 
-      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all">' +
+      '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
         '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + badge(discPct, [5, 2]) + '">' + pct(discPct, 2) + '</span></div>' +
-        '<h3 class="text-xs font-medium text-slate-500 mb-1">MTD Discount</h3><p class="text-xl font-bold text-slate-900">' + peso(ov.discount_amount) + '</p><p class="text-xs text-slate-400 mt-1">month-to-date discounts</p></div>';
+        '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.discountTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.discount_amount) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.discountSub) + '</p></div>'
+    );
+  }
+
+  function renderDaySummary(d) {
+    var el = document.getElementById('dsh-day-summary');
+    if (!el) return;
+    var ds = d.day_summary || {};
+    var ov = ds.overview ? Object.assign({}, ds.overview) : {};
+    var sl = ds.sales ? Object.assign({}, ds.sales) : {};
+    if (!ds.overview) {
+      var salesSeries = Array.isArray(d.sales_data) ? d.sales_data : [];
+      var targetSeries = Array.isArray(d.target_data) ? d.target_data : [];
+      var lySeries = Array.isArray(d.last_year_data) ? d.last_year_data : [];
+      var daySales = salesSeries.length ? Number(salesSeries[salesSeries.length - 1] || 0) : 0;
+      var dayTarget = targetSeries.length ? Number(targetSeries[targetSeries.length - 1] || 0) : 0;
+      var dayLy = lySeries.length ? Number(lySeries[lySeries.length - 1] || 0) : 0;
+      ov.mtd_sales = daySales;
+      ov.total_target = dayTarget;
+      ov.variance_percent = dayTarget > 0 ? ((daySales / dayTarget) - 1) * 100 : 0;
+      sl.last_year_net = dayLy;
+      sl.mtd_vs_ly_percent = dayLy > 0 ? ((daySales / dayLy) - 1) * 100 : 0;
+    }
+    var dayDate = d.selected_end_date_display || '';
+    el.innerHTML = buildSummaryHtml(ov, sl, {
+      salesTitle: 'Day Sales',
+      salesSub: dayDate ? dayDate + ' net sales' : 'daily net sales',
+      targetBadge: 'Daily',
+      targetTitle: 'Day Target',
+      targetSub: dayDate ? dayDate + ' target' : 'daily target',
+      lyTitle: 'Day Last Year Net',
+      lySub: dayDate ? dayDate + ' last year' : 'same day last year',
+      wastageTitle: 'Day Wastage',
+      wastageSub: dayDate ? dayDate + ' wastage' : 'daily wastage',
+      discountTitle: 'Day Discount',
+      discountSub: dayDate ? dayDate + ' discounts' : 'daily discounts'
+    });
+  }
+
+  function renderSummary(d) {
+    var ov = d.summary && d.summary.overview ? d.summary.overview : {};
+    var sl = d.summary && d.summary.sales ? d.summary.sales : {};
+    var el = document.getElementById('dsh-summary');
+    if (!el) return;
+    el.innerHTML = buildSummaryHtml(ov, sl, {
+      salesTitle: 'MTD Sales',
+      salesSub: 'month-to-date net sales',
+      targetBadge: 'Monthly',
+      targetTitle: 'Target',
+      targetSub: 'month-to-date target',
+      lyTitle: 'Last Year Net',
+      lySub: 'same selected period',
+      wastageTitle: 'Wastage Amount',
+      wastageSub: 'month-to-date wastage',
+      discountTitle: 'MTD Discount',
+      discountSub: 'month-to-date discounts'
+    });
   }
 
   /* ======================== SALES CHART ======================== */

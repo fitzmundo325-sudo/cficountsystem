@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 from flask import Blueprint, render_template, request, flash, jsonify, Flask, url_for, session, current_app, send_from_directory, Response
 from flask_login import login_required, current_user
-from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract
+from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract, bindparam
 
 from datetime import date as _date, datetime as _dt, timedelta as _timedelta
 from types import SimpleNamespace
@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased, selectinload, joinedload
 from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
 
-import random, string, requests
+import random, string, requests, threading
 import pytz
 from werkzeug.utils import secure_filename
 from decimal import Decimal
@@ -126,9 +126,8 @@ def clear_product_alias_cache():
 from calendar import monthrange
 
 from collections import defaultdict
-
-from .admin import log_audit_event
 from .audit import log_audit_event, verify_audit_chain
+
 
 plt = ""  # empty this var when on live website
 post_per_page = 100
@@ -5973,6 +5972,7 @@ def oracle_daily_averages_data():
 # ================================ 
 
 
+
 def _audit_category(action):
     if action.startswith('auth.'):
         return 'auth'
@@ -5981,6 +5981,7 @@ def _audit_category(action):
     if action.startswith('report.'):
         return 'report'
     return 'other'
+
 
 
 @api_handles.route('/admin/audit-logs', methods=['GET', 'POST'])
@@ -5999,6 +6000,9 @@ def get_audit_logs():
     per_page = 50
 
     tampered_ids = list(set(verify_audit_chain()))
+    is_tampered = AuditLog.id.in_(
+        bindparam('tampered_ids', tampered_ids, expanding=True, literal_execute=True)
+    )
     category_patterns = {'auth': 'auth.%', 'admin': 'admin.%', 'report': 'report.%'}
 
     query = AuditLog.query
@@ -6015,11 +6019,11 @@ def get_audit_logs():
         ))
 
     if active_filter == 'verified':
-        query = query.filter(~AuditLog.id.in_(tampered_ids))
+        query = query.filter(~is_tampered)
     elif active_filter == 'tampered':
-        query = query.filter(AuditLog.id.in_(tampered_ids))
+        query = query.filter(is_tampered)
     elif active_filter == 'issues':
-        query = query.filter(or_(AuditLog.id.in_(tampered_ids), AuditLog.action.ilike('%failed%')))
+        query = query.filter(or_(is_tampered, AuditLog.action.ilike('%failed%')))
     elif active_filter in category_patterns:
         query = query.filter(AuditLog.action.like(category_patterns[active_filter]))
 
@@ -6036,7 +6040,7 @@ def get_audit_logs():
         'actor_username': AuditLog.actor_username,
         'action': AuditLog.action,
         'endpoint': AuditLog.endpoint,
-        'tampered': case((AuditLog.id.in_(tampered_ids), 1), else_=0),
+        'tampered': case((is_tampered, 1), else_=0),
     }
 
     if sortby in sortable_columns:
@@ -6047,15 +6051,23 @@ def get_audit_logs():
 
     logs = query.offset(offset).limit(per_page).all()
 
-    total_count = AuditLog.query.count()
-    tampered_count = AuditLog.query.filter(AuditLog.id.in_(tampered_ids)).count() if tampered_ids else 0
+    def count_where(condition):
+        return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+    total_count, tampered_count, auth_count, admin_count, data_count = db.session.query(
+        func.count(AuditLog.id),
+        count_where(is_tampered),
+        count_where(AuditLog.action.like('auth.%')),
+        count_where(AuditLog.action.like('admin.%')),
+        count_where(AuditLog.action.like('report.%')),
+    ).one()
     stats = {
         'total': total_count,
-        'tampered': tampered_count,
-        'verified': total_count - tampered_count,
-        'auth_events': AuditLog.query.filter(AuditLog.action.like('auth.%')).count(),
-        'admin_events': AuditLog.query.filter(AuditLog.action.like('admin.%')).count(),
-        'data_events': AuditLog.query.filter(AuditLog.action.like('report.%')).count(),
+        'tampered': int(tampered_count),
+        'verified': total_count - int(tampered_count),
+        'auth_events': int(auth_count),
+        'admin_events': int(admin_count),
+        'data_events': int(data_count),
     }
 
     tampered_lookup = set(tampered_ids)
@@ -6091,9 +6103,6 @@ def get_audit_logs():
         'total_pages': total_pages,
         'total_results': total_results,
     }
- 
-
-
  
 @api_handles.route('/admin/audit-logs/purge', methods=['POST','GET'])
 @login_required
@@ -8062,6 +8071,9 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports, start_date, end_date,
         store_lookup={int(store.id): store.name for store in stores},
@@ -8260,6 +8272,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,
@@ -8621,6 +8634,9 @@ def api_general_dashboard_data():
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports, start_date, end_date,
         store_lookup={store_id: store.name},
@@ -8775,6 +8791,7 @@ def api_general_dashboard_data():
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,
@@ -10694,6 +10711,9 @@ def cluster_dashboard_v2():
 
     summary = _build_cluster_manager_summary(reports, targets)
     summary.setdefault('overview', {}).update(_build_ytd_overview(end_date, store_ids=store_ids))
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     top_products = _build_top_products_from_reports(reports)
 
     store_performance_data = []
@@ -10832,6 +10852,7 @@ def cluster_dashboard_v2():
         'cluster': {'id': cluster.id, 'name': cluster.name},
         'team_name': _get_team_name(cluster),
         'summary': summary,
+        'day_summary': day_summary,
         'labels': labels,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
@@ -11686,6 +11707,63 @@ def cluster_manager_report_approve_api():
         )
         db.session.commit()
         return {'type': 'success', 'message': 'Report approved successfully'}
+
+    except Exception as error:
+        db.session.rollback()
+        return _rd_error(str(error))
+
+
+@api_handles.route('/cluster_manager_report_unapprove', methods=['POST'])
+@login_required
+def cluster_manager_report_unapprove_api():
+    role = (current_user.role or '').strip()
+    if role not in ('Cluster Manager', 'Admin', 'Superadmin', 'General Manager', 'Area Manager', 'Operations Manager'):
+        return _rd_error('Access denied')
+
+    try:
+        data = request.get_json(silent=True) or request.form.to_dict()
+        report_id = data.get('report_id')
+        if not report_id:
+            return _rd_error('Missing report_id')
+
+        try:
+            report_id = int(report_id)
+        except (TypeError, ValueError):
+            return _rd_error('Invalid report_id')
+
+        if report_id <= 0:
+            return _rd_error('Select a specific store to revert a report to pending')
+
+        report = DailyReport.query.get(report_id)
+        if not report:
+            return _rd_error('Report not found')
+
+        if role == 'Cluster Manager':
+            managed_cluster = Cluster.query.filter_by(manager_id=current_user.id).first()
+            if not managed_cluster or not report.store or report.store.cluster_id != managed_cluster.id:
+                return _rd_error('Report is outside your assigned cluster')
+        elif role == 'Area Manager':
+            allowed_cluster_ids = _get_area_manager_cluster_ids(current_user) or set()
+            if not report.store or report.store.cluster_id not in allowed_cluster_ids:
+                return _rd_error('Report is outside your assigned area')
+
+        if report.status != 'Approved':
+            return _rd_error('Only approved reports can be reverted to pending')
+
+        previous_status = report.status
+        report.status = 'Pending'
+        _rd_audit(
+            action='report.unapprove',
+            entity_type='DailyReport',
+            entity_id=report.id,
+            reason=f'{role} reverted approved report to pending.',
+            details={
+                'previous_status': previous_status,
+                'new_status': report.status,
+            },
+        )
+        db.session.commit()
+        return {'type': 'success', 'message': 'Report reverted to pending successfully'}
 
     except Exception as error:
         db.session.rollback()

@@ -75,6 +75,25 @@ def _ensure_taf_transfer_live_lock_columns():
             conn.execute(text("ALTER TABLE taf_transfer ADD COLUMN receiver_live_at DATETIME"))
 
 
+def _ensure_audit_chain_head_table():
+    with db.engine.begin() as conn:
+        conn.execute(text(
+            'CREATE TABLE IF NOT EXISTS audit_chain_head ('
+            'id INTEGER PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0, last_hash VARCHAR(64))'
+        ))
+
+    columns = {column['name'] for column in inspect(db.engine).get_columns('audit_chain_head')}
+    with db.engine.begin() as conn:
+        if 'version' not in columns:
+            conn.execute(text('ALTER TABLE audit_chain_head ADD COLUMN version INTEGER NOT NULL DEFAULT 0'))
+        if 'last_hash' not in columns:
+            conn.execute(text('ALTER TABLE audit_chain_head ADD COLUMN last_hash VARCHAR(64)'))
+
+        conn.execute(text(
+            'INSERT OR IGNORE INTO audit_chain_head (id, version, last_hash) '
+            'VALUES (1, 0, (SELECT current_hash FROM audit_log ORDER BY id DESC LIMIT 1))'
+        ))
+
 
 #This is a template sample
 
@@ -212,7 +231,7 @@ def create_app():
     with app.app_context():
         db.create_all()
         _ensure_taf_transfer_live_lock_columns()
-
+        _ensure_audit_chain_head_table()
         
         if not configured_secret_key:
             stored_secret = SystemSecret.query.order_by(SystemSecret.id.asc()).first()
