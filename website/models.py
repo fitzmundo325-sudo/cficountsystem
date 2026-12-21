@@ -350,11 +350,11 @@ class TafTransfer(db.Model):
     received_by_name = db.Column(db.String(255), nullable=True)
     customer_name = db.Column(db.String(255), nullable=True)
     charge_type = db.Column(db.String(50), nullable=True, default='Charge')
-    discount_percent = db.Column(db.Float, nullable=False, default=0.0)
-    net_total = db.Column(db.Float, nullable=False, default=0.0)
+    discount_percent = db.Column(db.Float(53), nullable=False, default=0.0)
+    net_total = db.Column(db.Float(53), nullable=False, default=0.0)
     received_date = db.Column(db.Date, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='Pending')
-    grand_total = db.Column(db.Float, nullable=False, default=0.0)
+    grand_total = db.Column(db.Float(53), nullable=False, default=0.0)
     submitted_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     validated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     validated_at = db.Column(db.DateTime(timezone=True), nullable=True)
@@ -378,11 +378,11 @@ class TafTransferItem(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     transfer_id = db.Column(db.Integer, db.ForeignKey('taf_transfer.id'), nullable=False, index=True)
     item_name = db.Column(db.String(255), nullable=False)
-    unit_cost = db.Column(db.Float, nullable=False, default=0.0)
+    unit_cost = db.Column(db.Float(53), nullable=False, default=0.0)
     quantity = db.Column(db.Integer, nullable=False, default=0)
     received_quantity = db.Column(db.Integer, nullable=True)
     short_over_qty = db.Column(db.Integer, nullable=False, default=0)
-    line_total = db.Column(db.Float, nullable=False, default=0.0)
+    line_total = db.Column(db.Float(53), nullable=False, default=0.0)
     remarks = db.Column(db.String(255), nullable=True)
 
 
@@ -397,9 +397,9 @@ class ProductMaster(db.Model):
     description = db.Column(db.String(255), nullable=False)
     category = db.Column(db.String(100), nullable=False, index=True)
     sub_category = db.Column(db.String(100), nullable=True, index=True)
-    tp = db.Column(db.Float, nullable=True)
-    sp_p = db.Column(db.Float, nullable=True)
-    sp_np = db.Column(db.Float, nullable=True)
+    tp = db.Column(db.Float(53), nullable=True)
+    sp_p = db.Column(db.Float(53), nullable=True)
+    sp_np = db.Column(db.Float(53), nullable=True)
     shelf_life = db.Column(db.String(100), nullable=True)
     min_order = db.Column(db.Integer, nullable=False, default=1)
     created_at = db.Column(db.DateTime(timezone=True), default=func.now())
@@ -467,6 +467,14 @@ class AuditLog(db.Model):
     actor = db.relationship('User', foreign_keys=[actor_user_id])
 
 
+class AuditChainHead(db.Model):
+    __tablename__ = 'audit_chain_head'
+    id = db.Column(db.Integer, primary_key=True)
+    version = db.Column(db.Integer, nullable=False, default=0)
+    last_hash = db.Column(db.String(64))
+
+
+
 class GlobalInvenSyncConfig(db.Model):
     __tablename__ = 'global_invensync_config'
 
@@ -482,7 +490,7 @@ class GlobalOracleConfig(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     lead_time = db.Column(db.Integer, nullable=False, default=1)
-    default_buffer_pct = db.Column(db.Float, nullable=False, default=20.0)
+    default_buffer_pct = db.Column(db.Float(53), nullable=False, default=20.0)
     min_order_override = db.Column(db.Integer, nullable=True)  # Null = use product default
     created_at = db.Column(db.DateTime(timezone=True), default=func.now())
     updated_at = db.Column(db.DateTime(timezone=True), default=func.now(), onupdate=func.now())
@@ -555,7 +563,7 @@ class DailyEndingInventoryItem(db.Model):
     # Product info (snapshot)
     product_code = db.Column(db.String(50), nullable=True)
     product_description = db.Column(db.String(255), nullable=False)
-    srp_price = db.Column(db.Float, default=0.0)
+    srp_price = db.Column(db.Float(53), default=0.0)
     
     # Beginning inventory (from previous day's final ending)
     beginning_qty = db.Column(db.Integer, default=0)
@@ -570,7 +578,7 @@ class DailyEndingInventoryItem(db.Model):
     # User inputs - Outgoing
     trans_out_qty = db.Column(db.Integer, default=0)
     wastage_qty = db.Column(db.Integer, default=0)
-    wastage_amount = db.Column(db.Float, default=0.0)
+    wastage_amount = db.Column(db.Float(53), default=0.0)
     csi_qty = db.Column(db.Integer, default=0)
     quantity_sold = db.Column(db.Integer, default=0)
     
@@ -586,10 +594,10 @@ class DailyEndingInventoryItem(db.Model):
     
     # Calculated fields
     total_ending_qty = db.Column(db.Integer, default=0)
-    total_peso_srp = db.Column(db.Float, default=0.0)
+    total_peso_srp = db.Column(db.Float(53), default=0.0)
     theo_ending_qty = db.Column(db.Integer, default=0)
     variance_qty = db.Column(db.Integer, default=0)
-    variance_peso = db.Column(db.Float, default=0.0)
+    variance_peso = db.Column(db.Float(53), default=0.0)
     delivery_reviewed_date = db.Column(db.Date, nullable=True)
 
     remarks = db.Column(db.String(255), nullable=True)
@@ -608,7 +616,7 @@ class StoreProductBuffer(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     store_id = db.Column(db.Integer, db.ForeignKey('store.id'), nullable=False, index=True)
     product_id = db.Column(db.Integer, db.ForeignKey('product_master.id'), nullable=False, index=True)
-    buffer_pct = db.Column(db.Float, nullable=False, default=20.0)
+    buffer_pct = db.Column(db.Float(53), nullable=False, default=20.0)
     updated_at = db.Column(db.DateTime(timezone=True), default=func.now(), onupdate=func.now())
     updated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
@@ -664,9 +672,9 @@ class ProductChangesEventsLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     product_id = db.Column(db.Integer, db.ForeignKey('product_master.id'), nullable=False, index=True)
     product_json = db.Column(db.String(10000))
-    current_tp = db.Column(db.Float, default=0.0)
-    current_sp_p = db.Column(db.Float, default=0.0)
-    current_sp_t = db.Column(db.Float, default=0.0)
+    current_tp = db.Column(db.Float(53), default=0.0)
+    current_sp_p = db.Column(db.Float(53), default=0.0)
+    current_sp_t = db.Column(db.Float(53), default=0.0)
     updated_at = db.Column(db.DateTime(timezone=True), default=func.now())
     misc = db.Column(db.String(10000))
 
@@ -680,12 +688,12 @@ class ProductPriceChangeLog(db.Model):
     change_type = db.Column(db.String(20), nullable=False, default='UPDATE')
     product_code = db.Column(db.String(50), nullable=True)
     product_description = db.Column(db.String(255), nullable=True)
-    old_tp = db.Column(db.Float, nullable=True)
-    new_tp = db.Column(db.Float, nullable=True)
-    old_sp_p = db.Column(db.Float, nullable=True)
-    new_sp_p = db.Column(db.Float, nullable=True)
-    old_sp_np = db.Column(db.Float, nullable=True)
-    new_sp_np = db.Column(db.Float, nullable=True)
+    old_tp = db.Column(db.Float(53), nullable=True)
+    new_tp = db.Column(db.Float(53), nullable=True)
+    old_sp_p = db.Column(db.Float(53), nullable=True)
+    new_sp_p = db.Column(db.Float(53), nullable=True)
+    old_sp_np = db.Column(db.Float(53), nullable=True)
+    new_sp_np = db.Column(db.Float(53), nullable=True)
     changed_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     changed_by_username = db.Column(db.String(100), nullable=True)
     changed_at = db.Column(db.DateTime(timezone=True), default=func.now(), index=True)

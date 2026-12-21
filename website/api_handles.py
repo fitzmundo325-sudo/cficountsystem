@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 from flask import Blueprint, render_template, request, flash, jsonify, Flask, url_for, session, current_app, send_from_directory, Response
 from flask_login import login_required, current_user
-from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract
+from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract, bindparam
 
 from datetime import date as _date, datetime as _dt, timedelta as _timedelta
 from types import SimpleNamespace
@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased, selectinload, joinedload
 from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
 
-import random, string, requests
+import random, string, requests, threading
 import pytz
 from werkzeug.utils import secure_filename
 from decimal import Decimal
@@ -126,9 +126,8 @@ def clear_product_alias_cache():
 from calendar import monthrange
 
 from collections import defaultdict
-
-from .admin import log_audit_event
 from .audit import log_audit_event, verify_audit_chain
+
 
 plt = ""  # empty this var when on live website
 post_per_page = 100
@@ -5849,6 +5848,7 @@ def oracle_daily_averages_data():
 # ================================ 
 
 
+
 def _audit_category(action):
     if action.startswith('auth.'):
         return 'auth'
@@ -5857,6 +5857,7 @@ def _audit_category(action):
     if action.startswith('report.'):
         return 'report'
     return 'other'
+
 
 
 @api_handles.route('/admin/audit-logs', methods=['GET', 'POST'])
@@ -5875,6 +5876,9 @@ def get_audit_logs():
     per_page = 50
 
     tampered_ids = list(set(verify_audit_chain()))
+    is_tampered = AuditLog.id.in_(
+        bindparam('tampered_ids', tampered_ids, expanding=True, literal_execute=True)
+    )
     category_patterns = {'auth': 'auth.%', 'admin': 'admin.%', 'report': 'report.%'}
 
     query = AuditLog.query
@@ -5891,11 +5895,11 @@ def get_audit_logs():
         ))
 
     if active_filter == 'verified':
-        query = query.filter(~AuditLog.id.in_(tampered_ids))
+        query = query.filter(~is_tampered)
     elif active_filter == 'tampered':
-        query = query.filter(AuditLog.id.in_(tampered_ids))
+        query = query.filter(is_tampered)
     elif active_filter == 'issues':
-        query = query.filter(or_(AuditLog.id.in_(tampered_ids), AuditLog.action.ilike('%failed%')))
+        query = query.filter(or_(is_tampered, AuditLog.action.ilike('%failed%')))
     elif active_filter in category_patterns:
         query = query.filter(AuditLog.action.like(category_patterns[active_filter]))
 
@@ -5912,7 +5916,7 @@ def get_audit_logs():
         'actor_username': AuditLog.actor_username,
         'action': AuditLog.action,
         'endpoint': AuditLog.endpoint,
-        'tampered': case((AuditLog.id.in_(tampered_ids), 1), else_=0),
+        'tampered': case((is_tampered, 1), else_=0),
     }
 
     if sortby in sortable_columns:
@@ -5923,15 +5927,23 @@ def get_audit_logs():
 
     logs = query.offset(offset).limit(per_page).all()
 
-    total_count = AuditLog.query.count()
-    tampered_count = AuditLog.query.filter(AuditLog.id.in_(tampered_ids)).count() if tampered_ids else 0
+    def count_where(condition):
+        return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+    total_count, tampered_count, auth_count, admin_count, data_count = db.session.query(
+        func.count(AuditLog.id),
+        count_where(is_tampered),
+        count_where(AuditLog.action.like('auth.%')),
+        count_where(AuditLog.action.like('admin.%')),
+        count_where(AuditLog.action.like('report.%')),
+    ).one()
     stats = {
         'total': total_count,
-        'tampered': tampered_count,
-        'verified': total_count - tampered_count,
-        'auth_events': AuditLog.query.filter(AuditLog.action.like('auth.%')).count(),
-        'admin_events': AuditLog.query.filter(AuditLog.action.like('admin.%')).count(),
-        'data_events': AuditLog.query.filter(AuditLog.action.like('report.%')).count(),
+        'tampered': int(tampered_count),
+        'verified': total_count - int(tampered_count),
+        'auth_events': int(auth_count),
+        'admin_events': int(admin_count),
+        'data_events': int(data_count),
     }
 
     tampered_lookup = set(tampered_ids)
@@ -5967,9 +5979,6 @@ def get_audit_logs():
         'total_pages': total_pages,
         'total_results': total_results,
     }
- 
-
-
  
 @api_handles.route('/admin/audit-logs/purge', methods=['POST','GET'])
 @login_required
