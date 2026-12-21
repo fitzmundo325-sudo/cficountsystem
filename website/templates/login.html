@@ -15,25 +15,70 @@
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+
+	<style>
+	
+	.top_header{
+		position:fixed;
+		top:0px;
+		right:0px;
+		left:0px;
+		min-height:50px;
+		border:solid transparent 1px;
+		max-width:vw;
+		display:flex;
+		align-items:center;
+		justify-content:flex-end;
+		box-sizing:border-box;
+	}
+	
+	.install_button_top{
+		position:relative !important;
+		right:10px;
+		
+	}
+	
+	.decor_bg{
+		
+		position:fixed;
+		top:0;
+		bottom:0;
+		left:0;
+		right:0;
+		overflow:hidden;
+		box-sizing:border-box;
+		width:100%;
+		
+	}
+	</style>
+	<script src="{{ url_for('static', filename='js/toast.js') }}"></script>
+	<script src="{{ url_for('static', filename='js/pwa.js') }}"></script>
 </head>
-<body class="bg-slate-50 min-h-screen flex flex-col items-center justify-center p-6 relative overflow-hidden">
+<body class="bg-slate-50 min-h-screen flex flex-col items-center justify-center relative overflow-hidden relative">
 
   <!-- Load Toast Script -->
-  <script src="{{ url_for('static', filename='js/toast.js') }}?v=toast-fix-1"></script>
-  <script src="{{ url_for('static', filename='js/pwa.js') }}?v=pwa-1"></script>
+	<div class="top_header">
+	
+	
+	  <button type="button" class="pwa-install-btn z-20 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-200/60 transition-colors hover:bg-slate-50 install_button_top">
+		<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+		  <path d="M12 3v12"></path>
+		  <path d="m7 10 5 5 5-5"></path>
+		  <path d="M5 21h14"></path>
+		</svg>
+		<span>Install App</span>
+	  </button>
 
-  <button type="button" class="pwa-install-btn fixed right-4 top-4 z-20 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-200/60 transition-colors hover:bg-slate-50">
-    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 3v12"></path>
-      <path d="m7 10 5 5 5-5"></path>
-      <path d="M5 21h14"></path>
-    </svg>
-    <span>Install App</span>
-  </button>
+	</div>
+
 
   <!-- Decorative Background Elements -->
-  <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl"></div>
-  <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl"></div>
+  
+	<div class="decor_bg">
+	  <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl"></div>
+	  <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl"></div>
+
+	</div>
 
   <div class="w-full max-w-md z-10">
 
