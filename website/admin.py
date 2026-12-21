@@ -2356,6 +2356,9 @@ def dashboard():
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports,
         start_date,
@@ -2915,6 +2918,9 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports, start_date, end_date,
         store_lookup={int(store.id): store.name for store in stores},
@@ -3191,6 +3197,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,

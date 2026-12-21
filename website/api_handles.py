@@ -7947,6 +7947,9 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports, start_date, end_date,
         store_lookup={int(store.id): store.name for store in stores},
@@ -8145,6 +8148,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,
@@ -8506,6 +8510,9 @@ def api_general_dashboard_data():
         cursor += timedelta(days=1)
 
     summary = _build_cluster_manager_summary(reports, targets)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     wastage_performance = _build_wastage_performance(
         reports, start_date, end_date,
         store_lookup={store_id: store.name},
@@ -8660,6 +8667,7 @@ def api_general_dashboard_data():
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,
@@ -10579,6 +10587,9 @@ def cluster_dashboard_v2():
 
     summary = _build_cluster_manager_summary(reports, targets)
     summary.setdefault('overview', {}).update(_build_ytd_overview(end_date, store_ids=store_ids))
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     top_products = _build_top_products_from_reports(reports)
 
     store_performance_data = []
@@ -10717,6 +10728,7 @@ def cluster_dashboard_v2():
         'cluster': {'id': cluster.id, 'name': cluster.name},
         'team_name': _get_team_name(cluster),
         'summary': summary,
+        'day_summary': day_summary,
         'labels': labels,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,

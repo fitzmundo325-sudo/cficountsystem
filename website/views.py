@@ -4978,6 +4978,9 @@ def cluster_dashboard():
     summary = _build_cluster_manager_summary(reports, targets)
     ytd_overview = _build_ytd_overview(end_date, store_ids=store_ids)
     summary.setdefault('overview', {}).update(ytd_overview)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     top_products = _build_top_products_from_reports(reports)
     top_products_total_units = sum(item['units'] for item in top_products)
     store_product_mix = _build_store_product_mix_from_reports(reports, stores)
@@ -5382,6 +5385,9 @@ def api_cluster_dashboard_data():
     summary = _build_cluster_manager_summary(reports, targets)
     ytd_overview = _build_ytd_overview(end_date, store_ids=store_ids)
     summary.setdefault('overview', {}).update(ytd_overview)
+    day_reports = [r for r in reports if r.report_date == end_date]
+    day_targets = [t for t in targets if t.target_date == end_date]
+    day_summary = _build_cluster_manager_summary(day_reports, day_targets)
     top_products = _build_top_products_from_reports(reports)
     top_products_total_units = sum(item['units'] for item in top_products)
     store_product_mix = _build_store_product_mix_from_reports(reports, stores)
@@ -5605,6 +5611,7 @@ def api_cluster_dashboard_data():
 
     return jsonify({
         'summary': summary,
+        'day_summary': day_summary,
         'sales_data': sales_data,
         'sbase_sales_data': sbase_sales_data,
         'target_data': target_data,
