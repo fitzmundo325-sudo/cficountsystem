@@ -695,6 +695,7 @@
     data: '/apis/cluster_manager_raw_data',
     update: '/apis/cluster_manager_report_update',
     approve: '/apis/cluster_manager_report_approve',
+    unapprove: '/apis/cluster_manager_report_unapprove',
     page: {{ url_for('views.raw_data_v2_page')|tojson }},
     home: {{ url_for('views.home')|tojson }},
     export: ''
@@ -705,7 +706,7 @@
     storeId: {{ store_filter|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/cluster_manager/raw_data_handles.js') }}?v=20261219-1"></script>
+<script defer src="{{ url_for('static', filename='js/handles/cluster_manager/raw_data_handles.js') }}?v=20261221-1"></script>
 
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 

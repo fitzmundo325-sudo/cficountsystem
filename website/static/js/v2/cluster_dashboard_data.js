@@ -351,11 +351,11 @@ function renderGauges(data) {
 
   let el = document.getElementById('dsh-gauges');
   el.innerHTML =
-    buildGaugeCard('MTD Sales', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0) +
-    buildGaugeCard(dayLabel, 'ytdRateGauge', dayTarget > 0 ? (daySales / dayTarget) * 100 : 0);
+    buildGaugeCard(dayLabel, 'ytdRateGauge', dayTarget > 0 ? (daySales / dayTarget) * 100 : 0) +
+    buildGaugeCard('MTD Sales', 'percentageRateGauge', mtdTarget > 0 ? (mtdSales / mtdTarget) * 100 : 0);
 
-  renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
   renderRateGauge('ytdRateGauge', daySales, dayTarget);
+  renderRateGauge('percentageRateGauge', mtdSales, mtdTarget);
 }
 
 function renderRateGauge(canvasId, salesValue, targetValue) {
