@@ -2586,6 +2586,130 @@ def api_supply_items():
         },
         'categories': categories,
     })
+
+
+@api_handles.route('/supply_items/import', methods=['POST'])
+@login_required
+def api_import_supply_items():
+    if current_user.role not in ('Superadmin', 'Admin'):
+        return jsonify({'type': 'error', 'message': 'Access denied.'}), 403
+
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return jsonify({'type': 'error', 'message': 'Choose an Excel file to import.'}), 400
+    if not upload.filename.lower().endswith(('.xlsx', '.xlsm')):
+        return jsonify({'type': 'error', 'message': 'Upload an .xlsx or .xlsm Excel file.'}), 400
+
+    try:
+        from openpyxl import load_workbook
+
+        workbook = load_workbook(upload, read_only=True, data_only=True)
+        def normalize_header(value):
+            return re.sub(r'[^a-z0-9]+', '', str(value or '').strip().lower())
+
+        aliases = {
+            'category': ('category', 'itemcategory'),
+            'item_name': ('item', 'itemname', 'name', 'supplyitem', 'supplyitemname'),
+            'available_stock': ('availablestock', 'availablestocks', 'stock', 'quantity', 'qty', 'onhand'),
+        }
+
+        def map_columns(headers):
+            header_map = {normalize_header(value): index for index, value in enumerate(headers or ())}
+            return {
+                field: next((header_map[key] for key in accepted if key in header_map), None)
+                for field, accepted in aliases.items()
+            }
+
+        preferred_sheets = []
+        if 'Inventory' in workbook.sheetnames:
+            preferred_sheets.append(workbook['Inventory'])
+        if workbook.active not in preferred_sheets:
+            preferred_sheets.append(workbook.active)
+        preferred_sheets.extend(sheet for sheet in workbook.worksheets if sheet not in preferred_sheets)
+
+        sheet = None
+        columns = None
+        rows = None
+        for candidate in preferred_sheets:
+            candidate_rows = candidate.iter_rows(values_only=True)
+            candidate_headers = next(candidate_rows, None)
+            candidate_columns = map_columns(candidate_headers)
+            if candidate_columns['category'] is not None and candidate_columns['item_name'] is not None and candidate_columns['available_stock'] is not None:
+                sheet = candidate
+                columns = candidate_columns
+                rows = candidate_rows
+                break
+
+        if sheet is None:
+            workbook.close()
+            return jsonify({
+                'type': 'error',
+                'message': 'No sheet found with Category, Item Name, and Available Stock/Available Stocks columns.',
+            }), 400
+
+        imported_rows = []
+        errors = []
+        for row_number, row in enumerate(rows, start=2):
+            if not row or not any(value is not None and str(value).strip() for value in row):
+                continue
+
+            def cell(field):
+                index = columns[field]
+                return row[index] if index < len(row) else None
+
+            category = str(cell('category') or '').strip()
+            item_name = str(cell('item_name') or '').strip()
+            stock_value = cell('available_stock')
+            if not category or not item_name or stock_value is None or str(stock_value).strip() == '':
+                errors.append(f'Row {row_number}: Category, Item Name, and Available Stock are required.')
+                continue
+            try:
+                numeric_stock = float(stock_value)
+                if not numeric_stock.is_integer() or numeric_stock < 0:
+                    raise ValueError
+                available_stock = int(numeric_stock)
+            except (TypeError, ValueError, OverflowError):
+                errors.append(f'Row {row_number}: Available Stock must be a whole number of zero or more.')
+                continue
+            if len(category) > 100 or len(item_name) > 255:
+                errors.append(f'Row {row_number}: Category or Item Name is too long.')
+                continue
+            imported_rows.append((category, item_name, available_stock, row_number))
+
+        workbook.close()
+        if errors:
+            return jsonify({'type': 'error', 'message': 'Import cancelled. ' + ' '.join(errors[:5])}), 400
+        if not imported_rows:
+            return jsonify({'type': 'error', 'message': 'No supply item rows were found in the Excel sheet.'}), 400
+
+        created_count = 0
+        updated_count = 0
+        for category, item_name, available_stock, _row_number in imported_rows:
+            item = SupplyItem.query.filter(
+                SupplyItem.category == category,
+                SupplyItem.item_name == item_name,
+            ).first()
+            if item:
+                item.available_stock = available_stock
+                updated_count += 1
+            else:
+                db.session.add(SupplyItem(
+                    category=category,
+                    item_name=item_name,
+                    available_stock=available_stock,
+                ))
+                created_count += 1
+
+        db.session.commit()
+        return jsonify({
+            'type': 'success',
+            'message': f'Import complete: {created_count} added, {updated_count} updated.',
+            'created': created_count,
+            'updated': updated_count,
+        })
+    except Exception:
+        db.session.rollback()
+        return jsonify({'type': 'error', 'message': 'Could not read or import this Excel file.'}), 400
    
 
 # ================================================

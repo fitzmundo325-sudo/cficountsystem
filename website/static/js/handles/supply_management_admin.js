@@ -206,6 +206,32 @@ function siClearFilters() {
   loadSupplyItems();
 }
 
+async function siImportExcel(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  input.disabled = true;
+  try {
+    const response = await fetch('/apis/supply_items/import', { method: 'POST', body: formData });
+    const result = await response.json();
+    if (!response.ok || result.type !== 'success') {
+      alert(result.message || 'Could not import the Excel file.');
+      return;
+    }
+    alert(result.message || 'Supply items imported.');
+    siPage = 1;
+    siLoaded = true;
+    loadSupplyItems();
+  } catch (error) {
+    alert('Could not import the Excel file. Please check the file and try again.');
+  } finally {
+    input.value = '';
+    input.disabled = false;
+  }
+}
+
 function loadSupplyItems() {
   let body = _('si-table-body');
   body.innerHTML = '<tr><td colspan="4" class="px-6 py-8 text-sm text-slate-400 text-center">Loading...</td></tr>';
