@@ -132,3 +132,30 @@ function isSidebarHidden() {
 if(isSidebarHidden()){
 	_("general_container").style.marginLeft = "0px";
 }
+
+
+
+// #header Up and Down Scroll Intercation
+
+let header = document.getElementById("header_title");
+let lastY = window.scrollY;
+let distance = 0;
+
+// document.body.style.paddingTop = header.offsetHeight + "px";
+
+window.addEventListener("scroll", function () {
+  let y = Math.max(window.scrollY, 0);
+  let delta = y - lastY;
+
+  if (delta * distance < 0) distance = 0;
+  distance += delta;
+
+  if (y <= header.offsetHeight || distance < -10) {
+    header.classList.remove("header--hidden");
+  } else if (distance > 120) {
+    header.classList.add("header--hidden");
+  }
+
+  header.classList.toggle("header--scrolled", y > 0);
+  lastY = y;
+});

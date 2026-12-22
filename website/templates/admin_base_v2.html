@@ -563,8 +563,19 @@
       </nav>
 
       <!-- Right-side actions slot (Added ml-auto here) -->
-      <div class="ml-auto flex items-center gap-2 shrink-0 header_to_right">
-        <form id="dashboard-filter-form" class="hidden lg:flex items-end gap-2 rounded-xl border _border-slate-200 _bg-slate-50 primary_background top_date_filter px-3 py-2">
+      <div class="ml-auto flex items-center gap-2 header_to_right">
+
+        <!-- <button type="button" class="p-2 text-slate-400 hover:text-slate-600 relative rounded-full hover:bg-slate-100 transition-colors" aria-label="Notifications"> -->
+          <!-- <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"> -->
+            <!-- <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /> -->
+            <!-- <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /> -->
+          <!-- </svg> -->
+          <!-- <span class="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span> -->
+        <!-- </button> -->
+      <!-- </div> -->
+	  
+	  	
+	   <form id="dashboard-filter-form" class=" lg:flex items-end gap-2 rounded-xl border _border-slate-200 _bg-slate-50 primary_background top_date_filter px-3 py-2">
           <div class="flex flex-col">
             <label for="start_date" class="text-[10px] font-semibold uppercase tracking-wide primary_color">From</label>
             <input id="start_date" name="start_date" type="date" class="mt-0.5 h-8 rounded-md border border-slate-300 _bg-white primary_color primary_background_darker px-2 text-xs _text-slate-700">
@@ -576,21 +587,19 @@
           <button type="submit" class="h-8 rounded-md bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700">Apply</button>
           <button type="button" id="dashboard-filter-reset" class="h-8 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 inline-flex items-center">Reset</button>
         </form>
-
-        <button type="button" class="p-2 text-slate-400 hover:text-slate-600 relative rounded-full hover:bg-slate-100 transition-colors" aria-label="Notifications">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-          </svg>
-          <span class="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
-        </button>
-      </div>
+	  
+	  
     </header>
+	
 
+	
+	
     <!-- -- Page content ------------------------------------------ -->
     <div class="app-page-shell flex-1" id="dash_contents"> 
       {% block content %}{% endblock %}
+		
 
+		
 	<div class="primary_background p-6 rounded-2xl shadow-sm mb-6">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between">
             <div>

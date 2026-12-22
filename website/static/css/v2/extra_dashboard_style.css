@@ -182,10 +182,27 @@ html.admin-dark.sidebar-collapsed [data-tooltip]:hover::after { background: #0f1
 }
 
 
+.sticky_top{
+	position:sticky;
+	top:0px;
+	z-index:100;
+	
+}
+
 
 .top_date_filter{
 	border:solid 0px var(--primary_background_darker);
 	box-shadow:0px 0px 3px 0px rgba(145,145,145,0.3);
+	
+	display:flex;
+	align-items:center;
+	justify-content:flex-start;
+	flex-wrap:wrap;
+	position:fixed;
+	right:20px;
+	top:10px;
+	z-index:100;
+	
 }
 
 /* Guages */
@@ -295,6 +312,7 @@ html.admin-dark.sidebar-collapsed [data-tooltip]:hover::after { background: #0f1
 	
 }
 
+
 .full_screen_overide{
 	max-width:unset;
 	right:0px;
@@ -302,3 +320,89 @@ html.admin-dark.sidebar-collapsed [data-tooltip]:hover::after { background: #0f1
 	z-index:999;
 	
 }
+
+
+
+
+#header_title {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 1000;
+  transform: translateY(0);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+  will-change: transform;
+  min-height:80px !important;
+}
+
+#header_title.header--scrolled {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+#header_title.header--hidden {
+  transform: translateY(-100%);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #header_title {
+    transition: none;
+  }
+}
+
+
+
+#dashboard-filter-form > * {
+	flex-shrink: 0;
+}
+
+
+@media (max-width: 700px) {
+	.top_date_filter{
+		width:100%;
+		position:relative;
+		top:0px;
+		right:0px;
+		max-width:500px;
+		flex-wrap:wrap;
+		overflow-x:auto;
+		overflow-y:hidden;
+	}
+	
+	  #dashboard-filter-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 5px;
+    padding: 6px;
+	min-width:250px;
+  }
+
+  #dashboard-filter-form > div {
+    min-width: 0;
+  }
+
+  #dashboard-filter-form label {
+    font-size: 8px;
+    line-height: 1.2;
+  }
+
+  #dashboard-filter-form input,
+  #dashboard-filter-form button {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 26px;
+    margin-top: 0;
+    padding: 0 6px;
+    font-size: 11px;
+    justify-content: center;
+  }
+	
+
+	
+}
+
+
