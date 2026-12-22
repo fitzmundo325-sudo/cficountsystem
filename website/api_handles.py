@@ -4227,7 +4227,6 @@ def save_invensync_inventory_correction():
 @api_handles.route('/update_invensync_unlock_scope', methods=['POST'])
 @login_required
 def update_invensync_unlock_scope():
-    """Persist admin unlock/lock scope for a selected store/date inventory page."""
     if current_user.role not in ('Superadmin', 'Admin'):
         return {'type': 'error', 'message': 'Access denied.'}
 
@@ -4270,7 +4269,7 @@ def update_invensync_unlock_scope():
                 if item_id in valid_item_ids and field in allowed_fields:
                     normalized_cells.append(f'{item_id}|{field}')
 
-        is_admin_config = role in ('Superadmin', 'Admin')
+        is_admin_config = current_user.role in ('Superadmin', 'Admin')
         if is_admin_config:
             config, config_data = _get_global_invensync_config()
         else:
