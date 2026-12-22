@@ -231,7 +231,7 @@ def create_app():
     with app.app_context():
         db.create_all()
         _ensure_taf_transfer_live_lock_columns()
-        _ensure_audit_chain_head_table()
+        # _ensure_audit_chain_head_table()
         
         if not configured_secret_key:
             stored_secret = SystemSecret.query.order_by(SystemSecret.id.asc()).first()
