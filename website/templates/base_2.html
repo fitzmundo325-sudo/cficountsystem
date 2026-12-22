@@ -619,6 +619,7 @@
 
       {% if user and user.role == 'Store Manager' %}
       <!-- Store Manager Navigation -->
+      <div class="pt-2 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Inventory &amp; Tools</p></div>
       <a onclick="showInvSyncStoreUser(this)" id="_invensync_details_v2" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if request.path.startswith('/store-manager/invensync') and request.args.get('guide') != '1' %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="InvenSync">
         <div class="shrink-0 {% if request.path.startswith('/store-manager/invensync') and request.args.get('guide') != '1' %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 3-3 3 2 4-5"/><circle cx="7" cy="14" r="1.2"/><circle cx="10" cy="11" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="17" cy="8" r="1.2"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
@@ -644,6 +645,7 @@
 	  
 	  
 	  
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Sales &amp; Daily Work</p></div>
       <a onclick="showDailyReportStoreUser(this)" id="_daily_report_v2" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_daily_report_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Daily Report">
         <div class="shrink-0 {% if is_daily_report_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
@@ -671,12 +673,20 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">Delivery</span>
       </a>
+      <a onclick="showStoreDataStoreUser(this)" id="_store_data_v2" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_store_data_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Store Data">
+        <div class="shrink-0 {% if is_store_data_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></svg>
+        </div>
+        <span class="nav-label whitespace-nowrap truncate">Store Data</span>
+      </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Forms &amp; Transactions</p></div>
       <a href="/store-manager/transaction-activity-form" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_taf_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="TAF | Charge Slip">
         <div class="shrink-0 {% if is_taf_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 8h4"/><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
         </div>
         <span class="nav-label whitespace-nowrap truncate">TAF | Charge Slip</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Transfers</p></div>
       <a href="/store-manager/trans" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_trans_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Trans-In">
         <div class="shrink-0 {% if is_trans_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="m11 5-7 7 7 7"/></svg>
@@ -692,6 +702,7 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">Trans-Out</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Wastage &amp; Charge Slips</p></div>
       <a href="/store-manager/wastage" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_wastage_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Wastage">
         <div class="shrink-0 {% if is_wastage_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
@@ -712,15 +723,7 @@
       </a>
 	  
 	  
-      <a
-		onclick="showStoreDataStoreUser(this)" id="_store_data_v2"
-	   class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_store_data_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Store Data">
-        <div class="shrink-0 {% if is_store_data_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></svg>
-        </div>
-        <span class="nav-label whitespace-nowrap truncate">Store Data</span>
-      </a>
-	  
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Help &amp; Support</p></div>
       <a onclick="showHelpPage(this)" id="_help_v2" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_help_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Help">
         <div class="shrink-0 {% if is_help_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 1 1 5.82 1c0 2-3 2-3 4"/><path d="M12 17h.01"/></svg>
@@ -738,18 +741,21 @@
           {% for assigned_store in inventory_staff_stores|default([]) %}<option value="{{ assigned_store.id }}" {% if assigned_store.id == staff_store_id %}selected{% endif %}>{{ assigned_store.name }}</option>{% endfor %}
         </select>
       </div>
+      <div class="pt-2 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Inventory</p></div>
       <a href="/store-manager/invensync{{ staff_store_query }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if request.path.startswith('/store-manager/invensync') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="InvenSync">
         <div class="shrink-0 {% if request.path.startswith('/store-manager/invensync') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 3-3 3 2 4-5"/><circle cx="7" cy="14" r="1.2"/><circle cx="10" cy="11" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="17" cy="8" r="1.2"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
         </div>
         <span class="nav-label whitespace-nowrap truncate">InvenSync</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Sales &amp; Reports</p></div>
       <a href="/store-manager/daily-report/pos-sold{{ staff_store_query }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_pos_sold_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="POS Sold">
         <div class="shrink-0 {% if is_pos_sold_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18"/><path d="M5 7l1.2 12.4a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L19 7"/><path d="M9 11v6"/><path d="M15 11v6"/></svg>
         </div>
         <span class="nav-label whitespace-nowrap truncate">POS Sold</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Transfers</p></div>
       <a href="/store-manager/trans{{ staff_store_query }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_trans_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Trans-In">
         <div class="shrink-0 {% if is_trans_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="m11 5-7 7 7 7"/></svg>
@@ -762,6 +768,7 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">Trans-Out</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Wastage &amp; Charge Slips</p></div>
       <a href="/store-manager/wastage{{ staff_store_query }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_wastage_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Wastage">
         <div class="shrink-0 {% if is_wastage_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
@@ -780,6 +787,7 @@
         </div>
         <span class="nav-label whitespace-nowrap truncate">CSI</span>
       </a>
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Delivery &amp; Supply</p></div>
       <a href="/store-manager/delivery{{ staff_store_query }}" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_delivery_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Delivery">
         <div class="shrink-0 {% if is_delivery_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
@@ -803,6 +811,7 @@
       {% if use_cluster_sidebar %}
       <!-- Cluster Manager Navigation -->
 
+      <div class="pt-2 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Cluster Overview</p></div>
       <a
 		onclick="clickOnDashBoard(this)"
 			  id="_dashboard"
@@ -825,6 +834,7 @@
         <span class="nav-label whitespace-nowrap truncate">Cluster Data</span>
       </a>
 
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Inventory &amp; Data Tools</p></div>
       <a
 		onclick="showInvSyncClusterUser(this)" id="_invensync_v2" 
 
@@ -869,6 +879,7 @@
       </a>
       
       <!-- Stores Menu (always expanded) -->
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Stores</p></div>
       <div class="nav-item-group" id="_raw_data_v2_">
 	  
         <div class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_stores_menu_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group">
@@ -910,6 +921,7 @@
 
       {% if user and user.role in ['Admin', 'Superadmin'] and not force_cluster_sidebar %}
       <!-- Admin Navigation -->
+      <div class="pt-2 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Organization</p></div>
       <a href="/admin/users" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl {% if is_admin_users_active %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %} transition-all group" data-tooltip="Users">
         <div class="shrink-0 {% if is_admin_users_active %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>

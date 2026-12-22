@@ -93,27 +93,27 @@
   <!-- ============================================================ -->
   <div id="tab-panel-items" class="space-y-6 hidden">
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col gap-3">
         <div>
           <h1 class="text-lg font-bold text-slate-900">Supply Items Masterlist</h1>
           <p class="text-xs text-slate-500 mt-1">Manage supply items and available stock. Excel imports need Category, Item Name, and Available Stock columns; matching items have their stock updated.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex w-full min-w-0 flex-wrap items-center gap-2">
           <input id="si-import-file" type="file" accept=".xlsx,.xlsm" class="hidden" onchange="siImportExcel(this)">
-          <select id="si-category-filter" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+          <select id="si-category-filter" class="min-w-[150px] flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
             <option value="">All Categories</option>
           </select>
-          <input id="si-search" type="text" placeholder="Search item name" class="px-3 py-2 text-sm border border-slate-300 rounded-lg w-52 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
-          <button onclick="siDoSearch()" class="px-4 py-2 bg-slate-700 text-white text-sm rounded-lg hover:bg-slate-800 transition-colors">Search</button>
-          <button onclick="openItemModal()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg font-semibold hover:bg-indigo-700 transition-colors">
+          <input id="si-search" type="text" placeholder="Search item name" class="min-w-[160px] flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg w-52 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+          <button onclick="siDoSearch()" class="shrink-0 whitespace-nowrap px-4 py-2 bg-slate-700 text-white text-sm rounded-lg hover:bg-slate-800 transition-colors">Search</button>
+          <button onclick="siClearFilters()" class="shrink-0 whitespace-nowrap px-4 py-2 text-sm rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors">Clear</button>
+          <button onclick="openItemModal()" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg font-semibold hover:bg-indigo-700 transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5v14"/></svg>
             Add Item
           </button>
-          <button type="button" onclick="document.getElementById('si-import-file').click()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm rounded-lg font-semibold hover:bg-emerald-700 transition-colors">
+          <button type="button" onclick="document.getElementById('si-import-file').click()" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-4 py-2 bg-emerald-600 text-white text-sm rounded-lg font-semibold hover:bg-emerald-700 transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
             Import Excel
           </button>
-          <button onclick="siClearFilters()" class="px-4 py-2 text-sm rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors">Clear</button>
         </div>
       </div>
 

@@ -134,6 +134,7 @@
       </a>
 
       {% if user and user.role == 'General Manager' %}
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Planning &amp; Performance</p></div>
       <a onclick="showStoresTargetPageAdmin(this)" id="_store_targets"
         class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
           {% if request.path.startswith('/admin/targets') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
@@ -152,7 +153,7 @@
       {% if not user or user.role not in ('General Manager', 'Auditor', 'Area Manager', 'Operations Manager') %}
       <!-- Administration section -->
       <div class="pt-4 pb-2">
-        <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider nav-label">Administration</p>
+        <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider nav-label">Organization</p>
       </div>
 
       <a onclick="showUsersAdminView(this)" id="_users"
@@ -205,6 +206,7 @@
       </a>
 
 
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Planning &amp; Performance</p></div>
       <a onclick="showStoresTargetPageAdmin(this)" id="_store_targets"
         class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
           {% if request.path.startswith('/admin/targets') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
@@ -220,6 +222,7 @@
       </a>
 
 
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Inventory &amp; Tools</p></div>
       <a onclick="showProductMasterList(this)" id="_product_masterlist"
         class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
           {% if request.path.startswith('/admin/product-masterlist') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
@@ -247,8 +250,23 @@
         <span class="nav-label whitespace-nowrap truncate">Supply Management</span>
       </a>
 
+      {% if user and user.role in ('Admin', 'Superadmin') %}
+      <a id="_invensync_v2" onclick="showInvSyncPageAdmin(this)" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group {% if request.path.startswith('/admin/invensync') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}" data-tooltip="InvenSync">
+        <div class="shrink-0 {% if request.path.startswith('/admin/invensync') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 3-3 3 2 4-5"/></svg></div>
+        <span class="nav-label whitespace-nowrap truncate">InvenSync</span>
+      </a>
+      <a id="_wow_v2" onclick="showWowPageAdmin(this)" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group {% if request.path.startswith('/admin/wow') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}" data-tooltip="WOW (War on Wastage)">
+        <div class="shrink-0 {% if request.path.startswith('/admin/wow') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <span class="nav-label whitespace-nowrap truncate">WOW</span>
+      </a>
+      <a href="/admin/oracle" class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group {% if request.path.startswith('/admin/oracle') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}" data-tooltip="Oracle">
+        <div class="shrink-0 {% if request.path.startswith('/admin/oracle') %}text-white{% else %}text-slate-400 group-hover:text-white{% endif %}"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></div>
+        <span class="nav-label whitespace-nowrap truncate">Oracle</span>
+      </a>
+      {% endif %}
 
 
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Monitoring</p></div>
       <a onclick="showSysAlayzerPageAdmin(this)" id="_system_analyzer"
         class="nav-item w-full flex items-center gap-4 p-3 rounded-xl transition-all group
           {% if request.path.startswith('/admin/system-analyzer') %}bg-slate-800 text-white{% else %}hover:bg-slate-800 hover:text-white{% endif %}"
@@ -275,6 +293,8 @@
       </a>
       {% endif %}
 
+
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Store Operations</p></div>
       <a 
 		onclick="showPosSoldPageAdmin(this)"
 		id="_pos_sold_v2"
@@ -312,6 +332,7 @@
       </a>
       {% endif %}
 
+      {% if not user or user.role not in ('Admin', 'Superadmin') %}
       <!-- Tools section -->
       <div class="pt-4 pb-2">
         <p class="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider nav-label">Tools</p>
@@ -354,8 +375,10 @@
         <span class="nav-label whitespace-nowrap truncate">Oracle</span>
       </a>
       {% endif %}
+      {% endif %}
 
       {% if not user or user.role not in ('General Manager', 'Operations Manager', 'Auditor') %}
+      <div class="pt-3 pb-1"><p class="px-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider nav-label">Forms</p></div>
       <a 
 		onclick="showTransactPageAdmin(this)"
 		id="_transact_form_v2"
