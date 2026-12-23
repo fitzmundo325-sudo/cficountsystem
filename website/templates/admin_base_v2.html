@@ -21,7 +21,7 @@
 	
 		
 	{% if get_theme() == 'dark' %}
-	<link  id='theme' rel="stylesheet" href="{{ url_for('static', filename='css/coloring_dark.css') }}">
+	<link  id='theme' rel="stylesheet" href="{{ url_for('static', filename='css/coloring_dark.css') }}?v=20261223-1">
 	{% else %}
 	<link  id='theme' rel="stylesheet" href="{{ url_for('static', filename='css/coloring.css') }}">
 	
@@ -52,10 +52,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
   <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
-  <link href="{{ url_for('static', filename='css/v2/extra_dashboard_style.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/v2/extra_dashboard_style.css') }}?v=20261223-2" rel="stylesheet">
   <script src="{{ url_for('static', filename='js/modal.js') }}?v=modal-no-spinner-20260727"></script>
-  <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/auto_scrollbar.js') }}?v=scrollbar-fade-1"></script>
+  <script defer src="{{ url_for('static', filename='js/toast.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/auto_scrollbar.js') }}?v=scrollbar-fade-1"></script>
 
   {% block extra_head %}
   {% endblock %}
@@ -625,13 +625,13 @@
 	
   </main>
 
-<div id="chartZoomModal" class="fixed inset-0 z-[70] hidden">
-  <button id="chartZoomBackdrop" type="button" class="absolute inset-0 bg-slate-900/55" aria-label="Close chart zoom"></button>
+<div id="chartZoomModal" class="fixed inset-0 z-[70] hidden" role="dialog" aria-modal="true" aria-labelledby="chartZoomTitle">
+  <button id="chartZoomBackdrop" type="button" class="absolute inset-0 bg-slate-900/55 backdrop-blur-[1px]" aria-label="Close chart zoom"></button>
   <div class="absolute inset-0 flex items-center justify-center p-4 lg:p-8">
-    <div class="relative flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <div class="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
-        <h3 id="chartZoomTitle" class="text-sm font-bold text-slate-900">Chart</h3>
-        <button id="closeChartZoomBtn" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-sm font-bold text-slate-700 hover:bg-slate-200" aria-label="Close chart zoom">
+    <div class="relative flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200/30 primary_background shadow-2xl">
+      <div class="flex shrink-0 items-center justify-between border-b border-slate-200/30 px-4 py-3">
+        <h3 id="chartZoomTitle" class="text-sm font-bold primary_color">Chart</h3>
+        <button id="closeChartZoomBtn" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/40 primary_background_darker text-sm font-bold primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" aria-label="Close chart zoom">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>

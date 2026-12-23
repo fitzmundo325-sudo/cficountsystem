@@ -175,8 +175,8 @@
         <div class="flex flex-wrap items-end gap-2">
           {% if accessible_areas %}
           <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Area</label>
-            <select id="wowFilterArea" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+            <label for="wowFilterArea" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Area</label>
+            <select id="wowFilterArea" class="min-h-[36px] sm:min-h-[32px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
               <option value="">All Areas</option>
               {% for ar in accessible_areas %}
               <option value="{{ ar.id }}" {% if area_filter == ar.id %}selected{% endif %}>{{ ar.name }}</option>
@@ -186,8 +186,8 @@
           {% endif %}
           {% if accessible_clusters %}
           <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cluster</label>
-            <select id="wowFilterCluster" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+            <label for="wowFilterCluster" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Cluster</label>
+            <select id="wowFilterCluster" class="min-h-[36px] sm:min-h-[32px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
               {% if accessible_clusters|length > 1 %}
               <option value="all" {% if cluster and cluster.id == 'all' %}selected{% endif %}>All Clusters</option>
               {% endif %}
@@ -198,12 +198,12 @@
           </div>
           {% endif %}
           <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Report Date</label>
-            <input id="wowFilterDate" type="date" value="{{ selected_date }}" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+            <label for="wowFilterDate" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Report Date</label>
+            <input id="wowFilterDate" type="date" value="{{ selected_date }}" class="min-h-[36px] sm:min-h-[32px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
           </div>
           <div class="{% if user and user.role == 'Store Manager' %}hidden{% endif %}">
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Store</label>
-            <select id="wowFilterStore" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500">
+            <label for="wowFilterStore" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Store</label>
+            <select id="wowFilterStore" class="min-h-[36px] sm:min-h-[32px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
               <option value="">All Cluster Stores ({{ stores|length }})</option>
               {% for st in stores %}
               <option value="{{ st.id }}" {% if store_filter == st.id %}selected{% endif %}>{{ st.name }}</option>
@@ -222,29 +222,29 @@
 
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
         <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
-          <div class="text-[10px] font-bold uppercase text-slate-400">Actual Sales</div>
-          <div id="wowKpiActual" class="text-sm font-bold text-slate-900 mt-0.5">-</div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">Actual Sales</div>
+          <div id="wowKpiActual" class="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">-</div>
           <div id="wowKpiActualSub" class="text-[11px] font-semibold text-slate-500">-</div>
         </div>
         <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2.5">
-          <div class="text-[10px] font-bold uppercase text-emerald-700">EI Peso</div>
-          <div id="wowKpiEiPeso" class="text-sm font-bold text-emerald-950 mt-0.5">-</div>
+          <div class="text-[11px] font-bold uppercase text-emerald-700">EI Peso</div>
+          <div id="wowKpiEiPeso" class="text-sm font-bold text-emerald-950 mt-0.5 tabular-nums">-</div>
           <div class="text-[11px] text-emerald-700">Today Ending</div>
         </div>
         <div class="rounded-lg bg-sky-50/70 border border-sky-200 p-2.5">
-          <div class="text-[10px] font-bold uppercase text-sky-700">Del. Tomorrow</div>
-          <div id="wowKpiDelTom" class="text-sm font-bold text-sky-950 mt-0.5">-</div>
-          <div id="wowKpiNextTgt" class="text-[11px] text-sky-700">-</div>
+          <div class="text-[11px] font-bold uppercase text-sky-700">Del. Tomorrow</div>
+          <div id="wowKpiDelTom" class="text-sm font-bold text-sky-950 mt-0.5 tabular-nums">-</div>
+          <div id="wowKpiNextTgt" class="text-[11px] text-sky-700 tabular-nums">-</div>
         </div>
         <div id="wowKpiVarianceCard" class="rounded-lg bg-emerald-50 border-emerald-200 border p-2.5">
-          <div class="text-[10px] font-bold uppercase text-slate-500">Variance (+/-)</div>
-          <div id="wowKpiVariance" class="text-sm font-bold text-emerald-800 mt-0.5"><span id="wowKpiVarianceAmt">-</span><span id="wowKpiVarianceSep" class="hidden"> / &nbsp;</span><span id="wowKpiVarianceDays" class="hidden"></span></div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">Variance (+/-)</div>
+          <div id="wowKpiVariance" class="text-sm font-bold text-emerald-800 mt-0.5 tabular-nums"><span id="wowKpiVarianceAmt">-</span><span id="wowKpiVarianceSep" class="hidden"> / &nbsp;</span><span id="wowKpiVarianceDays" class="hidden"></span></div>
           <div class="text-[11px] text-slate-500">EI + Del - Tgt</div>
         </div>
         <div class="rounded-lg bg-rose-50 border border-rose-200 p-2.5">
-          <div class="text-[10px] font-bold uppercase text-rose-700">Wastage</div>
-          <div id="wowKpiWastage" class="text-sm font-bold text-rose-900 mt-0.5">-</div>
-          <div id="wowKpiWastagePct" class="text-[11px] text-rose-700 font-semibold">-</div>
+          <div class="text-[11px] font-bold uppercase text-rose-700">Wastage</div>
+          <div id="wowKpiWastage" class="text-sm font-bold text-rose-900 mt-0.5 tabular-nums">-</div>
+          <div id="wowKpiWastagePct" class="text-[11px] text-rose-700 font-semibold tabular-nums">-</div>
         </div>
       </div>
     </div>
@@ -291,7 +291,7 @@
         </button>
         <button type="button" onclick="switchWowTab('alerts')" id="wow-tab-alerts" class="wow-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
           Wastage &amp; <span id="wowAlertsD3Label">-</span> Alerts
-          <span id="wowAlertsBadge" class="hidden ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">0</span>
+          <span id="wowAlertsBadge" class="hidden ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white">0</span>
         </button>
       </div>
     </div>
@@ -349,7 +349,7 @@
             <th class="px-2.5 py-2 text-center font-semibold bg-sky-50 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Del Tom Peso</th>
             <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-l-2 border-emerald-300 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">
               <div>Waste Qty</div>
-              <div id="wowTblD2Hdr" class="text-[10px] font-bold text-rose-600">-</div>
+              <div id="wowTblD2Hdr" class="text-[11px] font-bold text-rose-600">-</div>
             </th>
             <th class="px-2.5 py-2 text-center font-semibold bg-rose-50 text-rose-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Waste Amt</th>
             <th class="px-2.5 py-2 text-center font-semibold bg-slate-100 text-slate-800 border-b-2 border-slate-300 sticky top-[37px] z-20 whitespace-nowrap">Sold</th>
@@ -371,23 +371,23 @@
       <!-- WOW Dashboard Summary Strip -->
       <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold Qty</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sold Qty</div>
           <div id="wowDashSoldQty" class="text-base font-extrabold text-indigo-700 tabular-nums mt-0.5">0</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Sold (Net Sales)</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sold (Net Sales)</div>
           <div id="wowDashSoldSales" class="text-base font-extrabold text-emerald-700 tabular-nums mt-0.5">0</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best Estimate (7d Avg)</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Best Estimate (7d Avg)</div>
           <div id="wowDashBestEstimate" class="text-base font-extrabold text-amber-600 tabular-nums mt-0.5">0</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">EI + Del Tom</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">EI + Del Tom</div>
           <div id="wowDashStockBalance" class="text-base font-extrabold text-sky-700 tabular-nums mt-0.5">0</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 shadow-sm">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wastage</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Wastage</div>
           <div id="wowDashWastage" class="text-base font-extrabold text-rose-600 tabular-nums mt-0.5">0</div>
         </div>
       </div>
@@ -398,7 +398,7 @@
         <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center gap-2 mb-3.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Greeting Cakes (GRP) &mdash; Inventory by Age</h3>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">qty</span>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
             <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
@@ -409,19 +409,19 @@
                     <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="wowAgeD5Label">Day 1</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 1</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span class="wowAgeD4Label">Day 2</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 2</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span class="wowAgeD3Label">Day 3</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 3</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="wowAgeD2Label">Day 4</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 4</div>
                     </th>
                   </tr>
                 </thead>
@@ -438,7 +438,7 @@
         <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
           <div class="flex items-center gap-2 mb-3.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Pastries, Breads, Delicacies (PBD) &mdash; Inventory by Age</h3>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">qty</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">qty</span>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
             <div class="lg:col-span-9 overflow-x-auto rounded-xl border border-slate-100">
@@ -449,19 +449,19 @@
                     <th class="py-2.5 px-3.5 text-right">Qty Sold</th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="wowAgeD5Label">Day 1</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 1</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 1</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span><span class="wowAgeD4Label">Day 2</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 2</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 2</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span><span class="wowAgeD3Label">Day 3</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 3</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 3</div>
                     </th>
                     <th class="py-2.5 px-3.5 text-right">
                       <span class="inline-flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="wowAgeD2Label">Day 4</span></span>
-                      <div class="text-[10px] font-medium text-slate-400">Day 4</div>
+                      <div class="text-[11px] font-medium text-slate-400">Day 4</div>
                     </th>
                   </tr>
                 </thead>
@@ -485,7 +485,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div class="flex items-center gap-2">
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Inventory Level Classification (Per Store)</h3>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">Days = Variance / Next Tgt</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">Days = Variance / Next Tgt</span>
             </div>
             <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span>Manageable (1.00–1.50d)</span>
@@ -641,6 +641,6 @@ window.__WOW_V2_INIT = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261216-2"></script>
+<script defer src="{{ url_for('static', filename='js/handles/wow_v2_page_handles.js') }}?v=20261223-1"></script>
 <script defer src="{{ url_for('static', filename='js/invensync_excel_grid.js') }}?v=20261203-1"></script>
 {% endblock %}

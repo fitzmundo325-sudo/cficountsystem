@@ -8184,6 +8184,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
 
     range_days = max((end_date - start_date).days + 1, 1)
     cluster_performance_data = []
+    per_store_performance_data = []
     for cluster in clusters:
         cluster_stores = stores_by_cluster.get(cluster.id)
         if not cluster_stores:
@@ -8191,11 +8192,31 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         mtd_sales = 0.0
         cluster_target_mtd = 0.0
         cluster_ly_mtd = 0.0
-        for store in cluster_stores:
+        for store in sorted(cluster_stores, key=lambda s: (s.name or '').lower()):
             store_id = int(store.id)
-            mtd_sales += store_sales_map.get(store_id, 0.0)
-            cluster_target_mtd += store_target_map.get(store_id, 0.0)
-            cluster_ly_mtd += store_ly_map.get(store_id, 0.0)
+            s_act = store_sales_map.get(store_id, 0.0)
+            s_tgt = store_target_map.get(store_id, 0.0)
+            s_ly = store_ly_map.get(store_id, 0.0)
+            mtd_sales += s_act
+            cluster_target_mtd += s_tgt
+            cluster_ly_mtd += s_ly
+
+            s_ads = s_act / range_days
+            s_ar = (((s_act / s_tgt) - 1.0) * 100) if s_tgt > 0 else 0.0
+            s_gr = ((s_act / s_ly) - 1.0) if s_ly > 0 else None
+            s_status = _classify_store_status(s_ar, s_gr)
+            per_store_performance_data.append({
+                'store_id': store_id,
+                'store_name': store.name,
+                'cluster_name': cluster.name,
+                'act': s_act,
+                'target_mtd': s_tgt,
+                'ads': s_ads,
+                'ly': s_ly,
+                'ar_tgt_percent': s_ar,
+                'growth_percent': s_gr,
+                'status': s_status,
+            })
 
         ads = mtd_sales / range_days
         ar_tgt_percent = (((mtd_sales / cluster_target_mtd) - 1.0) * 100) if cluster_target_mtd > 0 else 0.0
@@ -8285,6 +8306,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         'selected_start_date_display': _format_header_date(start_date),
         'selected_end_date_display': _format_header_date(end_date),
         'store_performance_data': cluster_performance_data,
+        'per_store_performance_data': per_store_performance_data,
         'top_stores_ads': top_stores_ads,
         'top_attainment_ar': top_attainment_ar,
         'mtd_metrics_by_day': mtd_metrics_by_day,

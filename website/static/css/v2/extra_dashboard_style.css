@@ -82,48 +82,50 @@ html.sidebar-collapsed > body > aside#sidebar > div > button#toggle-desktop svg 
   .app-page-shell { padding-left: 1.5rem; padding-right: 1.5rem; }
 }
 
-/* ─── Dark mode ──────────────────────────────────────────── */
+/* ─── Dark mode (Supabase / Vercel Obsidian Palette) ─────── */
 html.admin-dark { color-scheme: dark; }
 html.admin-dark body,
-html.admin-dark #main-content { background-color: #020617 !important; color: #e2e8f0; }
+html.admin-dark #main-content { background-color: #0a0a0a !important; color: #ededed; }
 
-html.admin-dark #sidebar { background-color: #172554 !important; border-color: #1e3a8a !important; }
-html.admin-dark #sidebar > div,
-html.admin-dark #sidebar .border-slate-800 { border-color: #1e3a8a !important; }
-html.admin-dark #sidebar .nav-item.bg-slate-800,
-html.admin-dark #sidebar .nav-item-group > button.bg-slate-800 { background-color: #1d4ed8 !important; color: #fff !important; }
-html.admin-dark #sidebar .nav-item:hover,
-html.admin-dark #sidebar .nav-item-group > button:hover { background-color: #1e40af !important; color: #fff !important; }
-html.admin-dark #sidebar .bg-slate-700 { background-color: #1e40af !important; }
-html.admin-dark #sidebar .bg-slate-800\/70,
-html.admin-dark #sidebar .hover\:bg-slate-800:hover { background-color: #1e3a8a !important; }
-html.admin-dark #sidebar .text-slate-500,
-html.admin-dark #sidebar .text-slate-400,
-html.admin-dark #sidebar .text-slate-300 { color: #dbeafe !important; }
-
+html.admin-dark #main-content .primary_background { background-color: #161616; border: 1px solid #262626; }
+html.admin-dark #main-content .primary_background_darker { background-color: #1f1f1f; }
 html.admin-dark #main-content .bg-white,
 html.admin-dark #main-content .bg-white\/80,
 html.admin-dark #main-content .bg-white\/85,
 html.admin-dark #main-content .bg-slate-50,
-html.admin-dark #main-content .bg-slate-100 { background-color: #0f172a !important; }
+html.admin-dark #main-content .bg-slate-100 { background-color: #161616 !important; }
 html.admin-dark #main-content .text-slate-900,
 html.admin-dark #main-content .text-slate-800,
-html.admin-dark #main-content .text-black { color: #f8fafc !important; }
+html.admin-dark #main-content .text-black { color: #ededed !important; }
 html.admin-dark #main-content .text-slate-700,
 html.admin-dark #main-content .text-slate-600,
 html.admin-dark #main-content .text-slate-500,
-html.admin-dark #main-content .text-slate-400 { color: #cbd5e1 !important; }
+html.admin-dark #main-content .text-slate-400 { color: #a1a1aa !important; }
 html.admin-dark #main-content .border-slate-100,
 html.admin-dark #main-content .border-slate-200,
-html.admin-dark #main-content .border-slate-300 { border-color: #334155 !important; }
+html.admin-dark #main-content .border-slate-300,
+html.admin-dark #main-content .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.admin-dark #main-content .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #262626 !important; }
 html.admin-dark #main-content input,
 html.admin-dark #main-content select,
-html.admin-dark #main-content textarea { background-color: #0f172a; border-color: #475569; color: #f8fafc; }
-html.admin-dark #main-content table { background-color: #0f172a !important; color: #e2e8f0; }
+html.admin-dark #main-content textarea { background-color: #111111; border-color: #2e2e2e; color: #ededed; }
+html.admin-dark #main-content input:focus,
+html.admin-dark #main-content select:focus,
+html.admin-dark #main-content textarea:focus { border-color: #3ecf8e; }
+html.admin-dark #dashboard-filter-reset { background-color: #1f1f1f !important; color: #ededed !important; border: 1px solid #2e2e2e !important; }
+html.admin-dark #dashboard-filter-reset:hover { background-color: #2a2a2a !important; }
+html.admin-dark #dashboard-store-scope-badge { background-color: rgba(62, 207, 142, 0.14) !important; color: #3ecf8e !important; border: 1px solid rgba(62, 207, 142, 0.3); }
+html.admin-dark #main-content table { background-color: #161616 !important; color: #ededed; }
 html.admin-dark #main-content table thead,
-html.admin-dark #main-content table th { background-color: #1e293b !important; border-color: #475569 !important; color: #f8fafc !important; }
-html.admin-dark #main-content table tbody td { background-color: #0f172a !important; border-color: #334155 !important; color: #e2e8f0 !important; }
-html.admin-dark #main-content table tbody tr:hover td { background-color: #1e293b !important; }
+html.admin-dark #main-content table th { background-color: #1c1c1c !important; border-color: #262626 !important; color: #a1a1aa !important; }
+html.admin-dark #main-content table tbody td { background-color: #161616 !important; border-color: #242424 !important; color: #ededed !important; }
+html.admin-dark #main-content table tbody tr:hover td { background-color: #1f1f1f !important; }
+html.admin-dark #main-content .bg-emerald-50 { background-color: rgba(62, 207, 142, 0.12) !important; }
+html.admin-dark #main-content .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.16) !important; }
+html.admin-dark #main-content .bg-red-50,
+html.admin-dark #main-content .bg-rose-50 { background-color: rgba(244, 63, 94, 0.14) !important; }
+html.admin-dark #main-content .bg-amber-50 { background-color: rgba(245, 158, 11, 0.14) !important; }
+html.admin-dark #main-content .bg-purple-50 { background-color: rgba(168, 85, 247, 0.16) !important; }
 
 /* ─── SPA loading overlay ────────────────────────────────── */
 #spa-loading-overlay {
@@ -134,14 +136,14 @@ html.admin-dark #main-content table tbody tr:hover td { background-color: #1e293
   opacity: 0; pointer-events: none;
   transition: opacity 0.15s ease; transition-delay: 0s;
 }
-html.admin-dark #spa-loading-overlay { background: rgba(15,23,42,0.75) !important; }
+html.admin-dark #spa-loading-overlay { background: rgba(10,10,10,0.78) !important; }
 #spa-loading-overlay.spa-visible { opacity: 1; pointer-events: all; transition-delay: 300ms; }
 .spa-spinner {
   width: 44px; height: 44px;
   border: 3.5px solid #e2e8f0; border-top-color: #6366f1;
   border-radius: 50%; animation: spa-spin 0.7s linear infinite;
 }
-html.admin-dark .spa-spinner { border-color: #334155 !important; border-top-color: #6366f1 !important; }
+html.admin-dark .spa-spinner { border-color: #262626 !important; border-top-color: #3ecf8e !important; }
 @keyframes spa-spin { to { transform: rotate(360deg); } }
 
 /* ─── Toggle button (inline in content header) ───────────── */
@@ -153,8 +155,8 @@ html.admin-dark .spa-spinner { border-color: #334155 !important; border-top-colo
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 #sidebar-toggle-btn:hover { background: #f1f5f9; color: #1e293b; }
-html.admin-dark #sidebar-toggle-btn { background: #1e293b; border-color: #334155; color: #94a3b8; }
-html.admin-dark #sidebar-toggle-btn:hover { background: #334155; color: #f1f5f9; }
+html.admin-dark #sidebar-toggle-btn { background: #161616; border-color: #262626; color: #a1a1aa; }
+html.admin-dark #sidebar-toggle-btn:hover { background: #222222; color: #ededed; }
 #sidebar-toggle-btn svg { transition: transform 0.25s ease; }
 html.sidebar-collapsed #sidebar-toggle-btn svg { transform: rotate(180deg); }
 
