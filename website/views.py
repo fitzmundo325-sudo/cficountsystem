@@ -256,30 +256,28 @@ def _apply_taf_wastage_amounts(reports):
 
 def _classify_store_status(ar_tgt_percent, growth_ratio=None):
     """
-    Classify per-store status using AR-only criteria:
-    - Excellent: AR >= +0.1
-    - Critical: AR < -3
-    - ICU Critical: AR < -10
-    Remaining bands:
-    - Recovery: -3 <= AR < 0
-    - Good: 0 <= AR < 0.1
-
-    Override requested:
-    - If AR is below -3 (but not ICU) and %Gr is >= -3%, classify as Recovery.
+    Classify per-cluster / per-store status:
+    - If AR % Tgt >= 0 (positive): always Excellent.
+    - Else if AR % Tgt < 0 (negative) and % Gr is positive:
+      - % Gr >= +3%: Good
+      - 0 < % Gr < +3%: Recovery
+    - Otherwise (AR % Tgt < 0 and % Gr <= 0 or unavailable):
+      - AR % Tgt <= -10: ICU Critical
+      - -10 < AR % Tgt < 0 (-9.99 to 0): Critical
     """
     gr_percent = (growth_ratio * 100.0) if growth_ratio is not None else None
 
-    if ar_tgt_percent < -10:
-        return 'ICU Critical'
-    if ar_tgt_percent < -3:
-        if gr_percent is not None and gr_percent >= -3.0:
-            return 'Recovery'
-        return 'Critical'
-    if ar_tgt_percent < 0:
+    if ar_tgt_percent >= 0:
+        return 'Excellent'
+
+    if gr_percent is not None and gr_percent > 0:
+        if gr_percent >= 3.0:
+            return 'Good'
         return 'Recovery'
-    if ar_tgt_percent < 0.1:
-        return 'Good'
-    return 'Excellent'
+
+    if ar_tgt_percent <= -10:
+        return 'ICU Critical'
+    return 'Critical'
 
 
 def _get_team_name(cluster):
