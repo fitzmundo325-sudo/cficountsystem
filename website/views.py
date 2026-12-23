@@ -13128,20 +13128,24 @@ def save_daily_ending_inventory():
             report_date=inventory.inventory_date,
         ).first()
         if motif_breakdown is not None:
-            if report:
-                pos_items = PosSold.query.filter_by(daily_report_id=report.id).all()
-                motif_rows = _validate_saved_motif_rows(pos_items, motif_breakdown)
-                report.pos_motif_breakdown_json = json.dumps(motif_rows)
-                if motif_rows:
-                    motif_quantities = _build_complete_pos_quantities(pos_items, motif_rows)
-            else:
-                pos_staging = _get_pos_sold_staging(inventory.store_id, inventory.inventory_date)
-                if pos_staging:
-                    staged_items = _get_staged_pos_sold_items(pos_staging)
-                    motif_rows = _validate_saved_motif_rows(staged_items, motif_breakdown)
-                    pos_staging.motif_breakdown_json = json.dumps(motif_rows)
+            try:
+                if report:
+                    pos_items = PosSold.query.filter_by(daily_report_id=report.id).all()
+                    motif_rows = _validate_saved_motif_rows(pos_items, motif_breakdown)
+                    report.pos_motif_breakdown_json = json.dumps(motif_rows)
                     if motif_rows:
-                        motif_quantities = _build_complete_pos_quantities(staged_items, motif_rows)
+                        motif_quantities = _build_complete_pos_quantities(pos_items, motif_rows)
+                else:
+                    pos_staging = _get_pos_sold_staging(inventory.store_id, inventory.inventory_date)
+                    if pos_staging:
+                        staged_items = _get_staged_pos_sold_items(pos_staging)
+                        motif_rows = _validate_saved_motif_rows(staged_items, motif_breakdown)
+                        pos_staging.motif_breakdown_json = json.dumps(motif_rows)
+                        if motif_rows:
+                            motif_quantities = _build_complete_pos_quantities(staged_items, motif_rows)
+            except ValueError:
+                # Motif breakdown is optional; never block End of Day save on incomplete/stale motif data.
+                motif_quantities = None
         config, global_config_data = _get_or_create_global_invensync_config()
         effective_config_data = _get_effective_invensync_config(global_config_data, inventory.store_id)
         admin_unlock_scope = _get_invensync_admin_unlock(global_config_data, inventory.store_id, inventory.inventory_date)

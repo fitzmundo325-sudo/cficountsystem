@@ -3836,12 +3836,20 @@ function saveAll() {
 	}
 	if (button && button.disabled) return;
 
-	let missingBeginningRow = findFirstRowMissingBeginning();
 	let isBeginningSave = isSavingBeginningInventory;
 	let isEndOfDaySave = !isBeginningSave && !(isDayFinalized && hasAdminStoreUnlock);
-	if (missingBeginningRow && !isBeginningSave) {
-		showMissingBeginningPopup(missingBeginningRow);
-		return;
+	if (!isBeginningSave) {
+		// Ensure blank editable Beg cells default to 0 instead of blocking End of Day save.
+		let missingBeginningRow = findFirstRowMissingBeginning();
+		while (missingBeginningRow) {
+			let begInput = missingBeginningRow.querySelector('.beginning-input');
+			if (begInput && !begInput.disabled && !begInput.readOnly && String(begInput.value || '').trim() === '') {
+				begInput.value = '0';
+			} else {
+				break;
+			}
+			missingBeginningRow = findFirstRowMissingBeginning();
+		}
 	}
 	if (typeof showConfirmationModal === 'function') {
 		showConfirmationModal({
@@ -3876,11 +3884,17 @@ function runInventorySave(isBeginningSave = false, finalizeDay = false) {
 		fillBlankBeginningInputsWithZero();
 	}
 
-	saveInventory(isBeginningSave, finalizeDay).catch(err => {
-		refreshSaveButtonState();
-		notify('Error saving inventory', 'error');
-		console.error(err);
-	});
+	saveInventory(isBeginningSave, finalizeDay)
+		.catch(err => {
+			refreshSaveButtonState();
+			notify(err?.message || 'Error saving inventory', 'error');
+			console.error(err);
+		})
+		.finally(() => {
+			if (typeof window.hideSpaLoading === 'function') {
+				window.hideSpaLoading();
+			}
+		});
 }
 
 function saveInventory(isBeginningSave = false, finalizeDay = false) {
@@ -3965,14 +3979,8 @@ function saveInventory(isBeginningSave = false, finalizeDay = false) {
 				refreshBeginningSaveMode();
 				return data;
 			} else {
-				notify('Error: ' + data.error, 'error');
 				throw new Error(data.error || 'Failed to save inventory');
 			}
-		})
-		.catch(err => {
-			notify('Error saving inventory', 'error');
-			console.error(err);
-			throw err;
 		});
 }
 
@@ -4703,12 +4711,7 @@ function initInventoryPageAfterRender() {
 					resetMotifBreakdownRow(row);
 				}
 			});
-			if (!hasSavedMotifBreakdown) {
-				setTimeout(() => {
-					openMotifBreakdownModal();
-					showMotifGuideStartModal();
-				}, 250);
-			}
+			// Motif breakdown is optional; do not force-open the modal on page load.
 		}
 	}
 
