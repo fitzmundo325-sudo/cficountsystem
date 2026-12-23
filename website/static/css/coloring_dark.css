@@ -1,33 +1,32 @@
 
 :root {
-  --primary_background: #121225; /* Dark base */
-  --primary_background_darker: #1e1e1e; /* Slightly lighter dark */
-  --primary_background_faded: rgba(18, 25, 42, 0.8);
-  --primary_color: rgba(230,230,230,1); /* Light text */
-  --primary_color_faded: rgba(230,230,230,0.45);
-  --primary_color_invert: rgba(240,240,240,1); /* Near-black for invert */
-  --secondary_color: #7376f1;
-  --secondary_color_faded: #ff980088;
-  --secondary_color_darker: #f5c800;
-  --third_color: #112211cc;
-  --third_color_faded: rgba(24,24,24,0.30);
-  --third_much_faded: rgba(24,24,24,0.05);
-  
-  --secondary_background: #ffa50a;
-  --accent_color:#D6BC3D;
-  
-  --error_color: #e91e63;
+  --primary_background: #161616; /* Supabase/Vercel dark card surface */
+  --primary_background_darker: #1f1f1f; /* Elevated surface / table header */
+  --primary_background_faded: rgba(10, 10, 10, 0.85);
+  --primary_color: #ededed; /* Crisp off-white text */
+  --primary_color_faded: #a1a1aa; /* Zinc-400 muted text */
+  --primary_color_invert: #0a0a0a;
+  --secondary_color: #3ecf8e; /* Supabase emerald accent */
+  --secondary_color_faded: rgba(62, 207, 142, 0.25);
+  --secondary_color_darker: #24b47e;
+  --third_color: rgba(62, 207, 142, 0.14);
+  --third_color_faded: rgba(255, 255, 255, 0.08);
+  --third_much_faded: rgba(255, 255, 255, 0.04);
+
+  --secondary_background: #3ecf8e;
+  --accent_color: #3ecf8e;
+
+  --error_color: #f43f5e;
 
   /* Extra Colors */
-  --secondary_color_faded1: #92671660;
-  --secondary_color_faded2: #1f911b60;
-  --failed_color_faded: #e91e63a0;
-  
+  --secondary_color_faded1: rgba(245, 158, 11, 0.22);
+  --secondary_color_faded2: rgba(62, 207, 142, 0.22);
+  --failed_color_faded: rgba(244, 63, 94, 0.28);
+
   --bg_src: url('../images/mosiac_dark.png');
-  
-  --emerald_color: #15c674b3;
-  --rose_color: #c00707b3;
-  
+
+  --emerald_color: rgba(62, 207, 142, 0.24);
+  --rose_color: rgba(244, 63, 94, 0.24);
 }
 
 *::-moz-selection {

@@ -18,6 +18,7 @@ let dashboardRequestId = 0;
 let dashboardDark = false;
 let chartTextColor = '#475569';
 let chartStrongColor = '#0f172a';
+let chartGridColor = 'rgba(226,232,240,0.55)';
 
 let salesOriginal = {sales: [], sbase: [], target: [], lastYear: [], labels: []};
 let salesCurrent = {sales: [], sbase: [], target: [], lastYear: [], labels: []};
@@ -105,13 +106,17 @@ function truncateChartLabel(value, compactMax, wideMax) {
 function updateToggleButtons(selector, attrName, activeValue) {
   document.querySelectorAll(selector).forEach(function (btn) {
     if (String(btn.getAttribute(attrName) || '') === String(activeValue)) {
-      btn.classList.remove('border-slate-200', 'primary_background_darker', 'primary_color');
+      btn.classList.remove('border-slate-200', 'border-slate-200/40', 'primary_background_darker', 'primary_color');
       btn.classList.add('border-indigo-600', 'bg-indigo-600', 'text-white');
     } else {
       btn.classList.remove('border-indigo-600', 'bg-indigo-600', 'text-white');
-      btn.classList.add('border-slate-200', 'primary_background_darker', 'primary_color');
+      btn.classList.add('border-slate-200/40', 'primary_background_darker', 'primary_color');
     }
   });
+}
+
+function getClusterName(data) {
+  return (data && data.cluster && data.cluster.name) || (data && data.cluster_name) || '';
 }
 
 function getEntityLabel(data) {
@@ -122,13 +127,27 @@ function getEntityLabelPlural(data) {
   return (data && data.entity_label_plural) || dashboardEntityLabelPlural || 'Stores';
 }
 
+function isDarkThemeActive() {
+  if (document.documentElement.classList.contains('admin-dark')) {
+    return true;
+  }
+  let themeLink = document.getElementById('theme');
+  if (themeLink && String(themeLink.getAttribute('href') || '').indexOf('coloring_dark') !== -1) {
+    return true;
+  }
+  try {
+    if (localStorage.getItem('adminTheme') === 'dark' || localStorage.getItem('theme_mode') === 'dark') {
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 function applyChartTheme() {
-  dashboardDark = document.documentElement.classList.contains('admin-dark');
-  let rootStyle = getComputedStyle(document.documentElement);
-  let cssPrimaryColor = rootStyle.getPropertyValue('--primary_color').trim();
-  let cssPrimaryFaded = rootStyle.getPropertyValue('--primary_color_faded').trim();
-  chartTextColor = dashboardDark ? '#dbeafe' : (cssPrimaryFaded || '#475569');
-  chartStrongColor = dashboardDark ? '#ffffff' : (cssPrimaryColor || '#0f172a');
+  dashboardDark = isDarkThemeActive();
+  chartTextColor = dashboardDark ? '#a1a1aa' : '#475569';
+  chartStrongColor = dashboardDark ? '#ededed' : '#0f172a';
+  chartGridColor = dashboardDark ? 'rgba(255,255,255,0.08)' : 'rgba(226,232,240,0.6)';
   if (window.Chart && Chart.defaults && Chart.defaults.global) {
     Chart.defaults.global.defaultFontColor = chartTextColor;
   }
@@ -159,7 +178,7 @@ function buildDashboardParams() {
     params.set('end_date', endDate);
   }
   params.set('scope', getStoreScope());
-  if (dashboardForceCluster && dashboardClusterId) {
+  if ((typeof dashboardForceCluster === 'undefined' || dashboardForceCluster) && dashboardClusterId) {
     params.set('cluster_id', dashboardClusterId);
   }
   return params;
@@ -275,7 +294,9 @@ function updateDashboardHeader(data) {
   if (data.team_name) {
     setElementText('dashboard-team-name', data.team_name);
   }
-  setElementText('dashboard-cluster-name', data.cluster_name ? data.cluster_name + ' Dashboard' : 'Dashboard');
+  let clusterName = getClusterName(data);
+  setElementText('dashboard-cluster-name', clusterName ? clusterName + ' Dashboard' : 'Dashboard');
+  setElementText('dsh-day-summary-date', data.selected_end_date_display || '');
   let scope = data.store_scope || getStoreScope();
   setElementText('dashboard-store-scope-badge', scope.charAt(0).toUpperCase() + scope.slice(1));
   fillDashboardDateInputs(data);
@@ -326,7 +347,7 @@ function buildGaugeCard(label, canvasId, rate) {
   return '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
     '<div class="text-xs font-semibold uppercase tracking-wide primary_color mb-2">' + label + '</div>' +
     '<div class="relative w-full max-w-[340px] h-[240px] mx-auto">' +
-      '<canvas id="' + canvasId + '"></canvas>' +
+      '<canvas id="' + canvasId + '" role="img" aria-label="' + esc(label) + ' attainment ' + pct(rate) + '"></canvas>' +
       '<div class="absolute inset-x-0 bottom-6 flex flex-col items-center justify-center pointer-events-none">' +
         '<span class="text-3xl font-bold primary_color guage_text">' + pct(rate) + '</span>' +
       '</div>' +
@@ -541,7 +562,7 @@ function renderSalesChart(data) {
         '<button class="px-3 py-1.5 text-xs font-medium primary_color hover:primary_background_darker rounded-lg transition-colors">Week</button>' +
         '<button class="px-3 py-1.5 text-xs font-medium primary_color hover:primary_background_darker rounded-lg transition-colors">Month</button>' +
       '</div></div>' +
-      '<div class="relative h-80"><canvas id="salesChart" width="800" height="320"></canvas></div>' +
+      '<div class="relative h-80"><canvas id="salesChart" width="800" height="320" role="img" aria-label="Sales trend chart comparing net sales, ACT Sbase, target, and last year"></canvas></div>' +
     '</div>';
 
   salesOriginal = {
@@ -589,11 +610,11 @@ function updateSalesChart() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      legend: {display: true, position: 'top'},
+      legend: {display: true, position: 'top', labels: {fontColor: chartTextColor}},
       tooltips: {callbacks: {label: function (t) { return '\u20B1' + Number(t.yLabel || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }}},
       scales: {
-        yAxes: [{beginAtZero: true, gridLines: {color: 'rgba(226,232,240,0.5)'}, ticks: {callback: function (v) { return '\u20B1' + v.toLocaleString(); }}}],
-        xAxes: [{gridLines: {display: false}, ticks: {maxRotation: 45, minRotation: 0, maxTicksLimit: 31, autoSkip: false}}]
+        yAxes: [{beginAtZero: true, gridLines: {color: chartGridColor}, ticks: {fontColor: chartTextColor, callback: function (v) { return '\u20B1' + v.toLocaleString(); }}}],
+        xAxes: [{gridLines: {display: false}, ticks: {fontColor: chartTextColor, maxRotation: 45, minRotation: 0, maxTicksLimit: 31, autoSkip: false}}]
       }
     }
   });
@@ -715,11 +736,11 @@ function renderPerformance(data) {
     let growth = s.ly > 0 ? ((s.act / s.ly) - 1) * 100 : null;
     let statusClass = statusBadgeClass(s.status);
     rows += '<tr class="row_styles_tr" ><td class="px-4 py-3 text-sm font-medium primary_color">' + esc(s.store_name) + '</td>' +
-      '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.act) + '</td>' +
-      '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.ads) + '</td>' +
-      '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.ly) + '</td>' +
-      '<td class="px-4 py-3 text-sm text-right ' + arMetricClass(s.ar_tgt_percent) + '">' + pct(s.ar_tgt_percent) + '</td>' +
-      '<td class="px-4 py-3 text-sm text-right ' + growthMetricClass(growth) + '">' + (growth !== null ? pct(growth) : '-') + '</td>' +
+      '<td class="px-4 py-3 text-sm primary_color text-right tabular-nums">' + peso(s.act) + '</td>' +
+      '<td class="px-4 py-3 text-sm primary_color text-right tabular-nums">' + peso(s.ads) + '</td>' +
+      '<td class="px-4 py-3 text-sm primary_color text-right tabular-nums">' + peso(s.ly) + '</td>' +
+      '<td class="px-4 py-3 text-sm text-right tabular-nums ' + arMetricClass(s.ar_tgt_percent) + '">' + pct(s.ar_tgt_percent) + '</td>' +
+      '<td class="px-4 py-3 text-sm text-right tabular-nums ' + growthMetricClass(growth) + '">' + (growth !== null ? pct(growth) : '-') + '</td>' +
       '<td class="px-4 py-3 text-sm text-center"><span class="px-2 py-1 text-xs font-medium rounded-full ' + statusClass + '">' + esc(s.status) + '</span></td></tr>';
   });
 
@@ -757,9 +778,9 @@ function renderPerformance(data) {
         '<div class="mb-4 flex flex-wrap items-center justify-between gap-3">' +
           '<div><h2 class="text-lg font-bold primary_color">MTD Per Store Performance</h2></div>' +
           '<div class="flex flex-wrap items-center gap-2">' +
-            '<input id="mtd-per-store-search" type="search" placeholder="Search store..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500" />' +
-            '<select id="mtd-per-store-cluster" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500">' + clusterOptions + '</select>' +
-            '<select id="mtd-per-store-status" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500">' + statusOptions + '</select>' +
+            '<input id="mtd-per-store-search" type="search" aria-label="Search stores" placeholder="Search store..." class="min-h-[36px] sm:min-h-[30px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1" />' +
+            '<select id="mtd-per-store-cluster" aria-label="Filter by cluster" class="min-h-[36px] sm:min-h-[30px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1">' + clusterOptions + '</select>' +
+            '<select id="mtd-per-store-status" aria-label="Filter by status" class="min-h-[36px] sm:min-h-[30px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1">' + statusOptions + '</select>' +
           '</div>' +
         '</div>' +
         '<div class="overflow-x-auto max-h-[540px] overflow-y-auto">' +
@@ -791,7 +812,8 @@ function renderPerformance(data) {
 
 // - Product mix -
 function buildZoomTriggerButton(panelId, title) {
-  return '<button type="button" class="chart-zoom-trigger absolute right-2 top-2 z-10 inline-flex items-center rounded-md primary_background px-2 py-1 text-[11px] font-semibold primary_color shadow-sm transition-colors hover:primary_background_darker" data-panel-id="' + panelId + '" data-panel-title="' + title + '"><svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 4.75A1.75 1.75 0 0 1 4.75 3h3.5a.75.75 0 0 1 0 1.5h-3A.25.25 0 0 0 5 4.75v3a.75.75 0 0 1-1.5 0v-3Zm10.25-1A1.75 1.75 0 0 1 15 4.75v3a.75.75 0 0 1-1.5 0v-3a.25.25 0 0 0-.25-.25h-3a.75.75 0 0 1 0-1.5h3.5ZM4.25 11.5a.75.75 0 0 1 .75.75v3a.25.25 0 0 0 .25.25h3a.75.75 0 0 1 0 1.5h-3.5A1.75 1.75 0 0 1 3 15.25v-3a.75.75 0 0 1 .75-.75Zm10.5 0a.75.75 0 0 1 .75.75v3a1.75 1.75 0 0 1-1.75 1.75h-3.5a.75.75 0 0 1 0-1.5h3a.25.25 0 0 0 .25-.25v-3a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" /></svg></button>';
+  let label = 'Expand ' + (title || 'chart');
+  return '<button type="button" aria-label="' + esc(label) + '" title="' + esc(label) + '" class="chart-zoom-trigger absolute right-2 top-2 z-10 inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-md primary_background px-2 py-1 text-[11px] font-semibold primary_color shadow-sm transition-colors hover:primary_background_darker focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-panel-id="' + panelId + '" data-panel-title="' + esc(title) + '"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 4.75A1.75 1.75 0 0 1 4.75 3h3.5a.75.75 0 0 1 0 1.5h-3A.25.25 0 0 0 5 4.75v3a.75.75 0 0 1-1.5 0v-3Zm10.25-1A1.75 1.75 0 0 1 15 4.75v3a.75.75 0 0 1-1.5 0v-3a.25.25 0 0 0-.25-.25h-3a.75.75 0 0 1 0-1.5h3.5ZM4.25 11.5a.75.75 0 0 1 .75.75v3a.25.25 0 0 0 .25.25h3a.75.75 0 0 1 0 1.5h-3.5A1.75 1.75 0 0 1 3 15.25v-3a.75.75 0 0 1 .75-.75Zm10.5 0a.75.75 0 0 1 .75.75v3a1.75 1.75 0 0 1-1.75 1.75h-3.5a.75.75 0 0 1 0-1.5h3a.25.25 0 0 0 .25-.25v-3a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" /></svg></button>';
 }
 
 function renderProductMix(data) {
@@ -800,9 +822,9 @@ function renderProductMix(data) {
   productMixActiveStore = 'all';
   productMixActiveCategory = 'all';
 
-  let toggleBtns = '<button type="button" class="store-pie-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white" data-store-index="all">All</button>';
+  let toggleBtns = '<button type="button" class="store-pie-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-store-index="all">All</button>';
   productMixStores.forEach(function (item, i) {
-    toggleBtns += '<button type="button" class="store-pie-toggle inline-flex max-w-[180px] items-center truncate rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200 primary_background_darker primary_color" data-store-index="' + i + '" title="' + esc(item.store_name) + '">' + esc(item.store_name) + '</button>';
+    toggleBtns += '<button type="button" class="store-pie-toggle inline-flex max-w-[180px] items-center min-h-[36px] sm:min-h-[30px] truncate rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-store-index="' + i + '" title="' + esc(item.store_name) + '">' + esc(item.store_name) + '</button>';
   });
 
   document.getElementById('dsh-product-mix').innerHTML =
@@ -815,11 +837,11 @@ function renderProductMix(data) {
       '<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">' +
         '<div id="storeProductsPieChartPanel" class="relative rounded-xl primary_background_darker p-3">' +
           buildZoomTriggerButton('storeProductsPieChartPanel', 'Product Mix Peso (Pie)') +
-          '<div id="storeProductsPieChartWrap" class="mx-auto h-60 w-full max-w-[260px]"><canvas id="storeProductsPieChart"></canvas></div>' +
+          '<div id="storeProductsPieChartWrap" class="mx-auto h-60 w-full max-w-[260px]"><canvas id="storeProductsPieChart" role="img" aria-label="Product mix peso share pie chart"></canvas></div>' +
         '</div>' +
         '<div id="storeProductsQtyBarChartPanel" class="relative rounded-xl primary_background_darker p-3">' +
           buildZoomTriggerButton('storeProductsQtyBarChartPanel', 'Product Mix Qty (Bar)') +
-          '<div id="storeProductsQtyBarChartWrap" class="h-72 w-full"><canvas id="storeProductsQtyBarChart"></canvas></div>' +
+          '<div id="storeProductsQtyBarChartWrap" class="h-72 w-full"><canvas id="storeProductsQtyBarChart" role="img" aria-label="Product mix quantity bar chart"></canvas></div>' +
           '<div id="storePieLegend" class="hidden ml-auto space-y-2 max-w-[340px]"></div>' +
         '</div>' +
       '</div>' +
@@ -881,7 +903,7 @@ function renderProductMixCategoryButtons() {
     return;
   }
   let activeClass = 'border-indigo-600 bg-indigo-600 text-white';
-  let idleClass = 'border-slate-200 primary_background_darker primary_color';
+  let idleClass = 'border-slate-200/40 primary_background_darker primary_color';
   let html = '<button type="button" class="product-mix-category-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ' + (productMixActiveCategory === 'all' ? activeClass : idleClass) + '" data-category="all">All</button>';
   productMixAllowedCategories.forEach(function (c) {
     html += '<button type="button" class="product-mix-category-toggle inline-flex max-w-[180px] items-center truncate rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ' + (productMixActiveCategory === c ? activeClass : idleClass) + '" data-category="' + encodeURIComponent(c) + '">' + esc(c) + '</button>';
@@ -958,7 +980,7 @@ function renderProductMixPie() {
         responsive: true, maintainAspectRatio: false, legend: {display: false},
         tooltips: {callbacks: {label: function (t) { return fmt(t.xLabel) + ' pcs'; }}},
         scales: {
-          xAxes: [{ticks: {fontColor: chartTextColor, beginAtZero: true, callback: function (v) { return fmt(v); }}, gridLines: {color: 'rgba(226,232,240,0.7)'}}],
+          xAxes: [{ticks: {fontColor: chartTextColor, beginAtZero: true, callback: function (v) { return fmt(v); }}, gridLines: {color: chartGridColor}}],
           yAxes: [{ticks: {fontColor: chartTextColor, callback: function (v) { return truncateChartLabel(v, 18, 34); }}, gridLines: {display: false}}]
         }
       }
@@ -1008,28 +1030,28 @@ function renderPosSold(data) {
   posSoldActiveMetric = 'volume';
   posSoldActiveCatStore = 'all';
 
-  let storeBtns = '<button type="button" class="pos-sold-store-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white" data-entity-index="all">All</button>';
+  let storeBtns = '<button type="button" class="pos-sold-store-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-entity-index="all">All</button>';
   posSoldStores.forEach(function (item, i) {
-    storeBtns += '<button type="button" class="pos-sold-store-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200 primary_background_darker primary_color" data-entity-index="' + i + '">' + esc(item.store_name) + '</button>';
+    storeBtns += '<button type="button" class="pos-sold-store-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200/40 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-entity-index="' + i + '">' + esc(item.store_name) + '</button>';
   });
-  let catStoreBtns = '<button type="button" class="pos-mix-cat-store-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white" data-entity-index="all">All</button>';
+  let catStoreBtns = '<button type="button" class="pos-mix-cat-store-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-entity-index="all">All</button>';
   posSoldStores.forEach(function (item, i) {
-    catStoreBtns += '<button type="button" class="pos-mix-cat-store-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200 primary_background_darker primary_color" data-entity-index="' + i + '">' + esc(item.store_name) + '</button>';
+    catStoreBtns += '<button type="button" class="pos-mix-cat-store-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200/40 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-entity-index="' + i + '">' + esc(item.store_name) + '</button>';
   });
 
   let hasData = posSoldStores.length > 0;
   document.getElementById('dsh-pos-sold').innerHTML =
     '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
       '<div class="mb-5 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-bold primary_color">Products Sold (POS)</h2>' +
-      '<div class="flex items-center gap-2"><button type="button" class="pos-sold-metric-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white" data-metric="volume">Volume</button>' +
-      '<button type="button" class="pos-sold-metric-toggle inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200 primary_background_darker primary_color" data-metric="peso">Peso Value</button></div></div>' +
-      '<div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3"><p class="text-sm primary_color">Top 10 products sold per ' + esc(EL.toLowerCase()) + '</p><p id="posSoldTotalUnits" class="max-w-full break-words text-base font-bold primary_color sm:text-xl sm:text-right">Total: _____</p></div></div>' +
-      (hasData ? '<div class="mb-4 flex flex-wrap gap-2">' + storeBtns + '</div><div class="relative h-96 overflow-hidden"><canvas id="posSoldProductsBarChart"></canvas></div>' : '<div class="rounded-xl primary_background_darker px-4 py-8 text-center text-sm primary_color">No POS sold data available for this period.</div>') +
+      '<div class="flex items-center gap-2"><button type="button" class="pos-sold-metric-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-indigo-600 bg-indigo-600 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-metric="volume">Volume</button>' +
+      '<button type="button" class="pos-sold-metric-toggle inline-flex items-center min-h-[36px] sm:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors border-slate-200/40 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" data-metric="peso">Peso Value</button></div></div>' +
+      '<div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3"><p class="text-sm primary_color">Top 10 products sold per ' + esc(EL.toLowerCase()) + '</p><p id="posSoldTotalUnits" class="max-w-full break-words text-base font-bold primary_color sm:text-xl sm:text-right tabular-nums">Total: _____</p></div></div>' +
+      (hasData ? '<div class="mb-4 flex flex-wrap gap-2">' + storeBtns + '</div><div class="relative h-96 overflow-hidden"><canvas id="posSoldProductsBarChart" role="img" aria-label="Top 10 POS products sold bar chart"></canvas></div>' : '<div class="rounded-xl primary_background_darker px-4 py-8 text-center text-sm primary_color">No POS sold data available for this period.</div>') +
     '</div>' +
     '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
       '<div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"><div><h2 class="text-lg font-bold primary_color">Product Mix Category</h2><p class="text-sm primary_color mt-1">Products pie chart with all categories</p></div>' +
-      '<div class="text-right"><p class="text-[11px] uppercase tracking-wide primary_color">Total Pcs</p><p id="posMixCategoryTotalUnits" class="text-xl font-bold primary_color">0</p></div></div>' +
-      (hasData ? '<div class="mb-4 flex flex-wrap gap-2">' + catStoreBtns + '</div><div class="grid grid-cols-1 items-start gap-4 md:grid-cols-5"><div class="md:col-span-2"><div class="mx-auto h-72 w-full max-w-[320px]"><canvas id="posMixCategoryPieChart"></canvas></div></div><div class="md:col-span-3"><div id="posMixCategoryLegend" class="space-y-2 max-w-[190px] ml-auto"></div></div></div>' : '<div class="rounded-xl primary_background_darker px-4 py-8 text-center text-sm primary_color">No category data available for this period.</div>') +
+      '<div class="text-right"><p class="text-[11px] uppercase tracking-wide primary_color">Total Pcs</p><p id="posMixCategoryTotalUnits" class="text-xl font-bold primary_color tabular-nums">0</p></div></div>' +
+      (hasData ? '<div class="mb-4 flex flex-wrap gap-2">' + catStoreBtns + '</div><div class="grid grid-cols-1 items-start gap-4 md:grid-cols-5"><div class="md:col-span-2"><div class="mx-auto h-72 w-full max-w-[320px]"><canvas id="posMixCategoryPieChart" role="img" aria-label="Product mix category share pie chart"></canvas></div></div><div class="md:col-span-3"><div id="posMixCategoryLegend" class="space-y-2 max-w-[190px] ml-auto"></div></div></div>' : '<div class="rounded-xl primary_background_darker px-4 py-8 text-center text-sm primary_color">No category data available for this period.</div>') +
     '</div>';
 
   if (hasData) {
@@ -1122,7 +1144,7 @@ function renderPosSoldBar() {
         return fmt(v) + ' pcs (' + (row.category || 'Uncategorized') + ')';
       }}},
       scales: {
-        xAxes: [{ticks: {beginAtZero: true, callback: function (v) { return posSoldActiveMetric === 'peso' ? '\u20B1' + fmt(v) : fmt(v); }}, gridLines: {color: 'rgba(226,232,240,0.7)'}}],
+        xAxes: [{ticks: {fontColor: chartTextColor, beginAtZero: true, callback: function (v) { return posSoldActiveMetric === 'peso' ? '\u20B1' + fmt(v) : fmt(v); }}, gridLines: {color: chartGridColor}}],
         yAxes: [{ticks: {fontColor: chartTextColor, fontSize: compact ? 10 : 12, callback: function (v) { return truncateChartLabel(v, 22, 34); }}, gridLines: {display: false}}]
       }
     }
@@ -1288,11 +1310,11 @@ function buildWastageWeekRows(wastage) {
   if (wastage && wastage.rows) {
     wastage.rows.forEach(function (r) {
       let pc = wastageToneClass(r.percent || 0, ['text-red-600', 'text-amber-600', 'text-emerald-600']);
-      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.label) + '</td><td class="px-4 py-2.5 text-right primary_color">\u20B1' + fmt(r.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right primary_color">\u20B1' + fmt(r.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold ' + pc + '">' + pct(r.percent || 0) + '</td></tr>';
+      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.label) + '</td><td class="px-4 py-2.5 text-right primary_color tabular-nums">\u20B1' + fmt(r.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right primary_color tabular-nums">\u20B1' + fmt(r.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold tabular-nums ' + pc + '">' + pct(r.percent || 0) + '</td></tr>';
     });
     if (wastage.mtd) {
       let mtdPc = wastageToneClass(wastage.mtd.percent || 0, ['text-red-700', 'text-amber-700', 'text-emerald-700']);
-      rows += '<tr class="primary_background_darker"><td class="px-4 py-2.5 font-bold primary_color">' + esc(wastage.mtd.label) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color">\u20B1' + fmt(wastage.mtd.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color">\u20B1' + fmt(wastage.mtd.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold ' + mtdPc + '">' + pct(wastage.mtd.percent || 0) + '</td></tr>';
+      rows += '<tr class="primary_background_darker"><td class="px-4 py-2.5 font-bold primary_color">' + esc(wastage.mtd.label) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color tabular-nums">\u20B1' + fmt(wastage.mtd.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color tabular-nums">\u20B1' + fmt(wastage.mtd.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold tabular-nums ' + mtdPc + '">' + pct(wastage.mtd.percent || 0) + '</td></tr>';
     }
   } else {
     rows = '<tr><td colspan="4" class="px-4 py-6 text-center text-sm primary_color">No wastage data available for the selected period.</td></tr>';
@@ -1305,11 +1327,11 @@ function buildWastageStoreRows(wastage) {
   if (wastage && wastage.per_store && wastage.per_store.rows) {
     wastage.per_store.rows.forEach(function (r) {
       let pc = wastageToneClass(r.percent || 0, ['text-red-600', 'text-amber-600', 'text-emerald-600']);
-      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.store_name) + '</td><td class="px-4 py-2.5 text-right primary_color">\u20B1' + fmt(r.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right primary_color">\u20B1' + fmt(r.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold ' + pc + '">' + pct(r.percent || 0) + '</td></tr>';
+      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.store_name) + '</td><td class="px-4 py-2.5 text-right primary_color tabular-nums">\u20B1' + fmt(r.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right primary_color tabular-nums">\u20B1' + fmt(r.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold tabular-nums ' + pc + '">' + pct(r.percent || 0) + '</td></tr>';
     });
     if (wastage.per_store.total) {
       let totalPc = wastageToneClass(wastage.per_store.total.percent || 0, ['text-red-700', 'text-amber-700', 'text-emerald-700']);
-      rows += '<tr class="primary_background_darker row_styles_tr"><td class="px-4 py-2.5 font-bold primary_color">Total</td><td class="px-4 py-2.5 text-right font-bold primary_color">\u20B1' + fmt(wastage.per_store.total.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color">\u20B1' + fmt(wastage.per_store.total.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold ' + totalPc + '">' + pct(wastage.per_store.total.percent || 0) + '</td></tr>';
+      rows += '<tr class="primary_background_darker row_styles_tr"><td class="px-4 py-2.5 font-bold primary_color">Total</td><td class="px-4 py-2.5 text-right font-bold primary_color tabular-nums">\u20B1' + fmt(wastage.per_store.total.gross_sales || 0) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color tabular-nums">\u20B1' + fmt(wastage.per_store.total.wastage || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold tabular-nums ' + totalPc + '">' + pct(wastage.per_store.total.percent || 0) + '</td></tr>';
     }
   } else {
     rows = '<tr><td colspan="4" class="px-4 py-6 text-center text-sm primary_color">No per-store wastage data available for the selected period.</td></tr>';
@@ -1376,10 +1398,10 @@ function buildDiscountRows(discount) {
   let rows = '';
   if (discount && discount.rows) {
     discount.rows.forEach(function (r) {
-      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.label) + '</td><td class="px-4 py-2.5 text-right primary_color">\u20B1' + fmt(r.amount || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold primary_color">' + pct(r.percent || 0) + '</td></tr>';
+      rows += '<tr class="row_styles_tr"><td class="px-4 py-2.5 font-medium primary_color">' + esc(r.label) + '</td><td class="px-4 py-2.5 text-right primary_color tabular-nums">\u20B1' + fmt(r.amount || 0) + '</td><td class="px-4 py-2.5 text-right font-semibold primary_color tabular-nums">' + pct(r.percent || 0) + '</td></tr>';
     });
     if (discount.mtd) {
-      rows += '<tr class="primary_background_darker"><td class="px-4 py-2.5 font-bold primary_color">' + esc(discount.mtd.label) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color">\u20B1' + fmt(discount.mtd.amount || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold primary_color">' + pct(discount.mtd.percent || 0) + '</td></tr>';
+      rows += '<tr class="primary_background_darker"><td class="px-4 py-2.5 font-bold primary_color">' + esc(discount.mtd.label) + '</td><td class="px-4 py-2.5 text-right font-bold primary_color tabular-nums">\u20B1' + fmt(discount.mtd.amount || 0) + '</td><td class="px-4 py-2.5 text-right font-extrabold primary_color tabular-nums">' + pct(discount.mtd.percent || 0) + '</td></tr>';
     }
   } else {
     rows = '<tr><td colspan="3" class="px-4 py-6 text-center text-sm primary_color">No discount data available for the selected period.</td></tr>';
@@ -1391,7 +1413,7 @@ function renderBottomSections(data) {
   let wastage = data.wastage_performance || {};
   let discount = data.discount_performance || {};
   let tracker = data.icount_tool_tracker || {};
-  let clusterName = data.cluster_name || '';
+  let clusterName = getClusterName(data);
 
   let wastageWeekRows = buildWastageWeekRows(wastage);
   let wastageStoreRows = buildWastageStoreRows(wastage);
@@ -1480,11 +1502,16 @@ function setupIcountScrollbars() {
 }
 
 // - Modals -
+let lastFocusedBeforeModal = null;
+
 function openProductMixLabelsModal() {
   let modal = document.getElementById('productMixLabelsModal');
   if (modal) {
+    lastFocusedBeforeModal = document.activeElement;
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
+    let closeBtn = document.getElementById('closeProductMixLabelsBtn');
+    if (closeBtn) closeBtn.focus();
   }
 }
 
@@ -1493,6 +1520,10 @@ function closeProductMixLabelsModal() {
   if (modal) {
     modal.classList.add('hidden');
     document.body.classList.remove('overflow-hidden');
+    if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
+      lastFocusedBeforeModal.focus();
+      lastFocusedBeforeModal = null;
+    }
   }
 }
 
@@ -1520,6 +1551,8 @@ function setZoomSizing(panel, zoomed) {
   window.dispatchEvent(new Event('resize'));
 }
 
+let lastFocusedBeforeZoom = null;
+
 function openChartZoom(panelId, title) {
   let modal = document.getElementById('chartZoomModal');
   let host = document.getElementById('chartZoomHost');
@@ -1531,6 +1564,7 @@ function openChartZoom(panelId, title) {
   if (activeZoomState) {
     closeChartZoom();
   }
+  lastFocusedBeforeZoom = document.activeElement;
   activeZoomState = {panel: panel, parent: panel.parentElement, next: panel.nextElementSibling};
   host.innerHTML = '';
   host.appendChild(panel);
@@ -1540,6 +1574,8 @@ function openChartZoom(panelId, title) {
   }
   modal.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
+  let closeBtn = document.getElementById('closeChartZoomBtn');
+  if (closeBtn) closeBtn.focus();
 }
 
 function closeChartZoom() {
@@ -1562,6 +1598,10 @@ function closeChartZoom() {
     modal.classList.add('hidden');
   }
   document.body.classList.remove('overflow-hidden');
+  if (lastFocusedBeforeZoom && typeof lastFocusedBeforeZoom.focus === 'function') {
+    lastFocusedBeforeZoom.focus();
+    lastFocusedBeforeZoom = null;
+  }
 }
 
 
@@ -1597,10 +1637,25 @@ function renderDashboard(data) {
   runDashboardSection('icount-scrollbars', setupIcountScrollbars, data);
 }
 
+function setDashboardRefreshing(refreshing) {
+  for (let i = 0; i < dashboardSectionIds.length; i++) {
+    let section = document.getElementById(dashboardSectionIds[i]);
+    if (section) {
+      section.classList.toggle('dsh-refreshing', refreshing);
+      section.setAttribute('aria-busy', refreshing ? 'true' : 'false');
+    }
+  }
+}
+
 async function loadDashboardData() {
   dashboardRequestId += 1;
   let requestId = dashboardRequestId;
-  showDashboardSkeletons();
+  if (dashboardData) {
+    closeChartZoom();
+    setDashboardRefreshing(true);
+  } else {
+    showDashboardSkeletons();
+  }
   try {
     let url = dashboardApiEndpoint + '?' + buildDashboardParams().toString();
     let response = await fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}});
@@ -1612,15 +1667,19 @@ async function loadDashboardData() {
       return;
     }
     if (data.type === 'error') {
+      setDashboardRefreshing(false);
       showDashboardError(data.message || 'Failed to load dashboard data.');
       return;
     }
+    destroyDashboardCharts();
     dashboardData = data;
+    setDashboardRefreshing(false);
     renderDashboard(data);
   } catch (error) {
     if (requestId !== dashboardRequestId) {
       return;
     }
+    setDashboardRefreshing(false);
     showDashboardError('Failed to load dashboard data.');
   }
 }
@@ -1667,9 +1726,33 @@ function scheduleDashboard10PmRefresh() {
   }, delayMs);
 }
 
+function watchDashboardThemeChanges() {
+  let lastDark = isDarkThemeActive();
+  function onThemeMutation() {
+    let nowDark = isDarkThemeActive();
+    if (nowDark !== lastDark) {
+      lastDark = nowDark;
+      if (dashboardData) {
+        destroyDashboardCharts();
+        renderDashboard(dashboardData);
+      } else {
+        applyChartTheme();
+      }
+    }
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(onThemeMutation).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+    let themeLink = document.getElementById('theme');
+    if (themeLink) {
+      new MutationObserver(onThemeMutation).observe(themeLink, {attributes: true, attributeFilter: ['href']});
+    }
+  }
+}
+
 function initDashboardData() {
 	moveModalsToBody();
   cacheDashboardSkeletons();
+  watchDashboardThemeChanges();
   loadDashboardData();
   scheduleDashboard10PmRefresh();
 }
