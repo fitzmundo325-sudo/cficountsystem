@@ -422,30 +422,30 @@ function buildSummaryCardsHtml(overview, sales, labels) {
   let valueClass = 'text-[clamp(1rem,1.2vw,1.25rem)] font-bold primary_color leading-tight break-words tabular-nums';
 
   return (
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
+    '<div class="primary_background p-5 rounded-2xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryVarianceClass(variancePct) + '">' + (variancePct >= 0 ? '+' : '') + pct(variancePct) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.salesTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.mtd_sales) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.salesSub) + '</p></div>' +
+      '<h3 class="text-xs font-medium primary_color opacity-75 mb-1">' + esc(labels.salesTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.mtd_sales) + '</p><p class="text-xs primary_color opacity-60 mt-1.5">' + esc(labels.salesSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
+    '<div class="primary_background p-5 rounded-2xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg></div>' +
       '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">' + esc(labels.targetBadge) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.targetTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.total_target) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.targetSub) + '</p></div>' +
+      '<h3 class="text-xs font-medium primary_color opacity-75 mb-1">' + esc(labels.targetTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.total_target) + '</p><p class="text-xs primary_color opacity-60 mt-1.5">' + esc(labels.targetSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
+    '<div class="primary_background p-5 rounded-2xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl primary_background_darker primary_color flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"></path><polyline points="15 3 21 3 21 9"></polyline></svg></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryVarianceClass(lyPct) + '">' + (lyPct >= 0 ? '+' : '') + pct(lyPct) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.lyTitle) + '</h3><p class="' + valueClass + '">' + peso(sales.last_year_net) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.lySub) + '</p></div>' +
+      '<h3 class="text-xs font-medium primary_color opacity-75 mb-1">' + esc(labels.lyTitle) + '</h3><p class="' + valueClass + '">' + peso(sales.last_year_net) + '</p><p class="text-xs primary_color opacity-60 mt-1.5">' + esc(labels.lySub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
+    '<div class="primary_background p-5 rounded-2xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryThresholdClass(wastagePct, [3, 1.5]) + '">' + pct(wastagePct, 2) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.wastageTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.wastage_amount) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.wastageSub) + '</p></div>' +
+      '<h3 class="text-xs font-medium primary_color opacity-75 mb-1">' + esc(labels.wastageTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.wastage_amount) + '</p><p class="text-xs primary_color opacity-60 mt-1.5">' + esc(labels.wastageSub) + '</p></div>' +
 
-    '<div class="primary_background p-5 rounded-3xl shadow-sm hover:shadow-md transition-all min-w-0">' +
+    '<div class="primary_background p-5 rounded-2xl shadow-sm hover:shadow-md transition-all min-w-0">' +
       '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
       '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + summaryThresholdClass(discPct, [5, 2]) + '">' + pct(discPct, 2) + '</span></div>' +
-      '<h3 class="text-xs font-medium primary_color mb-1">' + esc(labels.discountTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.discount_amount) + '</p><p class="text-xs primary_color mt-1">' + esc(labels.discountSub) + '</p></div>'
+      '<h3 class="text-xs font-medium primary_color opacity-75 mb-1">' + esc(labels.discountTitle) + '</h3><p class="' + valueClass + '">' + peso(overview.discount_amount) + '</p><p class="text-xs primary_color opacity-60 mt-1.5">' + esc(labels.discountSub) + '</p></div>'
   );
 }
 
@@ -747,7 +747,7 @@ function renderPerformance(data) {
   let html =
     '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
       '<div class="mb-6"><h2 class="text-lg font-bold primary_color">Per ' + esc(EL) + ' Performance (Net Sales)</h2></div>' +
-      '<div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200"><thead class="primary_background_darker"><tr>' +
+      '<div class="overflow-x-auto rounded-xl border border-slate-200/60"><table class="min-w-full divide-y divide-slate-100"><thead class="primary_background_darker"><tr>' +
         '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">' + esc(EL) + ' Name</th>' +
         '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Act</th>' +
         '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">ADS</th>' +
@@ -783,8 +783,8 @@ function renderPerformance(data) {
             '<select id="mtd-per-store-status" aria-label="Filter by status" class="min-h-[36px] sm:min-h-[30px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1">' + statusOptions + '</select>' +
           '</div>' +
         '</div>' +
-        '<div class="overflow-x-auto max-h-[540px] overflow-y-auto">' +
-          '<table class="min-w-full divide-y divide-slate-200"><thead class="primary_background_darker sticky top-0 z-10"><tr>' +
+        '<div class="overflow-x-auto rounded-xl border border-slate-200/60">' +
+          '<table class="min-w-full divide-y divide-slate-100"><thead class="primary_background_darker"><tr>' +
             '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Store Name</th>' +
             '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Act</th>' +
             '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">ADS</th>' +
@@ -1264,7 +1264,7 @@ function renderRankings(data) {
   if (ads.length) {
     ads.forEach(function (s) {
       let medal = s.rank === 1 ? 'bg-amber-100 text-amber-700' : s.rank === 2 ? 'primary_background_darker primary_color' : 'bg-orange-100 text-orange-700';
-      adsHtml += '<div class="rounded-xl primary_background_darker p-3"><div class="mb-2 flex items-center justify-between"><h3 class="truncate pr-3 text-sm font-bold primary_color">' + esc(s.store_name) + '</h3><span class="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ' + medal + '">' + s.rank + '</span></div><div class="flex items-end justify-between"><p class="text-xl font-extrabold leading-none primary_color">' + peso(s.ads) + '</p><p class="text-[11px] font-semibold uppercase tracking-wide primary_color">ADS</p></div></div>';
+      adsHtml += '<div class="rounded-xl primary_background_darker border border-slate-200/50 p-3.5"><div class="mb-2 flex items-center justify-between"><h3 class="truncate pr-3 text-sm font-bold primary_color">' + esc(s.store_name) + '</h3><span class="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ' + medal + '">' + s.rank + '</span></div><p class="text-xl font-extrabold leading-none primary_color tabular-nums">' + peso(s.ads) + '</p></div>';
     });
   } else {
     adsHtml = '<div class="rounded-xl primary_background_darker px-4 py-6 text-center text-sm primary_color">No ADS data available for the selected period.</div>';
@@ -1427,14 +1427,17 @@ function renderBottomSections(data) {
     '<div class="rounded-2xl primary_background p-5 shadow-sm">' +
       '<div class="mb-4 flex items-start justify-between gap-3"><div><h2 class="text-lg font-bold primary_color">' + esc(clusterName) + ' Wastage &amp; Discount Performance</h2><p class="mt-1 text-sm primary_color">Weekly wastage, discount breakdown, and per-store MTD wastage</p></div>' +
       '<span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700">' + esc(wastage.month_label || '') + '</span></div>' +
-      '<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">' +
-        '<div class="rounded-xl overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(wastage.title_label || 'Wastage Performance') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Week #</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageWeekRows + '</tbody></table></div></div>' +
-        '<div class="rounded-xl overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(discount.title_label || 'Discount Performance Breakdown') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Disc Type</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Amount</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">% Cont</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + discountRows + '</tbody></table></div></div>' +
+      '<div class="grid grid-cols-1 gap-5 lg:grid-cols-2">' +
+        '<div class="rounded-xl border border-slate-200/60 overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-3 border-b border-slate-200/60"><h3 class="text-sm font-bold primary_color">' + esc(wastage.title_label || 'Wastage Performance') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-100 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Week #</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageWeekRows + '</tbody></table></div></div>' +
+        '<div class="rounded-xl border border-slate-200/60 overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-3 border-b border-slate-200/60"><h3 class="text-sm font-bold primary_color">' + esc(discount.title_label || 'Discount Performance Breakdown') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-100 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Disc Type</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Amount</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">% Cont</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + discountRows + '</tbody></table></div></div>' +
       '</div>' +
-      '<div class="mt-4 space-y-4">' +
-        '<div class="rounded-xl overflow-hidden"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc((wastage.per_store && wastage.per_store.title_label) || 'MTD Wastage Performance Per Store') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Store</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageStoreRows + '</tbody></table></div></div>' +
-        '<div class="rounded-2xl primary_background shadow-sm"><div class="flex items-center justify-between gap-3 px-5 py-3.5"><h3 class="text-sm font-bold primary_color">Icount Tool Tracker</h3><span class="text-[11px] font-semibold primary_color">' + esc(data.selected_start_date_display || '') + (data.selected_start_date !== data.selected_end_date ? ' - ' + esc(data.selected_end_date_display || '') : '') + '</span></div><div class="grid grid-cols-1 gap-px bg-slate-200 sm:grid-cols-3">' + icountHtml + '</div></div>' +
+      '<div class="mt-5">' +
+        '<div class="rounded-xl border border-slate-200/60 overflow-hidden"><div class="primary_background_darker px-4 py-3 border-b border-slate-200/60"><h3 class="text-sm font-bold primary_color">' + esc((wastage.per_store && wastage.per_store.title_label) || 'MTD Wastage Performance Per Store') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-100 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Store</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageStoreRows + '</tbody></table></div></div>' +
       '</div>' +
+    '</div>' +
+    '<div class="mt-6 rounded-2xl primary_background shadow-sm overflow-hidden">' +
+      '<div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/60"><h2 class="text-lg font-bold primary_color">Icount Tool Tracker</h2><span class="text-xs font-semibold primary_color opacity-70">' + esc(data.selected_start_date_display || '') + (data.selected_start_date !== data.selected_end_date ? ' - ' + esc(data.selected_end_date_display || '') : '') + '</span></div>' +
+      '<div class="grid grid-cols-1 gap-px bg-slate-200/60 sm:grid-cols-3">' + icountHtml + '</div>' +
     '</div>';
 }
 

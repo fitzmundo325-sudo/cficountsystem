@@ -1,17 +1,17 @@
 
 :root {
-  --primary_background: #f5f5f5;
-  --primary_background_faded: #efefef35;
-  --primary_background_darker: #e3e3e3;
-  --primary_color: rgba(40,40,40,1);
-  --primary_color_faded: rgba(40,40,40,0.6);
+  --primary_background: #ffffff;
+  --primary_background_faded: rgba(241, 245, 249, 0.9);
+  --primary_background_darker: #f8fafc;
+  --primary_color: #0f172a;
+  --primary_color_faded: #64748b;
   --primary_color_invert: rgba(254,254,255,1);
   --secondary_color: #6366f1;
   --secondary_color_faded: #ff980088;
   --secondary_color_darker: #f5c800;
   --third_color: rgba(214,254,214,0.80);
-  --third_color_faded: rgba(24,24,24,0.30);
-  --third_much_faded: rgba(24,24,24,0.05);
+  --third_color_faded: rgba(15,23,42,0.12);
+  --third_much_faded: rgba(15,23,42,0.04);
   
   --secondary_background: #ffb637;
   --accent_color:#D6BC3D;
@@ -25,8 +25,8 @@
   
   --bg_src: url('../images/mosiac_light.webp');
 	
-  --emerald_color: #c3f9e0b3;
-  --rose_color: #fdc4c4b3;
+  --emerald_color: rgba(16, 185, 129, 0.14);
+  --rose_color: rgba(244, 63, 94, 0.14);
   
   
 }

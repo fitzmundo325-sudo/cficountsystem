@@ -82,6 +82,37 @@ html.sidebar-collapsed > body > aside#sidebar > div > button#toggle-desktop svg 
   .app-page-shell { padding-left: 1.5rem; padding-right: 1.5rem; }
 }
 
+/* ─── Light mode surface & card contrast ─────────────────── */
+html:not(.admin-dark) body,
+html:not(.admin-dark) #main-content {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+html:not(.admin-dark) #main-content .primary_background {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+html:not(.admin-dark) #main-content .primary_background_darker {
+  background-color: #f8fafc;
+}
+html:not(.admin-dark) #main-content table thead th {
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b !important;
+  font-weight: 600;
+}
+html:not(.admin-dark) #main-content table tbody td {
+  border-color: #f1f5f9 !important;
+}
+html:not(.admin-dark) #main-content table tbody tr:hover td {
+  background-color: #f8fafc;
+}
+html:not(.admin-dark) #main-content .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html:not(.admin-dark) #main-content .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #f1f5f9 !important;
+}
+
 /* ─── Dark mode (Supabase / Vercel Obsidian Palette) ─────── */
 html.admin-dark { color-scheme: dark; }
 html.admin-dark body,
@@ -239,8 +270,10 @@ html.admin-dark.sidebar-collapsed [data-tooltip]:hover::after { background: #0f1
 
 /* Rows */
 .row_styles_tr{
-	border-color:var(--primary_background_darker) !important;
-	
+	border-color: #f1f5f9 !important;
+}
+html.admin-dark .row_styles_tr{
+	border-color: #242424 !important;
 }
 
 
