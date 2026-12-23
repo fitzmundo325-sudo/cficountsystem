@@ -111,18 +111,29 @@ def _ensure_audit_chain_head_table():
 # End if Ensure Querries ============
 
 
+def env_bool(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
 
 
 def get_mysql_uri():
+    global ALLOW_SQLITE_FAILOVER, DB_CONNECT_RETRIES, DB_RETRY_DELAY
+
+    DB_CONNECT_RETRIES = int(os.environ.get('DB_CONNECT_RETRIES', DB_CONNECT_RETRIES))
+    DB_RETRY_DELAY = float(os.environ.get('DB_RETRY_DELAY', DB_RETRY_DELAY))
+    ALLOW_SQLITE_FAILOVER = env_bool('ALLOW_SQLITE_FAILOVER', ALLOW_SQLITE_FAILOVER)
+
     host = os.environ.get('CM_MYSQL_HOST')
     if not host:
         return None
+
     user = quote_plus(os.environ.get('CM_MYSQL_USER', 'server'))
     password = quote_plus(os.environ.get('CM_MYSQL_PASSWORD', ''))
     port = os.environ.get('CM_MYSQL_PORT', '3306')
     name = os.environ.get('CM_MYSQL_DB', 'cfi_icount')
     return f'mysql+pymysql://{user}:{password}@{host}:{port}/{name}?charset=utf8mb4'
-
 
 def get_sqlite_uri():
     db_name = os.environ.get('CM_APP_DB_NAME', DB_NAME)
