@@ -1094,11 +1094,13 @@ tr.hide_child_inputs > td:not(:first-child) {
 
 
 .override_fullscreen{
-	position:fixed;
+	position:fixed !important;
 	top:0;
 	right:0;
+	bottom:0;
 	left:0;
-	z-index:50;
+	height:100vh;
+	z-index:9990 !important;
 	margin-left:0px !important;
 }
 
