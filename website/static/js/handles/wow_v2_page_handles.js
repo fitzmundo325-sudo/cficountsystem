@@ -75,14 +75,21 @@ function renderKpis(data) {
 
 	byId('wowKpiActual').textContent = Math.round(Number(ck.actual || 0)).toLocaleString();
 	let actualSub = byId('wowKpiActualSub');
+	actualSub.className = 'text-[11px] font-semibold flex flex-wrap items-center gap-x-1';
+	let subParts = [];
 	if (ck.vs_tgt_pct !== null && ck.vs_tgt_pct !== undefined) {
 		let pct = Number(ck.vs_tgt_pct);
-		actualSub.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% vs Tgt';
-		actualSub.className = 'text-[11px] font-semibold ' + (pct >= 0 ? 'text-emerald-600' : 'text-rose-600');
+		subParts.push(`<span class="${pct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% vs Tgt</span>`);
 	} else {
-		actualSub.textContent = 'Tgt: ' + Math.round(Number(ck.target || 0)).toLocaleString();
-		actualSub.className = 'text-[11px] font-semibold text-slate-500';
+		subParts.push(`<span class="text-slate-500">Tgt: ${Math.round(Number(ck.target || 0)).toLocaleString()}</span>`);
 	}
+	if (ck.vs_ly_pct !== null && ck.vs_ly_pct !== undefined) {
+		let lyPct = Number(ck.vs_ly_pct);
+		subParts.push(`<span class="text-slate-300">|</span><span class="${lyPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${lyPct >= 0 ? '+' : ''}${lyPct.toFixed(1)}% vs. LY</span>`);
+	} else {
+		subParts.push('<span class="text-slate-300">|</span><span class="text-slate-400">N/A vs. LY</span>');
+	}
+	actualSub.innerHTML = subParts.join('');
 
 	byId('wowKpiEiPeso').textContent = Math.round(state.eiPeso).toLocaleString();
 	byId('wowKpiDelTom').textContent = Math.round(Number(ck.delivery_tom || 0)).toLocaleString();

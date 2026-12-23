@@ -624,34 +624,169 @@ function handleSalesRangeClick(event) {
 }
 
 // - Performance table -
+let mtdPerStoreRows = [];
+
+function statusBadgeClass(status) {
+  if (status === 'Excellent') return 'bg-emerald-100 text-emerald-800';
+  if (status === 'Good') return 'bg-green-100 text-green-800';
+  if (status === 'Recovery') return 'bg-yellow-100 text-yellow-800';
+  if (status === 'Critical') return 'bg-orange-100 text-orange-800';
+  return 'bg-red-100 text-red-800';
+}
+
+function arMetricClass(val) {
+  return Number(val || 0) >= 0 ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold';
+}
+
+function growthMetricClass(val) {
+  if (val === null || val === undefined) return 'primary_color';
+  if (val >= 3) return 'text-emerald-600 font-semibold';
+  if (val >= -3) return 'text-amber-600 font-semibold';
+  return 'text-rose-600 font-semibold';
+}
+
+function renderMtdPerStoreTableBody() {
+  let tbody = document.getElementById('mtd-per-store-tbody');
+  let tfoot = document.getElementById('mtd-per-store-tfoot');
+  if (!tbody) return;
+
+  let searchInput = document.getElementById('mtd-per-store-search');
+  let clusterSelect = document.getElementById('mtd-per-store-cluster');
+  let statusSelect = document.getElementById('mtd-per-store-status');
+  let query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+  let clusterFilter = clusterSelect ? clusterSelect.value : 'all';
+  let statusFilter = statusSelect ? statusSelect.value : 'all';
+
+  let filtered = mtdPerStoreRows.filter(function (s) {
+    if (clusterFilter !== 'all' && String(s.cluster_name || '') !== clusterFilter) return false;
+    if (statusFilter !== 'all' && String(s.status || '') !== statusFilter) return false;
+    if (query && String(s.store_name || '').toLowerCase().indexOf(query) === -1 && String(s.cluster_name || '').toLowerCase().indexOf(query) === -1) return false;
+    return true;
+  });
+
+  let rowsHtml = '';
+  let totalAct = 0, totalAds = 0, totalLy = 0, totalTgt = 0;
+  filtered.forEach(function (s) {
+    let act = Number(s.act || 0);
+    let ads = Number(s.ads || 0);
+    let ly = Number(s.ly || 0);
+    let tgt = Number(s.target_mtd || 0);
+    totalAct += act;
+    totalAds += ads;
+    totalLy += ly;
+    totalTgt += tgt;
+    let growth = ly > 0 ? ((act / ly) - 1) * 100 : null;
+    rowsHtml += '<tr class="row_styles_tr">' +
+      '<td class="px-4 py-2.5 text-sm font-medium primary_color whitespace-nowrap">' + esc(s.store_name) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(act) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(ads) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(ly) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-right tabular-nums ' + arMetricClass(s.ar_tgt_percent) + '">' + pct(s.ar_tgt_percent) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-right tabular-nums ' + growthMetricClass(growth) + '">' + (growth !== null ? pct(growth) : '-') + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-center whitespace-nowrap"><span class="px-2.5 py-0.5 text-xs font-semibold rounded-full ' + statusBadgeClass(s.status) + '">' + esc(s.status) + '</span></td>' +
+    '</tr>';
+  });
+
+  if (!rowsHtml) {
+    rowsHtml = '<tr><td colspan="7" class="px-4 py-6 text-center text-sm primary_color">No matching stores found.</td></tr>';
+  }
+  tbody.innerHTML = rowsHtml;
+
+  if (tfoot) {
+    let totalAr = totalTgt > 0 ? ((totalAct / totalTgt) - 1) * 100 : 0;
+    let totalGr = totalLy > 0 ? ((totalAct / totalLy) - 1) * 100 : null;
+    tfoot.innerHTML = '<tr class="primary_background_darker font-bold">' +
+      '<td class="px-4 py-2.5 text-sm primary_color">Total (' + filtered.length + ' stores)</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(totalAct) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(totalAds) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm primary_color text-right tabular-nums">' + peso(totalLy) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-right tabular-nums ' + arMetricClass(totalAr) + '">' + pct(totalAr) + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-right tabular-nums ' + growthMetricClass(totalGr) + '">' + (totalGr !== null ? pct(totalGr) : '-') + '</td>' +
+      '<td class="px-4 py-2.5 text-sm text-center primary_color">-</td>' +
+    '</tr>';
+  }
+}
+
 function renderPerformance(data) {
   let EL = getEntityLabel(data);
   let performance = data.store_performance_data || [];
   let rows = '';
   performance.forEach(function (s) {
     let growth = s.ly > 0 ? ((s.act / s.ly) - 1) * 100 : null;
-    let statusClass = s.status === 'Excellent' ? 'bg-emerald-100 text-emerald-800' : s.status === 'Good' ? 'bg-green-100 text-green-800' : s.status === 'Recovery' ? 'bg-yellow-100 text-yellow-800' : s.status === 'Critical' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800';
+    let statusClass = statusBadgeClass(s.status);
     rows += '<tr class="row_styles_tr" ><td class="px-4 py-3 text-sm font-medium primary_color">' + esc(s.store_name) + '</td>' +
       '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.act) + '</td>' +
       '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.ads) + '</td>' +
       '<td class="px-4 py-3 text-sm primary_color text-right">' + peso(s.ly) + '</td>' +
-      '<td class="px-4 py-3 text-sm primary_color text-right">' + pct(s.ar_tgt_percent) + '</td>' +
-      '<td class="px-4 py-3 text-sm primary_color text-right">' + (growth !== null ? pct(growth) : '-') + '</td>' +
+      '<td class="px-4 py-3 text-sm text-right ' + arMetricClass(s.ar_tgt_percent) + '">' + pct(s.ar_tgt_percent) + '</td>' +
+      '<td class="px-4 py-3 text-sm text-right ' + growthMetricClass(growth) + '">' + (growth !== null ? pct(growth) : '-') + '</td>' +
       '<td class="px-4 py-3 text-sm text-center"><span class="px-2 py-1 text-xs font-medium rounded-full ' + statusClass + '">' + esc(s.status) + '</span></td></tr>';
   });
 
-  document.getElementById('dsh-performance').innerHTML =
+  let html =
     '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
       '<div class="mb-6"><h2 class="text-lg font-bold primary_color">Per ' + esc(EL) + ' Performance (Net Sales)</h2></div>' +
       '<div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200"><thead class="primary_background_darker"><tr>' +
-        '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider">' + esc(EL) + ' Name</th>' +
-        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">Act</th>' +
-        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">ADS</th>' +
-        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">Ly</th>' +
-        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">AR % Tgt</th>' +
-        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider">% Gr</th>' +
-        '<th class="px-4 py-3 text-center text-xs font-medium primary_color uppercase tracking-wider">Status</th>' +
+        '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">' + esc(EL) + ' Name</th>' +
+        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Act</th>' +
+        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">ADS</th>' +
+        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Ly</th>' +
+        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">AR % Tgt</th>' +
+        '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">% Gr</th>' +
+        '<th class="px-4 py-3 text-center text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Status</th>' +
       '</tr></thead><tbody class="primary_background divide-y divide-slate-200">' + rows + '</tbody></table></div></div>';
+
+  mtdPerStoreRows = Array.isArray(data.per_store_performance_data) ? data.per_store_performance_data : [];
+  if (mtdPerStoreRows.length > 0) {
+    let clusterNames = [];
+    mtdPerStoreRows.forEach(function (s) {
+      if (s.cluster_name && clusterNames.indexOf(s.cluster_name) === -1) {
+        clusterNames.push(s.cluster_name);
+      }
+    });
+    clusterNames.sort();
+    let clusterOptions = '<option value="all">All Clusters</option>' + clusterNames.map(function (c) {
+      return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+    }).join('');
+    let statusOptions = '<option value="all">All Statuses</option>' + ['Excellent', 'Good', 'Recovery', 'Critical', 'ICU Critical'].map(function (st) {
+      return '<option value="' + esc(st) + '">' + esc(st) + '</option>';
+    }).join('');
+
+    html +=
+      '<div class="primary_background p-6 rounded-2xl shadow-sm">' +
+        '<div class="mb-4 flex flex-wrap items-center justify-between gap-3">' +
+          '<div><h2 class="text-lg font-bold primary_color">MTD Per Store Performance</h2></div>' +
+          '<div class="flex flex-wrap items-center gap-2">' +
+            '<input id="mtd-per-store-search" type="search" placeholder="Search store..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500" />' +
+            '<select id="mtd-per-store-cluster" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500">' + clusterOptions + '</select>' +
+            '<select id="mtd-per-store-status" class="px-3 py-1.5 text-xs rounded-lg border border-slate-200 primary_background_darker primary_color outline-none focus:border-indigo-500">' + statusOptions + '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="overflow-x-auto max-h-[540px] overflow-y-auto">' +
+          '<table class="min-w-full divide-y divide-slate-200"><thead class="primary_background_darker sticky top-0 z-10"><tr>' +
+            '<th class="px-4 py-3 text-left text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Store Name</th>' +
+            '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Act</th>' +
+            '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">ADS</th>' +
+            '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Ly</th>' +
+            '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">AR % Tgt</th>' +
+            '<th class="px-4 py-3 text-right text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">% Gr</th>' +
+            '<th class="px-4 py-3 text-center text-xs font-medium primary_color uppercase tracking-wider whitespace-nowrap">Status</th>' +
+          '</tr></thead><tbody id="mtd-per-store-tbody" class="primary_background divide-y divide-slate-200"></tbody><tfoot id="mtd-per-store-tfoot"></tfoot></table>' +
+        '</div>' +
+      '</div>';
+  }
+
+  document.getElementById('dsh-performance').innerHTML = html;
+
+  if (mtdPerStoreRows.length > 0) {
+    renderMtdPerStoreTableBody();
+    let sInput = document.getElementById('mtd-per-store-search');
+    let cSelect = document.getElementById('mtd-per-store-cluster');
+    let stSelect = document.getElementById('mtd-per-store-status');
+    if (sInput) sInput.addEventListener('input', renderMtdPerStoreTableBody);
+    if (cSelect) cSelect.addEventListener('change', renderMtdPerStoreTableBody);
+    if (stSelect) stSelect.addEventListener('change', renderMtdPerStoreTableBody);
+  }
 }
 
 // - Product mix -
@@ -1268,15 +1403,15 @@ function renderBottomSections(data) {
 
   document.getElementById('dsh-bottom-sections').innerHTML =
     '<div class="rounded-2xl primary_background p-5 shadow-sm">' +
-      '<div class="mb-4 flex items-start justify-between gap-3"><div><h2 class="text-lg font-bold primary_color">' + esc(clusterName) + ' Wastage Performance</h2><p class="mt-1 text-sm primary_color">Weekly and per-store MTD wastage breakdown</p></div>' +
+      '<div class="mb-4 flex items-start justify-between gap-3"><div><h2 class="text-lg font-bold primary_color">' + esc(clusterName) + ' Wastage &amp; Discount Performance</h2><p class="mt-1 text-sm primary_color">Weekly wastage, discount breakdown, and per-store MTD wastage</p></div>' +
       '<span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-amber-700">' + esc(wastage.month_label || '') + '</span></div>' +
-      '<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">' +
-        '<div class="rounded-xl overflow-hidden"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(wastage.title_label || 'Wastage Performance') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Week #</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageWeekRows + '</tbody></table></div></div>' +
-        '<div class="rounded-xl overflow-hidden"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc((wastage.per_store && wastage.per_store.title_label) || 'MTD Wastage Performance Per Store') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Store</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageStoreRows + '</tbody></table></div></div>' +
+      '<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">' +
+        '<div class="rounded-xl overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(wastage.title_label || 'Wastage Performance') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Week #</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageWeekRows + '</tbody></table></div></div>' +
+        '<div class="rounded-xl overflow-hidden min-w-0"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(discount.title_label || 'Discount Performance Breakdown') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Disc Type</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Amount</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">% Cont</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + discountRows + '</tbody></table></div></div>' +
       '</div>' +
       '<div class="mt-4 space-y-4">' +
+        '<div class="rounded-xl overflow-hidden"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc((wastage.per_store && wastage.per_store.title_label) || 'MTD Wastage Performance Per Store') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Store</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Gross Sales</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Wastage</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">%</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + wastageStoreRows + '</tbody></table></div></div>' +
         '<div class="rounded-2xl primary_background shadow-sm"><div class="flex items-center justify-between gap-3 px-5 py-3.5"><h3 class="text-sm font-bold primary_color">Icount Tool Tracker</h3><span class="text-[11px] font-semibold primary_color">' + esc(data.selected_start_date_display || '') + (data.selected_start_date !== data.selected_end_date ? ' - ' + esc(data.selected_end_date_display || '') : '') + '</span></div><div class="grid grid-cols-1 gap-px bg-slate-200 sm:grid-cols-3">' + icountHtml + '</div></div>' +
-        '<div class="grid grid-cols-1 gap-4 xl:grid-cols-2"><div class="rounded-xl overflow-hidden"><div class="primary_background_darker px-4 py-2.5"><h3 class="text-sm font-bold primary_color">' + esc(discount.title_label || 'Discount Performance Breakdown') + '</h3></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="primary_background_darker"><tr><th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide primary_color">Disc Type</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">Amount</th><th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide primary_color">% Cont</th></tr></thead><tbody class="divide-y divide-slate-100 primary_background">' + discountRows + '</tbody></table></div></div></div>' +
       '</div>' +
     '</div>';
 }

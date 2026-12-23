@@ -2528,6 +2528,7 @@ def dashboard():
 
     # Per-cluster performance (reusing existing template keys).
     cluster_performance_data = []
+    per_store_performance_data = []
     range_days = max((end_date - start_date).days + 1, 1)
     targets_by_store = {}
     for target in targets:
@@ -2537,14 +2538,37 @@ def dashboard():
         reports_by_store.setdefault(report.store_id, []).append(report)
 
     for cluster in clusters:
-        cluster_store_ids = [store.id for store in stores_by_cluster.get(cluster.id, [])]
+        cluster_stores = stores_by_cluster.get(cluster.id, [])
+        cluster_store_ids = [store.id for store in cluster_stores]
         if not cluster_store_ids:
             continue
         cluster_reports = []
         cluster_targets = []
-        for store_id in cluster_store_ids:
-            cluster_reports.extend(reports_by_store.get(store_id, []))
-            cluster_targets.extend(targets_by_store.get(store_id, []))
+        for store in sorted(cluster_stores, key=lambda s: (s.name or '').lower()):
+            s_reports = reports_by_store.get(store.id, [])
+            s_targets = targets_by_store.get(store.id, [])
+            cluster_reports.extend(s_reports)
+            cluster_targets.extend(s_targets)
+
+            s_act = sum(float(r.pos_net_sales or 0) + float(r.ci_regular_net_sales or 0) for r in s_reports)
+            s_ads = s_act / range_days if range_days > 0 else 0
+            s_ly = sum(float(t.last_year_net or 0) for t in s_targets)
+            s_tgt = sum(float(t.target_net or 0) for t in s_targets)
+            s_ar = (((s_act / s_tgt) - 1.0) * 100) if s_tgt > 0 else 0.0
+            s_gr = ((s_act / s_ly) - 1.0) if s_ly > 0 else None
+            s_status = _classify_store_status(s_ar, s_gr)
+            per_store_performance_data.append({
+                'store_id': int(store.id),
+                'store_name': store.name,
+                'cluster_name': cluster.name,
+                'act': s_act,
+                'target_mtd': s_tgt,
+                'ads': s_ads,
+                'ly': s_ly,
+                'ar_tgt_percent': s_ar,
+                'growth_percent': s_gr,
+                'status': s_status,
+            })
 
         mtd_sales = sum(float(r.pos_net_sales or 0) + float(r.ci_regular_net_sales or 0) for r in cluster_reports)
         ads = mtd_sales / range_days if range_days > 0 else 0
@@ -3072,6 +3096,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
     cluster_pos_sold_products = sorted(cluster_pos_sold_products, key=lambda i: (i.get('store_name') or '').lower())
 
     cluster_performance_data = []
+    per_store_performance_data = []
     range_days = max((end_date - start_date).days + 1, 1)
     targets_by_store = {}
     for target in targets:
@@ -3081,14 +3106,37 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         reports_by_store.setdefault(report.store_id, []).append(report)
 
     for cluster in clusters:
-        cluster_store_ids = [store.id for store in stores_by_cluster.get(cluster.id, [])]
+        cluster_stores = stores_by_cluster.get(cluster.id, [])
+        cluster_store_ids = [store.id for store in cluster_stores]
         if not cluster_store_ids:
             continue
         cluster_reports = []
         cluster_targets = []
-        for store_id in cluster_store_ids:
-            cluster_reports.extend(reports_by_store.get(store_id, []))
-            cluster_targets.extend(targets_by_store.get(store_id, []))
+        for store in sorted(cluster_stores, key=lambda s: (s.name or '').lower()):
+            s_reports = reports_by_store.get(store.id, [])
+            s_targets = targets_by_store.get(store.id, [])
+            cluster_reports.extend(s_reports)
+            cluster_targets.extend(s_targets)
+
+            s_act = sum(float(r.pos_net_sales or 0) + float(r.ci_regular_net_sales or 0) for r in s_reports)
+            s_ads = s_act / range_days if range_days > 0 else 0
+            s_ly = sum(float(t.last_year_net or 0) for t in s_targets)
+            s_tgt = sum(float(t.target_net or 0) for t in s_targets)
+            s_ar = (((s_act / s_tgt) - 1.0) * 100) if s_tgt > 0 else 0.0
+            s_gr = ((s_act / s_ly) - 1.0) if s_ly > 0 else None
+            s_status = _classify_store_status(s_ar, s_gr)
+            per_store_performance_data.append({
+                'store_id': int(store.id),
+                'store_name': store.name,
+                'cluster_name': cluster.name,
+                'act': s_act,
+                'target_mtd': s_tgt,
+                'ads': s_ads,
+                'ly': s_ly,
+                'ar_tgt_percent': s_ar,
+                'growth_percent': s_gr,
+                'status': s_status,
+            })
 
         mtd_sales = sum(float(r.pos_net_sales or 0) + float(r.ci_regular_net_sales or 0) for r in cluster_reports)
         ads = mtd_sales / range_days if range_days > 0 else 0
@@ -3211,6 +3259,7 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         'selected_start_date_display': _format_header_date(start_date),
         'selected_end_date_display': _format_header_date(end_date),
         'store_performance_data': cluster_performance_data,
+        'per_store_performance_data': per_store_performance_data,
         'top_stores_ads': top_stores_ads,
         'top_attainment_ar': top_attainment_ar,
         'mtd_metrics_by_day': mtd_metrics_by_day,
