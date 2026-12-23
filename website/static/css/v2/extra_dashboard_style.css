@@ -393,6 +393,15 @@ html.admin-dark .row_styles_tr{
 	flex-shrink: 0;
 }
 
+.hide_main_con{
+	pointer-events:none;
+	
+}
+
+.header--hidden{
+	pointer-events:none;
+}
+
 
 @media (max-width: 700px) {
 	.top_date_filter{
