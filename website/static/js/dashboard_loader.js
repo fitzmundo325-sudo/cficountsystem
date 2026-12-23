@@ -281,27 +281,27 @@
     return (
       '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
-        '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + vbadge(variancePct) + '">' + (variancePct >= 0 ? '+' : '') + pct(variancePct) + '</span></div>' +
+        '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md whitespace-nowrap">' + esc(labels.targetBadge) + '</span></div>' +
         '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.salesTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.mtd_sales) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.salesSub) + '</p></div>' +
 
       '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg></div>' +
-        '<span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">' + esc(labels.targetBadge) + '</span></div>' +
+        '<span class="text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap ' + vbadge(variancePct) + '">AR: ' + (variancePct >= 0 ? '+' : '') + pct(variancePct) + '</span></div>' +
         '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.targetTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.total_target) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.targetSub) + '</p></div>' +
 
       '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9"></path><polyline points="15 3 21 3 21 9"></polyline></svg></div>' +
-        '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + vbadge(lyPct) + '">' + (lyPct >= 0 ? '+' : '') + pct(lyPct) + '</span></div>' +
+        '<span class="text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap ' + vbadge(lyPct) + '">GR: ' + (lyPct >= 0 ? '+' : '') + pct(lyPct) + '</span></div>' +
         '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.lyTitle) + '</h3><p class="' + valueClass + '">' + peso(sl.last_year_net) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.lySub) + '</p></div>' +
 
       '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></div>' +
-        '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + badge(wastagePct, [3, 1.5]) + '">' + pct(wastagePct, 2) + '</span></div>' +
+        '<span class="text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap ' + badge(wastagePct, [3, 1.5]) + '">' + pct(wastagePct, 2) + '</span></div>' +
         '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.wastageTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.wastage_amount) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.wastageSub) + '</p></div>' +
 
       '<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition-all min-w-0">' +
         '<div class="flex items-center justify-between mb-3"><div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center"><span class="text-2xl font-bold leading-none">\u20B1</span></div>' +
-        '<span class="text-xs font-medium px-2 py-0.5 rounded-md ' + badge(discPct, [5, 2]) + '">' + pct(discPct, 2) + '</span></div>' +
+        '<span class="text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap ' + badge(discPct, [5, 2]) + '">' + pct(discPct, 2) + '</span></div>' +
         '<h3 class="text-xs font-medium text-slate-500 mb-1">' + esc(labels.discountTitle) + '</h3><p class="' + valueClass + '">' + peso(ov.discount_amount) + '</p><p class="text-xs text-slate-400 mt-1">' + esc(labels.discountSub) + '</p></div>'
     );
   }
