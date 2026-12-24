@@ -13091,7 +13091,6 @@ def store_manager_data_export():
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     )
 
-
 @views.route('/store-manager/daily-ending-inventory/save', methods=['POST'])
 @login_required
 def save_daily_ending_inventory():
@@ -13208,7 +13207,7 @@ def save_daily_ending_inventory():
             'trans_out_qty', 'wastage_qty', 'csi_qty', 'quantity_sold',
             'ending_d5_qty', 'ending_d4_qty', 'ending_d3_qty', 'remarks',
         ]
-        numeric_fields = [field for field in editable_fields if field != 'remarks']
+        numeric_fields = [field for field in editable_fields if field not in ('remarks', 'quantity_sold')]
         for item_data in items_data:
             item_id = item_data.get('item_id')
             item = DailyEndingInventoryItem.query.get(item_id)
@@ -13220,10 +13219,10 @@ def save_daily_ending_inventory():
                         'beginning_qty' in item_data
                         and _is_invensync_admin_unlocked(admin_unlock_scope, item.id, 'beginning_qty')
                     ):
-                        item.beginning_qty = int(item_data.get('beginning_qty', 0))
+                        item.beginning_qty = int(item_data.get('beginning_qty') or 0)
                     for field in numeric_fields:
                         if field in item_data and _is_invensync_admin_unlocked(admin_unlock_scope, item.id, field):
-                            setattr(item, field, int(item_data.get(field, 0)))
+                            setattr(item, field, int(item_data.get(field) or 0))
                     if (
                         'quantity_sold' in item_data
                         and _is_invensync_admin_unlocked(admin_unlock_scope, item.id, 'quantity_sold')
@@ -13239,20 +13238,20 @@ def save_daily_ending_inventory():
                     continue
 
                 if allow_beginning_qty_update and 'beginning_qty' in item_data:
-                    item.beginning_qty = int(item_data.get('beginning_qty', 0))
-                item.delivery_qty = int(item_data.get('delivery_qty', 0))
-                item.trans_in_qty = int(item_data.get('trans_in_qty', 0))
-                item.bo_qty = int(item_data.get('bo_qty', 0))
-                item.adv_del_qty = int(item_data.get('adv_del_qty', 0))
-                item.starlink_sold_qty = int(item_data.get('starlink_sold_qty', 0))
-                item.trans_out_qty = int(item_data.get('trans_out_qty', 0))
-                item.wastage_qty = int(item_data.get('wastage_qty', 0))
-                item.csi_qty = int(item_data.get('csi_qty', 0))
+                    item.beginning_qty = int(item_data.get('beginning_qty') or 0)
+                item.delivery_qty = int(item_data.get('delivery_qty') or 0)
+                item.trans_in_qty = int(item_data.get('trans_in_qty') or 0)
+                item.bo_qty = int(item_data.get('bo_qty') or 0)
+                item.adv_del_qty = int(item_data.get('adv_del_qty') or 0)
+                item.starlink_sold_qty = int(item_data.get('starlink_sold_qty') or 0)
+                item.trans_out_qty = int(item_data.get('trans_out_qty') or 0)
+                item.wastage_qty = int(item_data.get('wastage_qty') or 0)
+                item.csi_qty = int(item_data.get('csi_qty') or 0)
                 raw_sold = item_data.get('quantity_sold', 0)
                 item.quantity_sold = None if raw_sold in (None, '', 0, '0') else int(raw_sold)
-                item.ending_d5_qty = int(item_data.get('ending_d5_qty', 0))
-                item.ending_d4_qty = int(item_data.get('ending_d4_qty', 0))
-                item.ending_d3_qty = int(item_data.get('ending_d3_qty', 0))
+                item.ending_d5_qty = int(item_data.get('ending_d5_qty') or 0)
+                item.ending_d4_qty = int(item_data.get('ending_d4_qty') or 0)
+                item.ending_d3_qty = int(item_data.get('ending_d3_qty') or 0)
                 item.pre_end_qty = int(item_data.get('pre_end_qty') or 0)
                 can_edit_adq = (
                     'adq_qty' in effective_config_data.get('editable_columns', [])
@@ -13322,8 +13321,6 @@ def save_daily_ending_inventory():
     except Exception as e:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
-
-
 @views.route('/store-manager/daily-ending-inventory/save-forecast', methods=['POST'])
 @login_required
 def save_daily_ending_inventory_forecast():
