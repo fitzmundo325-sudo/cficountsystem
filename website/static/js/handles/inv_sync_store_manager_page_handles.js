@@ -4472,11 +4472,7 @@ function toggleFullscreen() {
 	let isHidden = modal.classList.contains('hidden');
 
 	if (isHidden) {
-		try {
-			if (typeof postMessageToParent === 'function') {
-				postMessageToParent("function:overRideFullscreen:true");
-			}
-		} catch (_) {}
+		postMessageToParent("function:overRideFullscreen:true");
 		updateFullscreenContent();
 
 		modal.classList.remove('hidden');
@@ -4493,11 +4489,7 @@ function toggleFullscreen() {
 			observeRowVisibility(document.getElementById('fullscreen-scroll-container'), document.getElementById('modal-content'));
 		}, 100);
 	} else {
-		try {
-			if (typeof postMessageToParent === 'function') {
-				postMessageToParent("function:overRideFullscreen");
-			}
-		} catch (_) {}
+		postMessageToParent("function:overRideFullscreen");
 		modal.classList.add('hidden');
 		document.body.classList.remove('invensync-fullscreen-active');
 		document.documentElement.classList.remove('invensync-fullscreen-active');
