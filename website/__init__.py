@@ -22,7 +22,7 @@ cache = Cache()
 
 DB_NAME = "database.db"
 
-ALLOW_SQLITE_FAILOVER = os.environ.get('CM_ALLOW_SQLITE_FAILOVER', '').strip().lower() in ('1', 'true', 'yes', 'on')
+ALLOW_SQLITE_FAILOVER = True
 DB_CONNECT_RETRIES = 2
 DB_RETRY_DELAY = 1
 
@@ -158,20 +158,13 @@ def mysql_is_reachable(uri):
 def resolve_database():
     mysql_uri = get_mysql_uri()
     if mysql_uri is None:
-        log.warning(
-            'CM_MYSQL_HOST is not set; using SQLite database %s.',
-            os.environ.get('CM_APP_DB_NAME', DB_NAME),
-        )
         return get_sqlite_uri(), 'sqlite'
     if mysql_is_reachable(mysql_uri):
         return mysql_uri, 'mysql'
     if ALLOW_SQLITE_FAILOVER:
         log.error('MySQL unreachable, FALLING BACK TO SQLITE. Data written now will not reach MySQL.')
         return get_sqlite_uri(), 'sqlite'
-    raise RuntimeError(
-        'MySQL is unreachable. Startup stopped to avoid using a different database; '
-        'set CM_ALLOW_SQLITE_FAILOVER=true only if SQLite fallback is intended.'
-    )
+    raise RuntimeError('MySQL is unreachable and SQLite failover is disabled.')
 
 
 def create_app():
@@ -249,8 +242,7 @@ def create_app():
     with app.app_context():
         db.create_all()
         _ensure_taf_transfer_live_lock_columns()
-        from .audit import setup_audit_chain
-        setup_audit_chain()
+        # _ensure_audit_chain_head_table()
         
         if not configured_secret_key:
             stored_secret = SystemSecret.query.order_by(SystemSecret.id.asc()).first()

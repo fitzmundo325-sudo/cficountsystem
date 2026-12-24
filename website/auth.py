@@ -4,7 +4,6 @@ from .audit import log_audit_event
 from werkzeug.security import check_password_hash
 from flask_login import login_user, logout_user, login_required, current_user
 from datetime import datetime, date, timezone
-from sqlalchemy import func
 
 auth = Blueprint('auth', __name__)
 
@@ -12,7 +11,7 @@ auth = Blueprint('auth', __name__)
 @auth.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = (request.form.get('username') or '').strip()
+        username = request.form.get('username')
         password = request.form.get('password')
         selected_date_raw = request.form.get('date-selector')
 
@@ -23,7 +22,7 @@ def login():
             except ValueError:
                 selected_date = date.today()
 
-        user = User.query.filter(func.lower(User.username) == username.lower()).first() if username else None
+        user = User.query.filter_by(username=username).first()
         if user:
             if check_password_hash(user.password, password):
                 flash('Logged in successfully!', category='success')
