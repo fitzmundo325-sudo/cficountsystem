@@ -338,6 +338,18 @@ function showTAF_CSStoreUser(elm){
 
 
 
+function showCSIStoreUser(elm){
+	activate(elm);
+
+	let page = open_modal("/store-manager/charge_slip_history_v2", 'modal_on_container,no_close_button,page_containment', _('general_container'));
+	closeAllPages(page,false);
+	hideDashboardContents(true);
+	
+}
+
+
+
+
 function showHelpPage(elm){
 	activate(elm);
 
