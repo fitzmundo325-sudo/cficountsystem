@@ -425,6 +425,7 @@
   }
 </style>
 
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/skeleton_style.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/invensync_excel_grid.css') }}?v=20261208-3">
 
@@ -1192,8 +1193,8 @@
             <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
           </svg><span>Exit Fullscreen</span>
         </button>
-        <button data-save-inventory type="button" onclick="saveAll()" disabled
-          class="px-4 py-2 bg-sky-600 text-white text-sm font-semibold rounded-lg hover:bg-sky-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300"
+        <button data-save-inventory type="button" onclick='_("save-inventory-btn").click();' disabled
+          class="px-4 py-2 bg-sky-600 text-white text-sm font-semibold rounded-lg hover:bg-sky-700 transition-colors disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300 fancy_button"
           data-visible-when="not:is_view_only">Save</button>
       </div>
     </div>
