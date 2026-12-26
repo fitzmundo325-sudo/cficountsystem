@@ -213,5 +213,7 @@
     history: {{ url_for('views.store_manager_charge_slip_history')|tojson }}
   };
 </script>
-<script defer src="{{ url_for('static', filename='js/handles/charge_slip_handles.js') }}"></script>
+<script defer src="{{ url_for('static', 
+filename='js/handles/charge_slip_handles.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/modalizer.js') }}"></script>
 {% endblock %}
