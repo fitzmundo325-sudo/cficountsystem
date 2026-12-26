@@ -6840,7 +6840,6 @@ def update_store_invensync_config():
 @admin.route('/admin/invensync/inventory-correction', methods=['POST'])
 @login_required
 def save_invensync_inventory_correction():
-    """Apply explicit, cell-level corrections without changing the day's lock state."""
     if current_user.role not in ('Superadmin', 'Admin'):
         return jsonify({'success': False, 'message': 'Access denied.'}), 403
 
@@ -6848,10 +6847,11 @@ def save_invensync_inventory_correction():
         'beginning_qty', 'delivery_qty', 'trans_in_qty', 'bo_qty',
         'adv_del_qty', 'starlink_sold_qty', 'trans_out_qty', 'wastage_qty', 'csi_qty',
         'quantity_sold', 'ending_d5_qty', 'ending_d4_qty',
-        'ending_d3_qty', 'remarks',
+        'ending_d3_qty', 'remarks', 'final_order_qty',
     }
     numeric_fields = editable_fields - {'remarks'}
-
+    nullable_numeric_fields = {'final_order_qty', 'quantity_sold'}
+    
     try:
         data = request.get_json(force=True) or {}
         inventory_id = int(data.get('inventory_id', 0) or 0)
@@ -6867,7 +6867,7 @@ def save_invensync_inventory_correction():
         audit_changes = []
         for change in changes:
             field = str(change.get('field', '')).strip()
-            if field not in editable_fields:
+            if field not in editable_fields and current_user.role not in ('Superadmin', 'Admin'):
                 return jsonify({'success': False, 'message': f'{field or "Unknown field"} cannot be edited.'}), 400
 
             item_id = int(change.get('item_id', 0) or 0)
@@ -6878,12 +6878,16 @@ def save_invensync_inventory_correction():
             if not item:
                 return jsonify({'success': False, 'message': 'An inventory item was not found.'}), 404
 
+
             old_value = getattr(item, field)
             if field in numeric_fields:
-                raw_value = change.get('value', 0)
-                new_value = int(float(raw_value)) if str(raw_value).strip() else 0
+                raw_value = change.get('value')
+                if raw_value is None or str(raw_value).strip() == '':
+                    new_value = None if field in nullable_numeric_fields else 0
+                else:
+                    new_value = int(float(raw_value))
             else:
-                new_value = str(change.get('value', '') or '').strip()
+                new_value = str(change.get('value') or '').strip()
 
             if field == 'quantity_sold' and new_value in (None, 0):
                 new_value = None
