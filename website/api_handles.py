@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 from flask import Blueprint, render_template, request, flash, jsonify, Flask, url_for, session, current_app, send_from_directory, Response
 from flask_login import login_required, current_user
-from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract, bindparam
+from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract, bindparam, select
 
 from datetime import date as _date, datetime as _dt, timedelta as _timedelta
 from types import SimpleNamespace
@@ -16,6 +16,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from collections import OrderedDict
 
 import random, string, requests, threading
+from math import ceil
 import pytz
 from werkzeug.utils import secure_filename
 from decimal import Decimal
@@ -113,7 +114,8 @@ from .views import (
     _build_wow_area_comparison,
     
     
-    _sync_taf_wastage_inventory_for_store_date
+    _sync_taf_wastage_inventory_for_store_date,
+    _sync_taf_csi_inventory_for_store_date
 
     
     
@@ -171,6 +173,14 @@ def _is_grand_total_product_name(product_name):
 
 def _normalize_product_text(value):
     return re.sub(r'[^a-z0-9]+', '', str(value or '').strip().lower())
+
+
+def _parse_float(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
 
 
 
@@ -4595,7 +4605,7 @@ def _serialize_product_row(product, inv_item):
 @api_handles.route('/get_invensync_detail_data', methods=['GET','POST'])
 @login_required
 def get_invensync_detail_data():
-    """Fetch all data needed to render the InvenSync per-store/date detail page (v2)."""
+
     if current_user.role not in ['Store Manager', 'Inventory Staff', 'Cluster Manager', 'Admin', 'Superadmin', 'Auditor', 'Area Manager', 'Operations Manager']:
         return {'type': 'error', 'message': 'Access denied.'}
 
@@ -10465,6 +10475,149 @@ def store_manager_charge_slip_submit():
     action_word = 'updated' if existing else 'submitted'
     return {'type': 'success', 'message': f'Charge Slip {action_word} successfully! Control No: {control_no}'}
 
+
+
+# CS History =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+CS_PER_PAGE = 50
+
+@api_handles.route('/store_manager_charge_slip_history_data', methods=['POST'])
+@login_required
+def store_manager_charge_slip_history_data():
+    role, store, error = _charge_slip_scope()
+    if error:
+        return _charge_slip_error(error)
+
+    can_manage = role in CS_OVERRIDE_ROLES
+    show_all = can_manage and request.form.get('all_stores') == '1'
+    export = can_manage and request.form.get('export') == '1'
+    search = str(request.form.get('search', '') or '').strip()
+    try:
+        page = max(int(request.form.get('page') or request.args.get('page') or 1), 1)
+    except (ValueError, TypeError):
+        page = 1
+
+    query = TafTransfer.query.filter(TafTransfer.transaction_type == 'Charge Slip')
+    if not show_all:
+        query = query.filter(TafTransfer.store_id == store.id)
+    if search:
+        like = f'%{search}%'
+        query = query.filter(or_(
+            TafTransfer.control_no.ilike(like),
+            TafTransfer.customer_name.ilike(like),
+            func.coalesce(TafTransfer.charge_type, 'Charge').ilike(like),
+            func.coalesce(TafTransfer.status, 'Pending').ilike(like),
+            cast(TafTransfer.transaction_date, String).like(like),
+            TafTransfer.store.has(Store.name.ilike(like)),
+            TafTransfer.validator.has(or_(User.full_name.ilike(like), User.username.ilike(like))),
+            TafTransfer.items.any(or_(TafTransferItem.item_name.ilike(like), TafTransferItem.remarks.ilike(like))),
+        ))
+
+    item_count = (
+        select(func.count(TafTransferItem.id))
+        .where(TafTransferItem.transfer_id == TafTransfer.id)
+        .correlate(TafTransfer)
+        .scalar_subquery()
+    )
+    store_name = select(Store.name).where(Store.id == TafTransfer.store_id).correlate(TafTransfer).scalar_subquery()
+    sort_columns = {
+        'date': TafTransfer.transaction_date,
+        'store': store_name,
+        'control_no': TafTransfer.control_no,
+        'name': TafTransfer.customer_name,
+        'type': TafTransfer.charge_type,
+        'items': item_count,
+        'subtotal': TafTransfer.grand_total,
+        'discount': TafTransfer.discount_percent,
+        'net': TafTransfer.net_total,
+        'status': TafTransfer.status,
+    }
+    order_by = request.form.get('order_by') if request.form.get('order_by') in sort_columns else 'date'
+    ascending = request.form.get('sort') == 'asc'
+    column = sort_columns[order_by]
+    ordering = [column.asc() if ascending else column.desc()]
+    if order_by == 'date':
+        ordering.append(TafTransfer.created_at.asc() if ascending else TafTransfer.created_at.desc())
+    else:
+        ordering.append(TafTransfer.transaction_date.desc())
+    ordering.append(TafTransfer.id.desc())
+
+    total = query.count()
+    total_pages = max(ceil(total / CS_PER_PAGE), 1)
+    page = min(page, total_pages)
+    query = query.options(
+        selectinload(TafTransfer.items),
+        selectinload(TafTransfer.store),
+        selectinload(TafTransfer.validator),
+    ).order_by(*ordering)
+    if not export:
+        query = query.offset((page - 1) * CS_PER_PAGE).limit(CS_PER_PAGE)
+
+    finalized = {}
+    records = []
+    for slip in query.all():
+        day = (slip.store_id, slip.transaction_date)
+        if day not in finalized:
+            finalized[day] = _is_operational_day_finalized(*day)
+
+        validator = slip.validator
+        if validator:
+            validator_name = validator.full_name or validator.username or f'User #{slip.validated_by}'
+        else:
+            validator_name = f'User #{slip.validated_by}' if slip.validated_by else ''
+
+        status = slip.status or 'Pending'
+        slip_date = slip.transaction_date
+        records.append({
+            'id': slip.id,
+            'store_id': slip.store_id,
+            'store_name': slip.store.name if slip.store else store.name,
+            'own_store': slip.store_id == store.id,
+            'date': slip_date.strftime('%Y-%m-%d') if slip_date else '',
+            'date_label': slip_date.strftime('%b %d, %Y') if slip_date else '',
+            'month': slip_date.strftime('%B') if slip_date else '',
+            'control_no': slip.control_no or '',
+            'customer_name': slip.customer_name or '',
+            'charge_type': slip.charge_type or 'Charge',
+            'grand_total': float(slip.grand_total or 0),
+            'discount_percent': float(slip.discount_percent or 0),
+            'net_total': float(slip.net_total or 0),
+            'status': status,
+            'validated_by_name': validator_name,
+            'validated_at_str': slip.validated_at.strftime('%b %d, %Y %I:%M %p') if slip.validated_at else '',
+            'can_edit': can_manage or (status == 'Pending' and not finalized[day]),
+            'items': [{
+                'id': item.id,
+                'item_name': item.item_name,
+                'quantity': item.quantity or 0,
+                'unit_cost': float(item.unit_cost or 0),
+                'remarks': item.remarks or '',
+            } for item in sorted(slip.items, key=lambda entry: entry.id)],
+        })
+
+    response = {
+        'type': 'success',
+        'search': search,
+        'records': records,
+        'current_page': page,
+        'total_pages': total_pages,
+        'total_results': total,
+    }
+
+    if request.form.get('with_lookups') == '1':
+        response.update({
+            'store_id': store.id,
+            'store_name': store.name,
+            'can_manage': can_manage,
+            'product_names': [],
+            'product_prices': {},
+            'stores': [],
+        })
+        if can_manage:
+            response['product_names'], response['product_prices'] = _charge_slip_products(store)
+            response['stores'] = [{'id': row.id, 'name': row.name} for row in Store.query.order_by(Store.name.asc()).all()]
+
+    return response
 
 
 # Delivery v2 ====================

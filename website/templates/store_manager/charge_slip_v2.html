@@ -61,7 +61,7 @@
       </div>
       <div id="edit-mode-indicator" class="hidden flex items-center gap-2 mb-2.5">
         <span class="px-2.5 py-1 text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300 rounded-md">EDITING CHARGE SLIP (PENDING)</span>
-        <a href="{{ url_for('views.store_manager_charge_slip_history') }}" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors">Cancel Edit</a>
+        <a href="{{ url_for('views.charge_slip_history_v2_page') }}" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors">Cancel Edit</a>
       </div>
       <div id="view-mode-indicator" class="hidden flex items-center gap-2 mb-2.5">
         <a id="view-edit-link" href="#" class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-md hover:bg-amber-200 transition-colors shadow-xs" title="Edit Charge Slip">
@@ -210,7 +210,7 @@
     data: '/apis/store_manager_charge_slip_form',
     submit: '/apis/store_manager_charge_slip_submit',
     page: {{ url_for('views.charge_slip_v2_page')|tojson }},
-    history: {{ url_for('views.store_manager_charge_slip_history')|tojson }}
+    history: {{ url_for('views.charge_slip_history_v2_page')|tojson }}
   };
 </script>
 <script defer src="{{ url_for('static', 
