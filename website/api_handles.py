@@ -112,6 +112,11 @@ from .views import (
     _build_wow_cluster_comparison,
     _build_wow_area_comparison,
     
+    
+    _sync_taf_wastage_inventory_for_store_date
+
+    
+    
 )
 
 from .admin import (
@@ -167,6 +172,13 @@ def _is_grand_total_product_name(product_name):
 def _normalize_product_text(value):
     return re.sub(r'[^a-z0-9]+', '', str(value or '').strip().lower())
 
+
+
+def _parse_int(value, default=0):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
 
 
 
@@ -7867,7 +7879,6 @@ def api_admin_dashboard_data(scope_cluster_ids=None, cluster_name_label='All Clu
         _classify_store_status,
         _format_header_date,
         _get_store_scope_from_request,
-        _parse_iso_date,
         _apply_taf_wastage_amounts,
         _build_top_products_from_reports,
         _get_dashboard_effective_today,
@@ -10183,6 +10194,276 @@ def store_manager_taf_submit():
         'taf_date': taf_date.strftime('%Y-%m-%d'),
         'control_no': control_no,
     }
+
+
+
+# Store Manager - Charge Slip =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+
+CS_ROLES = ('Store Manager', 'Inventory Staff')
+CS_OVERRIDE_ROLES = ('Inventory Staff', 'Admin', 'Superadmin')
+
+def _charge_slip_scope():
+    role = str(getattr(current_user, 'role', '') or '').strip()
+    if role not in CS_ROLES:
+        return role, None, 'Access denied. Only Store Managers or Inventory Staff can access Charge Slip.'
+    store = _resolve_store_for_store_scope_user()
+    if not store:
+        return role, None, 'You are not assigned to any store yet.'
+    return role, store, None
+
+
+def _charge_slip_error(message):
+    return {'type': 'error', 'message': message}
+
+
+@api_handles.route('/store_manager_charge_slip_form', methods=['GET'])
+@login_required
+def store_manager_charge_slip_form():
+    role, store, error = _charge_slip_scope()
+    if error:
+        return _charge_slip_error(error)
+
+    today_date = date.today()
+    selected_date = min(_parse_iso_date(request.args.get('date')) or today_date, today_date + timedelta(days=1))
+
+    product_rows = (
+        ProductMaster.query
+        .with_entities(ProductMaster.description, ProductMaster.sp_p, ProductMaster.sp_np, ProductMaster.tp)
+        .order_by(ProductMaster.description.asc())
+        .all()
+    )
+    product_names = []
+    product_prices = {}
+    for row in product_rows:
+        name = str(getattr(row, 'description', '') or '').strip()
+        if not name:
+            continue
+        price = Store.price_for_product(row, store.store_group) or getattr(row, 'tp', 0.0)
+        product_names.append(name)
+        product_prices[name] = float(price or 0.0)
+
+    edit_id = _parse_int(request.args.get('edit_id'), default=0)
+    view_id = _parse_int(request.args.get('view_id'), default=0)
+    slip = None
+    mode = 'new'
+    warning = None
+
+    if edit_id or view_id:
+        slip = TafTransfer.query.filter_by(
+            id=edit_id or view_id, store_id=store.id, transaction_type='Charge Slip'
+        ).first()
+        if not slip:
+            warning = 'Charge Slip record not found.'
+        elif not edit_id:
+            mode = 'view'
+        elif role not in CS_OVERRIDE_ROLES and _is_operational_day_finalized(store.id, slip.transaction_date):
+            mode = 'view'
+            warning = 'This Charge Slip is locked for Store Managers because End of Day has been finalized.'
+        elif role not in CS_OVERRIDE_ROLES and (slip.status or '').strip() != 'Pending':
+            mode = 'view'
+            warning = 'This Charge Slip is no longer pending and cannot be edited by Store Managers.'
+        else:
+            mode = 'edit'
+
+    slip_data = None
+    if slip:
+        items = TafTransferItem.query.filter_by(transfer_id=slip.id).order_by(TafTransferItem.id.asc()).all()
+        slip_data = {
+            'id': slip.id,
+            'date': slip.transaction_date.strftime('%Y-%m-%d') if slip.transaction_date else '',
+            'control_no': slip.control_no or '',
+            'customer_name': slip.customer_name or '',
+            'charge_type': slip.charge_type or 'Charge',
+            'discount_percent': float(slip.discount_percent or 0),
+            'prepared_by_name': slip.prepared_by_name or '',
+            'approved_by_name': slip.approved_by_name or '',
+            'received_by_name': slip.received_by_name or '',
+            'remarks': next((item.remarks for item in items if item.remarks), ''),
+            'items': [{
+                'item_name': item.item_name,
+                'quantity': item.quantity,
+                'unit_cost': float(item.unit_cost or 0),
+            } for item in items],
+        }
+
+    return {
+        'type': 'success',
+        'store_name': store.name,
+        'selected_date': selected_date.strftime('%Y-%m-%d'),
+        'prepared_by_default': current_user.full_name or current_user.username or '',
+        'product_names': product_names,
+        'product_prices': product_prices,
+        'mode': mode,
+        'warning': warning,
+        'slip': slip_data,
+    }
+
+
+@api_handles.route('/store_manager_charge_slip_submit', methods=['POST'])
+@login_required
+def store_manager_charge_slip_submit():
+    role, store, error = _charge_slip_scope()
+    if error:
+        return _charge_slip_error(error)
+
+    can_override = role in CS_OVERRIDE_ROLES
+    today_date = date.today()
+    taf_date = _parse_iso_date(request.form.get('taf_date')) or today_date
+    if taf_date > today_date:
+        return _charge_slip_error('Transaction date cannot be in the future.')
+
+    edit_id = _parse_int(request.form.get('edit_id'), default=0)
+    existing = None
+    if edit_id:
+        existing = TafTransfer.query.filter_by(id=edit_id, store_id=store.id, transaction_type='Charge Slip').first()
+        if not existing:
+            return _charge_slip_error('Charge Slip record not found for editing.')
+        if not can_override and _is_operational_day_finalized(store.id, existing.transaction_date):
+            return _charge_slip_error(
+                f'End of Day for {existing.transaction_date.strftime("%b %d, %Y")} has been finalized. '
+                f'Charge Slips on this date are locked for Store Managers. Contact Inventory Staff or Admin to edit.'
+            )
+        if not can_override and (existing.status or '').strip() != 'Pending':
+            return _charge_slip_error('Only Pending Charge Slips can be edited.')
+
+    if not can_override and _is_operational_day_finalized(store.id, taf_date):
+        return _charge_slip_error(f'End of Day for {taf_date.strftime("%b %d, %Y")} has been finalized.')
+
+    customer_name = str(request.form.get('customer_name', '') or '').strip()
+    charge_type = str(request.form.get('charge_type', 'Charge') or '').strip()
+    prepared_by_name = (str(request.form.get('prepared_by_name', '') or '').strip()
+                        or str(current_user.full_name or current_user.username or '').strip())
+    approved_by_name = str(request.form.get('approved_by_name', '') or '').strip()
+    received_by_name = str(request.form.get('received_by_name', '') or '').strip()
+    control_no = str(request.form.get('control_no', '') or '').strip()
+    discount_percent = _parse_float(request.form.get('discount_percent', 0.0), default=0.0)
+
+    if not customer_name:
+        return _charge_slip_error('Name is required for Charge Slip.')
+    if charge_type not in ('Charge', 'Spoilage'):
+        return _charge_slip_error('Invalid Charge Slip type.')
+    if not 0 <= discount_percent <= 100:
+        return _charge_slip_error('Discount must be between 0 and 100.')
+    if not approved_by_name:
+        return _charge_slip_error('Approved By is required.')
+    if not received_by_name:
+        return _charge_slip_error('Received By is required.')
+
+    item_names = request.form.getlist('item_name[]')
+    unit_costs = request.form.getlist('unit_cost[]')
+    quantities = request.form.getlist('qty[]')
+    remarks_list = request.form.getlist('remarks[]')
+    row_count = max(len(item_names), len(unit_costs), len(quantities), len(remarks_list))
+
+    parsed_items = []
+    for idx in range(row_count):
+        raw_unit_cost = unit_costs[idx] if idx < len(unit_costs) else ''
+        raw_quantity = quantities[idx] if idx < len(quantities) else ''
+        item_name = str(item_names[idx] if idx < len(item_names) else '').strip()
+        remarks = str(remarks_list[idx] if idx < len(remarks_list) else '').strip()
+        unit_cost = _parse_float(raw_unit_cost, default=0.0)
+        quantity = _parse_int(raw_quantity, default=0)
+
+        if not item_name and not str(raw_unit_cost).strip() and not str(raw_quantity).strip():
+            continue
+        if not item_name:
+            return _charge_slip_error(f'Particular / Item Name is required on row {idx + 1}.')
+        if quantity <= 0:
+            return _charge_slip_error(f'Unit / Qty must be greater than 0 on row {idx + 1}.')
+        if unit_cost < 0:
+            return _charge_slip_error(f'Price cannot be negative on row {idx + 1}.')
+
+        parsed_items.append({
+            'item_name': item_name,
+            'unit_cost': float(unit_cost),
+            'quantity': int(quantity),
+            'line_total': float(unit_cost * quantity),
+            'remarks': remarks or None,
+        })
+
+    if not parsed_items:
+        return _charge_slip_error('Please add at least one item before submitting the Charge Slip.')
+    if not control_no:
+        return _charge_slip_error('Control Number is required.')
+
+    conflict_query = TafTransfer.query.filter(TafTransfer.control_no == control_no)
+    if existing:
+        conflict_query = conflict_query.filter(TafTransfer.id != existing.id)
+    if conflict_query.first():
+        return _charge_slip_error(f'Control Number "{control_no}" already exists. Please enter a unique control number.')
+
+    grand_total = float(sum(item['line_total'] for item in parsed_items))
+    net_total = grand_total - grand_total * (discount_percent / 100.0)
+
+    try:
+        sync_targets = set()
+        if existing:
+            sync_targets.add((existing.transaction_date, existing.charge_type == 'Spoilage'))
+            TafTransferItem.query.filter_by(transfer_id=existing.id).delete()
+            record = existing
+        else:
+            record = TafTransfer(
+                store_id=store.id,
+                transaction_type='Charge Slip',
+                transfer_from=store.name,
+                transfer_to='Charge Slip',
+                status='Pending',
+                submitted_by=current_user.id,
+            )
+
+        record.transaction_date = taf_date
+        record.control_no = control_no
+        record.customer_name = customer_name
+        record.charge_type = charge_type
+        record.prepared_by_name = prepared_by_name
+        record.approved_by_name = approved_by_name
+        record.received_by_name = received_by_name
+        record.discount_percent = discount_percent
+        record.grand_total = grand_total
+        record.net_total = net_total
+        db.session.add(record)
+        db.session.flush()
+
+        for item in parsed_items:
+            db.session.add(TafTransferItem(transfer_id=record.id, **item))
+        db.session.flush()
+
+        sync_targets.add((taf_date, charge_type == 'Spoilage'))
+        for sync_date, is_spoilage in sync_targets:
+            if is_spoilage:
+                _sync_taf_wastage_inventory_for_store_date(store, sync_date)
+            else:
+                _sync_taf_csi_inventory_for_store_date(store, sync_date)
+
+        try:
+            log_audit_event(
+                action='taf.charge_slip.update' if existing else 'taf.charge_slip.submit',
+                entity_type='TafTransfer',
+                entity_id=record.id,
+                reason='Store manager saved Charge Slip.',
+                details={
+                    'store_id': store.id,
+                    'transaction_date': taf_date.strftime('%Y-%m-%d'),
+                    'control_no': control_no,
+                    'customer_name': customer_name,
+                    'charge_type': charge_type,
+                    'grand_total': round(grand_total, 2),
+                    'discount_percent': discount_percent,
+                    'net_total': round(net_total, 2),
+                },
+            )
+        except Exception:
+            current_app.logger.exception('Audit log failed for Charge Slip')
+
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('Error saving Charge Slip: %s', str(exc))
+        return _charge_slip_error('Error saving Charge Slip. Please try again.')
+
+    action_word = 'updated' if existing else 'submitted'
+    return {'type': 'success', 'message': f'Charge Slip {action_word} successfully! Control No: {control_no}'}
 
 
 
