@@ -32,7 +32,6 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from flask_login import login_required, current_user
 from sqlalchemy import or_, cast, String, func, case
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, create_engine
 import pandas as pd
 from datetime import datetime, timedelta, date
 from decimal import Decimal
@@ -42,7 +41,6 @@ import re
 import json
 import math
 import io
-import tempfile
 from difflib import SequenceMatcher
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -3461,167 +3459,6 @@ def settings():
         clear_options=_CLEAR_DATA_OPTIONS,
         counts=counts,
     )
-
-
-@admin.route('/admin/settings/export-database.db', methods=['GET'])
-@login_required
-def export_database_db():
-    if current_user.role not in ('Superadmin', 'Admin'):
-        flash('Access denied. Only Admin or Superadmin can export the database.', category='error')
-        return redirect(url_for('admin.settings'))
-
-    source_engine = db.engine
-    target_file = tempfile.NamedTemporaryFile(prefix='cficount-export-', suffix='.db', delete=False)
-    target_path = target_file.name
-    target_file.close()
-    target_engine = None
-    try:
-        log_audit_event(
-            action='admin.database.export.sqlite',
-            entity_type='Database',
-            details={'format': 'sqlite-db', 'backend': current_app.config.get('DB_BACKEND')},
-        )
-        db.session.commit()
-
-        target_engine = create_engine(f'sqlite:///{target_path}')
-        db.metadata.create_all(target_engine)
-        warnings = []
-
-        with source_engine.connect() as source_connection, target_engine.connect() as target_connection:
-            source_raw = source_connection.connection.driver_connection
-            target_raw = target_connection.connection.driver_connection
-            target_cursor = target_raw.cursor()
-            target_cursor.execute('PRAGMA foreign_keys = OFF')
-            for table in db.metadata.sorted_tables:
-                source_cursor = source_raw.cursor()
-                target_preparer = target_engine.dialect.identifier_preparer
-                table_sql = target_preparer.quote(table.name)
-                source_table_sql = source_engine.dialect.identifier_preparer.quote(table.name)
-                source_cursor.execute(f'SELECT * FROM {source_table_sql} LIMIT 0')
-                source_column_names = [description[0] for description in source_cursor.description]
-                target_columns = [column for column in table.columns if column.name in source_column_names]
-                source_indexes = [source_column_names.index(column.name) for column in target_columns]
-                column_sql = ', '.join(target_preparer.quote(column.name) for column in target_columns)
-                placeholders = ', '.join('?' for _ in target_columns)
-                insert_sql = f'INSERT INTO {table_sql} ({column_sql}) VALUES ({placeholders})'
-
-                def normalize_value(value):
-                    if isinstance(value, (datetime, date)):
-                        return value.isoformat(sep=' ') if isinstance(value, datetime) else value.isoformat()
-                    if isinstance(value, Decimal):
-                        return str(value)
-                    if isinstance(value, memoryview):
-                        return value.tobytes()
-                    if isinstance(value, bytearray):
-                        return bytes(value)
-                    return value
-
-                def insert_rows(rows):
-                    if rows:
-                        target_cursor.executemany(
-                            insert_sql,
-                            [
-                                tuple(normalize_value(row[index]) for index in source_indexes)
-                                for row in rows
-                            ],
-                        )
-
-                try:
-                    if source_engine.dialect.name == 'sqlite':
-                        max_rowid = None
-                        try:
-                            source_cursor.execute(f'SELECT max(rowid) FROM {source_table_sql} NOT INDEXED')
-                            max_rowid = source_cursor.fetchone()[0] or 0
-                        except Exception as max_error:
-                            if 'malformed' not in str(max_error).lower():
-                                raise
-
-                        def read_sqlite_range(first_id, last_id):
-                            try:
-                                source_cursor.execute(
-                                    f'SELECT * FROM {source_table_sql} NOT INDEXED WHERE rowid BETWEEN ? AND ?',
-                                    (first_id, last_id),
-                                )
-                                return source_cursor.fetchall(), []
-                            except Exception as range_error:
-                                if 'malformed' not in str(range_error).lower() or first_id == last_id:
-                                    if 'malformed' in str(range_error).lower():
-                                        return [], [first_id]
-                                    raise
-                                middle = (first_id + last_id) // 2
-                                left_rows, left_bad = read_sqlite_range(first_id, middle)
-                                right_rows, right_bad = read_sqlite_range(middle + 1, last_id)
-                                return left_rows + right_rows, left_bad + right_bad
-
-                        if max_rowid is None:
-                            first_unreadable_rowid = None
-                            for rowid in range(1, 10_000_001):
-                                try:
-                                    source_cursor.execute(
-                                        f'SELECT * FROM {source_table_sql} NOT INDEXED WHERE rowid = ?',
-                                        (rowid,),
-                                    )
-                                    row = source_cursor.fetchone()
-                                except Exception as row_error:
-                                    if 'malformed' not in str(row_error).lower():
-                                        raise
-                                    first_unreadable_rowid = rowid
-                                    break
-                                if row is not None:
-                                    insert_rows([row])
-                            if first_unreadable_rowid is not None:
-                                warnings.append(
-                                    f'{table.name}: rows from rowid {first_unreadable_rowid} onward could not be read.'
-                                )
-                        else:
-                            omitted_rowids = []
-                            for first_id in range(1, max_rowid + 1, 1000):
-                                rows, bad_rowids = read_sqlite_range(first_id, min(first_id + 999, max_rowid))
-                                insert_rows(rows)
-                                omitted_rowids.extend(bad_rowids)
-                            if omitted_rowids:
-                                warnings.append(
-                                    f'{table.name}: omitted {len(omitted_rowids)} unreadable row(s) due to corrupt pages.'
-                                )
-                    else:
-                        query = select(table).compile(dialect=source_engine.dialect)
-                        source_cursor.execute(str(query))
-                        while True:
-                            rows = source_cursor.fetchmany(1000)
-                            if not rows:
-                                break
-                            insert_rows(rows)
-                finally:
-                    source_cursor.close()
-
-            if warnings:
-                target_cursor.execute('CREATE TABLE _database_export_warnings (warning TEXT NOT NULL)')
-                target_cursor.executemany(
-                    'INSERT INTO _database_export_warnings (warning) VALUES (?)',
-                    [(warning,) for warning in warnings],
-                )
-            target_raw.commit()
-            target_cursor.close()
-
-        target_engine.dispose()
-        target_engine = None
-        response = send_file(
-            target_path,
-            as_attachment=True,
-            download_name=f'cficount-database-{datetime.now().strftime("%Y%m%d-%H%M%S")}.db',
-            mimetype='application/vnd.sqlite3',
-        )
-        response.call_on_close(lambda: os.path.exists(target_path) and os.remove(target_path))
-        return response
-    except Exception as exc:
-        db.session.rollback()
-        if target_engine is not None:
-            target_engine.dispose()
-        if os.path.exists(target_path):
-            os.remove(target_path)
-        current_app.logger.exception('Unable to create SQLite database export.')
-        flash(f'Unable to export the database: {type(exc).__name__}: {exc}', category='error')
-        return redirect(url_for('admin.settings'))
 
 
 @admin.route('/admin/settings/clear-data', methods=['POST'])
