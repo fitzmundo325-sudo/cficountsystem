@@ -507,7 +507,7 @@ document.addEventListener('keydown', function(e) {
     if (
         e.key === 'F5' ||
         e.keyCode === 116 ||
-        (e.key.toLowerCase() === 'r' && e.ctrlKey)
+        ((e.key || '').toLowerCase() === 'r' && e.ctrlKey)
     ) {
         e.preventDefault();
 

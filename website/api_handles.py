@@ -7,6 +7,7 @@ from difflib import SequenceMatcher
 from flask import Blueprint, render_template, request, flash, jsonify, Flask, url_for, session, current_app, send_from_directory, Response
 from flask_login import login_required, current_user
 from sqlalchemy import asc, desc, distinct, table, func, or_, case, cast, Integer, String, extract, bindparam, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from datetime import date as _date, datetime as _dt, timedelta as _timedelta
 from types import SimpleNamespace
@@ -115,7 +116,9 @@ from .views import (
     
     
     _sync_taf_wastage_inventory_for_store_date,
-    _sync_taf_csi_inventory_for_store_date
+    _sync_taf_csi_inventory_for_store_date,
+    _update_inventory_wastage_on_receive,
+    _update_inventory_trans_quantities
 
     
     
@@ -10197,6 +10200,10 @@ def store_manager_taf_submit():
         db.session.rollback()
         current_app.logger.exception('TAF submit database error for %s %s', transaction_type, control_no)
         return {'type': 'error', 'message': 'Unable to submit this TAF due to a database issue. Please refresh the form and try again.'}
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('TAF submit unexpected error for %s %s', transaction_type, control_no)
+        return {'type': 'error', 'message': 'Unable to submit this TAF due to an unexpected error. Please refresh the form and try again.'}
 
     return {
         'type': 'success',
