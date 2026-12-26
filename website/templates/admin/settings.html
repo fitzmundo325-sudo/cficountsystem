@@ -17,35 +17,6 @@
     <p class="mt-1 text-slate-600">Manage system-level administrative options.</p>
   </section>
 
-  {% if user.role in ('Superadmin', 'Admin') %}
-  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h2 class="text-lg font-bold text-slate-900">Database Export</h2>
-        <p class="mt-1 max-w-3xl text-sm text-slate-600">Download the application data as a SQLite database file (.db).</p>
-        <p class="mt-2 text-xs font-medium text-amber-700">The file includes user password hashes and system secrets. Store it securely. If the source database has damaged rows, the export records omissions in its _database_export_warnings table.</p>
-      </div>
-      <div class="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-        <button id="export-database-button" type="button" data-export-url="{{ url_for('admin.export_database_db') }}" class="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:cursor-wait disabled:opacity-70" aria-busy="false">
-          Export database (.db)
-        </button>
-        <p id="export-database-status" class="text-xs text-rose-700" role="status" aria-live="polite"></p>
-      </div>
-    </div>
-  </section>
-
-  <div id="export-database-modal" class="hidden fixed inset-0 z-[2147483000] flex items-center justify-center bg-slate-950/50 px-4" role="dialog" aria-modal="true" aria-labelledby="export-database-modal-title" aria-hidden="true">
-    <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-2xl">
-      <svg class="mx-auto h-10 w-10 animate-spin text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-        <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-        <path fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
-      </svg>
-      <h2 id="export-database-modal-title" class="mt-4 text-lg font-bold text-slate-900">Preparing database export</h2>
-      <p id="export-database-modal-status" class="mt-2 text-sm text-slate-600" role="status" aria-live="polite">Building the SQLite file. This may take a while.</p>
-    </div>
-  </div>
-  {% endif %}
-
   <section class="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
     <div class="border-b border-rose-200 bg-rose-50 px-6 py-5">
       <h2 class="text-lg font-bold text-rose-900">Clear Data</h2>
@@ -96,49 +67,5 @@ document.querySelectorAll('.clear-data-form').forEach(function(form) {
   });
 });
 
-let exportDatabaseButton = document.getElementById('export-database-button');
-if (exportDatabaseButton) {
-  exportDatabaseButton.addEventListener('click', async function() {
-    let button = this;
-    let status = document.getElementById('export-database-status');
-    let modal = document.getElementById('export-database-modal');
-    let modalStatus = document.getElementById('export-database-modal-status');
-    if (modal.parentElement !== document.body) document.body.appendChild(modal);
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    status.textContent = '';
-    modalStatus.textContent = 'Building the SQLite file. This may take a while.';
-    modal.classList.remove('hidden');
-    modal.setAttribute('aria-hidden', 'false');
-
-    try {
-      let response = await fetch(button.dataset.exportUrl, { credentials: 'same-origin' });
-      let disposition = response.headers.get('Content-Disposition') || '';
-      if (!response.ok || !/attachment/i.test(disposition)) {
-        throw new Error('The server did not return a database download. Check the message on this page.');
-      }
-
-      let fileBlob = await response.blob();
-      let filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-      let filename = filenameMatch ? filenameMatch[1] : 'cficount-database.db';
-      let downloadUrl = URL.createObjectURL(fileBlob);
-      let downloadLink = document.createElement('a');
-      downloadLink.href = downloadUrl;
-      downloadLink.download = filename;
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      downloadLink.remove();
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60000);
-      modalStatus.textContent = 'The file is ready. Starting the download…';
-    } catch (error) {
-      status.textContent = error.message || 'Database export failed.';
-    } finally {
-      button.disabled = false;
-      button.setAttribute('aria-busy', 'false');
-      modal.classList.add('hidden');
-      modal.setAttribute('aria-hidden', 'true');
-    }
-  });
-}
 </script>
 {% endblock %}
